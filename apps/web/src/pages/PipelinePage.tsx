@@ -22,6 +22,7 @@ export function PipelinePage() {
 			ownerId: filters.ownerId || undefined,
 			channel: filters.channel || undefined,
 			temperature: filters.temperature || undefined,
+			campaignId: filters.campaignId ? Number(filters.campaignId) : undefined,
 			orderByColumn: "createdAt",
 			orderByAsc: false,
 		},

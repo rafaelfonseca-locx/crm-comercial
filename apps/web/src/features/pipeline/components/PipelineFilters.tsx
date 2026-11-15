@@ -1,6 +1,6 @@
 import { CHANNEL_META, TEMPERATURE_META } from "@/features/leads/constants";
 import type { LeadChannel, LeadTemperature } from "@/store/api/@types/lead.types";
-import { useGetUsersQuery } from "@/store/api/hooks";
+import { useGetCampaignsQuery, useGetUsersQuery } from "@/store/api/hooks";
 import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
@@ -14,6 +14,8 @@ export type PipelineFilterValues = {
 	ownerId: string;
 	channel: LeadChannel | "";
 	temperature: LeadTemperature | "";
+	// Opcional: filtros salvos antes da campanha existir não têm o campo
+	campaignId?: string;
 	search: string;
 };
 
@@ -22,6 +24,7 @@ export const DEFAULT_PIPELINE_FILTERS: PipelineFilterValues = {
 	ownerId: "",
 	channel: "",
 	temperature: "",
+	campaignId: "",
 	search: "",
 };
 
@@ -32,6 +35,7 @@ const selectSx = { "& .MuiInputBase-root": { height: 34 } };
 /** Filtros compactos em uma linha. "Meus leads" = sou responsável ou participante. */
 export function PipelineFilters({ value, onChange }: Props) {
 	const { data: users } = useGetUsersQuery();
+	const { data: campaigns } = useGetCampaignsQuery();
 	const set = <K extends keyof PipelineFilterValues>(key: K, v: PipelineFilterValues[K]) =>
 		onChange({ ...value, [key]: v });
 
@@ -102,6 +106,23 @@ export function PipelineFilters({ value, onChange }: Props) {
 				{Object.entries(TEMPERATURE_META).map(([k, m]) => (
 					<MenuItem key={k} value={k}>
 						{m.label}
+					</MenuItem>
+				))}
+			</TextField>
+			<TextField
+				select
+				size="small"
+				value={value.campaignId ?? ""}
+				onChange={(e) => set("campaignId", e.target.value)}
+				sx={{ width: 150, ...selectSx }}
+				fullWidth={false}
+				data-cy="filter-campaign"
+				slotProps={{ select: { displayEmpty: true }, htmlInput: { "aria-label": "Campanha" } }}
+			>
+				<MenuItem value="">Campanha</MenuItem>
+				{(campaigns?.data ?? []).map((c) => (
+					<MenuItem key={c.id} value={String(c.id)}>
+						{c.name}
 					</MenuItem>
 				))}
 			</TextField>

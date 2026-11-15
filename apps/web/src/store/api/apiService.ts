@@ -34,6 +34,7 @@ export const TAGS = [
 	"Integration",
 	"Notification",
 	"PostSale",
+	"Campaign",
 ] as const;
 
 export const apiService = createApi({

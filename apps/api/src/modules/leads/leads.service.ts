@@ -3,6 +3,7 @@ import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
 import { buildPostSaleTasks, pendingPostSaleTasks } from "../postsale/postsale.js";
+import { endCadence } from "./cadence.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -13,6 +14,14 @@ export const STAGE_LABELS: Record<LeadStage, string> = {
 };
 
 type Tx = Prisma.TransactionClient;
+
+/** Tarefa "Retomar contato" criada ao mover para nutrição. */
+const NURTURE_TASK = { path: ["kind"], equals: "NURTURE_RESUME" } satisfies Prisma.JsonFilter<"Activity">;
+
+/** Ao sair da nutrição, a tarefa de retomada pendente perde o sentido. */
+async function clearNurtureTask(tx: Tx, leadId: number) {
+	await tx.activity.deleteMany({ where: { leadId, type: "TASK", completedAt: null, metadata: NURTURE_TASK } });
+}
 
 async function getLeadOrFail(tx: Tx, id: number) {
 	const lead = await tx.lead.findUnique({ where: { id } });
@@ -93,6 +102,8 @@ export async function markAsWon(
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: venda ganha");
+		await clearNurtureTask(tx, leadId);
 		const wonAt = new Date();
 		// Cliente entra no pós-venda com o roteiro de acompanhamento (clientes, não parceiros)
 		if (lead.kind === "PROSPECT") {
@@ -108,6 +119,8 @@ export async function markAsWon(
 				...(lead.kind === "PROSPECT" ? { health: "HEALTHY" as const, healthUpdatedAt: wonAt } : {}),
 				lostAt: null,
 				lostReason: null,
+				lostDetail: null,
+				resumeAt: null,
 				stageChangedAt: new Date(),
 				...(data.estimatedValue !== undefined && data.estimatedValue !== null
 					? { estimatedValue: data.estimatedValue }
@@ -121,7 +134,11 @@ export async function markAsWon(
 	return result;
 }
 
-export async function markAsLost(leadId: number, data: { reason: string; note?: string | null }, userId: string) {
+export async function markAsLost(
+	leadId: number,
+	data: { reason: string; detail: string; note?: string | null },
+	userId: string,
+) {
 	const result = await prisma.$transaction(async (tx) => {
 		const lead = await getLeadOrFail(tx, leadId);
 		if (lead.status === "LOST") throw new HttpError(400, "Este lead já está marcado como perdido");
@@ -130,16 +147,26 @@ export async function markAsLost(leadId: number, data: { reason: string; note?: 
 			lead,
 			{ stage: lead.stage, status: "LOST" },
 			userId,
-			`Marcado como perdido: ${data.reason}`,
+			`Marcado como perdido: ${data.reason} (${data.detail})`,
 		);
 		if (data.note) {
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: lead perdido");
+		await clearNurtureTask(tx, leadId);
 		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
-			data: { status: "LOST", lostAt: new Date(), wonAt: null, lostReason: data.reason, ...clearedPostSale },
+			data: {
+				status: "LOST",
+				lostAt: new Date(),
+				wonAt: null,
+				lostReason: data.reason,
+				lostDetail: data.detail,
+				resumeAt: null,
+				...clearedPostSale,
+			},
 		});
 	});
 	syncLeadToRdSafely(leadId);
@@ -150,7 +177,14 @@ export async function reopen(leadId: number, userId: string) {
 	const result = await prisma.$transaction(async (tx) => {
 		const lead = await getLeadOrFail(tx, leadId);
 		if (lead.status === "OPEN") throw new HttpError(400, "Este lead já está em aberto");
-		await recordTransition(tx, lead, { stage: lead.stage, status: "OPEN" }, userId, "Lead reaberto");
+		await recordTransition(
+			tx,
+			lead,
+			{ stage: lead.stage, status: "OPEN" },
+			userId,
+			lead.status === "NURTURING" ? "Saiu da nutrição e voltou ao pipeline" : "Lead reaberto",
+		);
+		await clearNurtureTask(tx, leadId);
 		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
@@ -159,8 +193,58 @@ export async function reopen(leadId: number, userId: string) {
 				wonAt: null,
 				lostAt: null,
 				lostReason: null,
+				lostDetail: null,
+				resumeAt: null,
 				stageChangedAt: new Date(),
 				...clearedPostSale,
+			},
+		});
+	});
+	syncLeadToRdSafely(leadId);
+	return result;
+}
+
+/** Em nutrição: sai do pipeline ativo sem contar como perda e agenda a retomada do contato. */
+export async function markAsNurturing(leadId: number, data: { resumeAt: Date; note?: string | null }, userId: string) {
+	const result = await prisma.$transaction(async (tx) => {
+		const lead = await getLeadOrFail(tx, leadId);
+		if (lead.status === "NURTURING") throw new HttpError(400, "Este lead já está em nutrição");
+		if (lead.status === "WON") throw new HttpError(400, "Lead ganho não vai para nutrição");
+		const resumeLabel = data.resumeAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+		await recordTransition(
+			tx,
+			lead,
+			{ stage: lead.stage, status: "NURTURING" },
+			userId,
+			`Movido para nutrição (retomar em ${resumeLabel})`,
+		);
+		if (data.note) {
+			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
+		}
+		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: lead em nutrição");
+		await clearNurtureTask(tx, leadId);
+		await tx.activity.create({
+			data: {
+				leadId,
+				type: "TASK",
+				title: "Retomar contato (lead em nutrição)",
+				dueAt: data.resumeAt,
+				authorId: userId,
+				assigneeId: lead.ownerId ?? userId,
+				metadata: { kind: "NURTURE_RESUME" },
+			},
+		});
+		return tx.lead.update({
+			where: { id: leadId },
+			data: {
+				status: "NURTURING",
+				resumeAt: data.resumeAt,
+				wonAt: null,
+				lostAt: null,
+				lostReason: null,
+				lostDetail: null,
+				stageChangedAt: new Date(),
 			},
 		});
 	});

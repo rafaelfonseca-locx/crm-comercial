@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { cadenceProgress } from "./cadence.js";
 
 export const userSummarySelect = {
 	id: true,
@@ -20,10 +21,12 @@ function closingEvent() {
 }
 
 const referrerSelect = { id: true, name: true, companyName: true } satisfies Prisma.LeadSelect;
+const campaignSelect = { id: true, name: true } satisfies Prisma.CampaignSelect;
 
 export const leadListInclude = {
 	owner: { select: userSummarySelect },
 	referredBy: { select: referrerSelect },
+	campaign: { select: campaignSelect },
 	participants: { include: { user: { select: userSummarySelect } }, orderBy: { createdAt: "asc" } },
 	trial: { include: { checklist: { orderBy: { position: "asc" } } } },
 	activities: {
@@ -39,6 +42,7 @@ export const leadListInclude = {
 export const leadDetailInclude = {
 	owner: { select: userSummarySelect },
 	referredBy: { select: referrerSelect },
+	campaign: { select: campaignSelect },
 	participants: { include: { user: { select: userSummarySelect } }, orderBy: { createdAt: "asc" } },
 	trial: {
 		include: { checklist: { orderBy: { position: "asc" }, include: { doneBy: { select: userSummarySelect } } } },
@@ -60,5 +64,6 @@ export function serializeLead(lead: LeadList | Prisma.LeadGetPayload<{ include: 
 		closedBy: lead.status === "OPEN" ? null : (lead.owner ?? closing?.user ?? null),
 		closedMarkedBy: closing?.user ?? null,
 		referredBy: lead.referredBy ?? null,
+		cadence: lead.status === "OPEN" ? cadenceProgress(lead.cadenceStartedAt) : null,
 	};
 }

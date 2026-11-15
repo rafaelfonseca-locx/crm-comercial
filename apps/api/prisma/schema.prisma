@@ -28,6 +28,20 @@ enum LeadStatus {
   OPEN
   WON
   LOST
+  NURTURING // Em nutrição: fora do pipeline ativo, mas não é perda
+}
+
+// Como o lead chegou até nós (perguntado no pré-atendimento)
+enum LeadArrival {
+  SITE_GOOGLE
+  INSTAGRAM
+  WORKSHOP
+  PARTNER_REFERRAL
+  INTERNAL_REFERRAL
+  EVENT
+  AI_CHAT
+  COLD_BASE
+  OTHER
 }
 
 // Saúde do cliente no pós-venda (só para leads ganhos)
@@ -152,6 +166,14 @@ model Lead {
   contractsRange String? // Quantos contratos de aluguel administra
   currentTool    String? // Como gerencia hoje
   startTimeline  String? // Quando pretende começar
+  howArrived       LeadArrival? // Como chegou até nós
+  howArrivedDetail String?
+
+  // Campanha / oferta (lista mantida pela gestão)
+  campaignId        Int?
+  campaign          Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  // Funcionalidades que o lead pediu (relatório para produto)
+  requestedFeatures String[]  @default([])
 
   // Origem
   channel              LeadChannel @default(MANUAL)
@@ -166,7 +188,12 @@ model Lead {
   externalRef          String? @unique
   rdPublicUrl          String?
 
-  lostReason     String?
+  lostReason     String? // Motivo padronizado (LOST_REASONS na API)
+  lostDetail     String? // Detalhe do motivo da perda
+  // Em nutrição: data para retomar o contato
+  resumeAt       DateTime?
+  // Cadência de retomada D0/D2/D5/D10 em andamento (null = sem cadência)
+  cadenceStartedAt DateTime?
 
   // Pós-venda
   health          CustomerHealth?
@@ -195,6 +222,18 @@ model Lead {
   @@index([channel])
   @@index([kind])
   @@index([health])
+  @@index([campaignId])
+}
+
+// Campanhas e ofertas (ex.: Black Friday 2026), mantidas pela gestão
+model Campaign {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  leads Lead[]
 }
 
 // Outras pessoas adicionadas ao processo de um lead, além do responsável
@@ -231,6 +270,8 @@ model Activity {
   aiSummary           String?   @db.Text
   transcriptCheckedAt DateTime?
   metadata    Json?
+  // Tarefa da cadência de retomada: dia da cadência (0, 2, 5 ou 10)
+  cadenceDay  Int?
   authorId    String?
   author      User?        @relation("ActivityAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   assigneeId  String?

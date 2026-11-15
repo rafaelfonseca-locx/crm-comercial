@@ -3,7 +3,7 @@ import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/lay
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { HorizontalBars, KpiTile, Panel, useSeriesColor } from "@/features/dashboard/components";
-import { CHANNEL_META, STAGE_META } from "@/features/leads/constants";
+import { ARRIVAL_LABELS, CHANNEL_META, STAGE_META } from "@/features/leads/constants";
 import { trialDaysLeftLabel } from "@/features/trials/trialProgress";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistentState } from "@/hooks/usePersistentState";
@@ -256,6 +256,109 @@ function ChannelsPanel({ data }: { data: Dashboard }) {
 						),
 					}))}
 				/>
+			)}
+		</Panel>
+	);
+}
+
+/** "Como chegou até nós", perguntado no pré-atendimento. */
+function ArrivalsPanel({ data }: { data: Dashboard }) {
+	return (
+		<Panel
+			title="Como chegou até nós"
+			subtitle="Leads do período e quantos viraram venda"
+			info="Resposta do pré-atendimento. Complementa o canal de entrada (por onde o lead se cadastrou)."
+		>
+			{data.arrivals.length === 0 ? (
+				<EmptyState compact />
+			) : (
+				<HorizontalBars
+					labelWidth={150}
+					rows={data.arrivals.map((a) => {
+						const label = a.howArrived ? ARRIVAL_LABELS[a.howArrived] : "Não informado";
+						return {
+							key: a.howArrived ?? "none",
+							label,
+							value: a.count,
+							display: String(a.count),
+							tooltip: `${label}: ${a.count} leads, ${a.won} vendas`,
+							aside: (
+								<Typography variant="caption" color="text.secondary" className="tabular-nums">
+									{a.won} {a.won === 1 ? "venda" : "vendas"}
+								</Typography>
+							),
+						};
+					})}
+				/>
+			)}
+		</Panel>
+	);
+}
+
+function CampaignsPanel({ data }: { data: Dashboard }) {
+	return (
+		<Panel
+			title="Campanhas"
+			subtitle="Leads que entraram e vendas fechadas no período"
+			info="Campanha ou oferta escolhida no lead (ex.: Black Friday 2026). A gestão mantém a lista na página Leads."
+		>
+			{data.campaigns.length === 0 ? (
+				<EmptyState compact title="Nenhum lead com campanha no período" />
+			) : (
+				<HorizontalBars
+					labelWidth={150}
+					rows={data.campaigns.map((c) => ({
+						key: String(c.campaign.id),
+						label: c.campaign.name,
+						value: c.leads,
+						display: String(c.leads),
+						tooltip: `${c.campaign.name}: ${c.leads} leads, ${c.won} vendas (${formatCurrency(c.wonValue)}/mês)`,
+						aside: (
+							<Typography variant="caption" color="text.secondary" className="tabular-nums">
+								{c.won} {c.won === 1 ? "venda" : "vendas"}
+							</Typography>
+						),
+					}))}
+				/>
+			)}
+		</Panel>
+	);
+}
+
+/** Relatório para produto: o que os leads pedem e quanto de receita depende de cada funcionalidade. */
+function RequestedFeaturesPanel({ data }: { data: Dashboard }) {
+	const rows = data.requestedFeatures;
+	return (
+		<Panel
+			title="Funcionalidades pedidas"
+			subtitle="Todos os leads, sem recorte de período"
+			info="Ranking para o time de produto. Receita estimada: soma do valor mensal dos leads em aberto, em nutrição ou perdidos que pediram a funcionalidade."
+		>
+			{rows.length === 0 ? (
+				<EmptyState compact title="Nenhuma funcionalidade registrada" />
+			) : (
+				<table className="w-full text-sm">
+					<thead>
+						<tr className="text-left opacity-60">
+							<th className="font-medium pb-2">Funcionalidade</th>
+							<th className="font-medium pb-2 text-right">Leads</th>
+							<th className="font-medium pb-2 text-right">Abertos</th>
+							<th className="font-medium pb-2 text-right">Perdidos</th>
+							<th className="font-medium pb-2 text-right">Receita estimada</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map((r) => (
+							<tr key={r.feature} className="border-t border-black/5 dark:border-white/10">
+								<td className="py-1.5 pr-2">{r.feature}</td>
+								<td className="py-1.5 text-right tabular-nums font-semibold">{r.leads}</td>
+								<td className="py-1.5 text-right tabular-nums">{r.open}</td>
+								<td className="py-1.5 text-right tabular-nums">{r.lost}</td>
+								<td className="py-1.5 text-right tabular-nums">{formatCurrency(r.value)}/mês</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
 			)}
 		</Panel>
 	);
@@ -552,7 +655,7 @@ export function DashboardPage() {
 								info="Leads marcados como Ganho no período. Clique para ver a lista com quem fechou."
 								to="/leads?status=WON"
 								value={String(k.won)}
-								hint={`${k.lost} perdidos`}
+								hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}
 								icon={<Trophy size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
@@ -588,8 +691,9 @@ export function DashboardPage() {
 							<div className="lg:col-span-7">
 								<LeadsPerDayPanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-5">
+							<div className="lg:col-span-5 space-y-4">
 								<ChannelsPanel data={dashboard} />
+								<ArrivalsPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-7">
 								<TeamPanel data={dashboard} />
@@ -597,6 +701,12 @@ export function DashboardPage() {
 							<div className="lg:col-span-5 space-y-4">
 								<TrialsEndingPanel data={dashboard} />
 								<LostReasonsPanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-5">
+								<CampaignsPanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-7">
+								<RequestedFeaturesPanel data={dashboard} />
 							</div>
 						</div>
 					</div>

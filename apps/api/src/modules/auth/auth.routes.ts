@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { hashPassword, signToken, verifyPassword } from "../../lib/auth.js";
 import { HttpError, ok, parse } from "../../lib/http.js";
+import { loginLimiter } from "../../lib/login-limiter.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth } from "../../middlewares/auth.js";
 
@@ -32,10 +33,21 @@ authRouter.post("/login", async (req, res) => {
 		}),
 		req.body,
 	);
+	const ip = req.ip ?? req.socket.remoteAddress ?? "desconhecido";
+	const wait = loginLimiter.retryAfter(ip, email);
+	if (wait > 0) {
+		res.setHeader("Retry-After", String(wait));
+		throw new HttpError(
+			429,
+			`Muitas tentativas de login. Tente de novo em ${Math.ceil(wait / 60)} minuto${wait > 60 ? "s" : ""}.`,
+		);
+	}
 	const user = await prisma.user.findUnique({ where: { email } });
 	if (!user || !user.active || !(await verifyPassword(password, user.passwordHash))) {
+		loginLimiter.fail(ip, email);
 		throw new HttpError(401, "E-mail ou senha incorretos");
 	}
+	loginLimiter.succeed(email);
 	const token = signToken({ id: user.id, role: user.role, name: user.name });
 	const { passwordHash: _, lastAssignedAt: __, ...publicUser } = user;
 	return ok(res, { token, user: publicUser });

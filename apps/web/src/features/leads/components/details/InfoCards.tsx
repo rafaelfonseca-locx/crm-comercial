@@ -1,7 +1,7 @@
 import { InfoTip } from "@/components/ui/InfoTip";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
-import { formatCurrency, formatDateTime, whatsappLink } from "@/utils/formatters";
+import { formatCurrency, formatDateTime, formatShortDate, whatsappLink } from "@/utils/formatters";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
@@ -12,7 +12,13 @@ import Typography from "@mui/material/Typography";
 import { Copy, ExternalLink, Mail, MessageCircle, Pencil, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
-import { BILLING_CYCLE_LABELS, CHANNEL_META, QUALIFICATION_LABELS, TEMPERATURE_META } from "../../constants";
+import {
+	ARRIVAL_LABELS,
+	BILLING_CYCLE_LABELS,
+	CHANNEL_META,
+	QUALIFICATION_LABELS,
+	TEMPERATURE_META,
+} from "../../constants";
 import { ChannelIcon } from "../ChannelIcon";
 
 export function InfoCard({
@@ -196,7 +202,30 @@ export function OpportunityCard({ lead }: { lead: Lead }) {
 					)}
 				</DetailField>
 				<DetailField label="Criado em" value={formatDateTime(lead.createdAt)} />
-				{lead.lostReason && <DetailField className="col-span-2" label="Motivo da perda" value={lead.lostReason} />}
+				{lead.campaign && <DetailField className="col-span-2" label="Campanha" value={lead.campaign.name} />}
+				{lead.status === "NURTURING" && (
+					<DetailField
+						className="col-span-2"
+						label="Em nutrição · retomar em"
+						value={lead.resumeAt ? formatShortDate(lead.resumeAt) : null}
+					/>
+				)}
+				{lead.lostReason && (
+					<DetailField
+						className="col-span-2"
+						label="Motivo da perda"
+						value={lead.lostDetail ? `${lead.lostReason}: ${lead.lostDetail}` : lead.lostReason}
+					/>
+				)}
+				{lead.requestedFeatures.length > 0 && (
+					<DetailField className="col-span-2" label="Funcionalidades pedidas">
+						<div className="flex flex-wrap gap-1 pt-0.5">
+							{lead.requestedFeatures.map((f) => (
+								<Chip key={f} size="small" variant="outlined" color="secondary" label={f} />
+							))}
+						</div>
+					</DetailField>
+				)}
 				{lead.tags.length > 0 && (
 					<DetailField className="col-span-2" label="Tags">
 						<div className="flex flex-wrap gap-1 pt-0.5">
@@ -296,6 +325,16 @@ export function QualificationCard({ lead, onEdit }: { lead: Lead; onEdit: () => 
 						className={field === "startTimeline" ? "col-span-2" : undefined}
 					/>
 				))}
+				<DetailField
+					className="col-span-2"
+					label="Como chegou até nós"
+					hint="Pergunte no pré-atendimento."
+					value={
+						lead.howArrived
+							? `${ARRIVAL_LABELS[lead.howArrived]}${lead.howArrivedDetail ? ` · ${lead.howArrivedDetail}` : ""}`
+							: null
+					}
+				/>
 				<DetailField label="Estado" value={lead.state} />
 				<DetailField label="Cidade" value={lead.city} />
 			</div>

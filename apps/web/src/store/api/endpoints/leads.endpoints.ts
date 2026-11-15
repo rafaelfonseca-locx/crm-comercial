@@ -1,5 +1,7 @@
 import type { ApiResponse } from "../@types/common.types";
 import type {
+	BulkLeadAction,
+	Campaign,
 	Lead,
 	LeadKind,
 	LeadListParams,
@@ -94,9 +96,25 @@ export const leadsApi = apiService.injectEndpoints({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/win`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
-		loseLead: build.mutation<ApiResponse<Lead>, { id: number; reason: string; note?: string | null }>({
+		loseLead: build.mutation<ApiResponse<Lead>, { id: number; reason: string; detail: string; note?: string | null }>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/lose`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		nurtureLead: build.mutation<ApiResponse<Lead>, { id: number; resumeAt: string; note?: string | null }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/nurture`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		getCampaigns: build.query<ApiResponse<Campaign[]>, void>({
+			query: () => "/campaigns",
+			providesTags: ["Campaign"],
+		}),
+		createCampaign: build.mutation<ApiResponse<Campaign>, { name: string }>({
+			query: (body) => ({ url: "/campaigns", method: "POST", body }),
+			invalidatesTags: ["Campaign"],
+		}),
+		updateCampaign: build.mutation<ApiResponse<Campaign>, { id: number; name?: string; active?: boolean }>({
+			query: ({ id, ...body }) => ({ url: `/campaigns/${id}`, method: "PATCH", body }),
+			invalidatesTags: ["Campaign", { type: "Lead", id: "LIST" }, "Dashboard"],
 		}),
 		reopenLead: build.mutation<ApiResponse<Lead>, number>({
 			query: (id) => ({ url: `/leads/${id}/reopen`, method: "POST" }),
@@ -109,6 +127,30 @@ export const leadsApi = apiService.injectEndpoints({
 		transferLead: build.mutation<ApiResponse<Lead>, { id: number; ownerId: string }>({
 			query: ({ id, ownerId }) => ({ url: `/leads/${id}/transfer`, method: "POST", body: { ownerId } }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		startCadence: build.mutation<ApiResponse<Lead>, number>({
+			query: (id) => ({ url: `/leads/${id}/cadence`, method: "POST" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		replyCadence: build.mutation<ApiResponse<Lead>, { id: number; note?: string | null }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence/reply`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		cancelCadence: build.mutation<ApiResponse<Lead>, number>({
+			query: (id) => ({ url: `/leads/${id}/cadence`, method: "DELETE" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		bulkLeadAction: build.mutation<ApiResponse<{ updated: number; skipped: number }>, BulkLeadAction>({
+			query: (body) => ({ url: "/leads/bulk", method: "POST", body }),
+			invalidatesTags: (_r, _e, { ids }) => [
+				{ type: "Lead", id: "LIST" },
+				...ids.map((id) => ({ type: "Lead" as const, id })),
+				{ type: "Activity", id: "AGENDA" },
+				"Dashboard",
+				"User",
+				"Trial",
+				"Campaign",
+			],
 		}),
 		addParticipant: build.mutation<ApiResponse<Lead>, { id: number; userId: string; role: ParticipantRole }>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/participants`, method: "POST", body }),

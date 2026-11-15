@@ -21,5 +21,9 @@ describe("rdFunnelFor", () => {
 		});
 		expect(rdFunnelFor({ stage: "CLOSING", status: "WON" })).toEqual({ lifecycle_stage: "Client", opportunity: true });
 		expect(rdFunnelFor({ stage: "CLOSING", status: "LOST" })).toEqual({ lifecycle_stage: "Lead", opportunity: false });
+		expect(rdFunnelFor({ stage: "TRIAL", status: "NURTURING" })).toEqual({
+			lifecycle_stage: "Lead",
+			opportunity: false,
+		});
 	});
 });
