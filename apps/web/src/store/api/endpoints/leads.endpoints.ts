@@ -1,5 +1,8 @@
 import type { ApiResponse } from "../@types/common.types";
 import type {
+	AgreementPayload,
+	CommissionPayload,
+	InternalReferrer,
 	Lead,
 	LeadKind,
 	LeadListParams,
@@ -41,9 +44,31 @@ export const leadsApi = apiService.injectEndpoints({
 			query: () => "/leads/sources",
 			providesTags: [{ type: "Lead", id: "LIST" }],
 		}),
-		getPartners: build.query<ApiResponse<Partner[]>, void>({
-			query: () => "/leads/partners",
+		getPartners: build.query<ApiResponse<Partner[]>, { paidFrom?: string } | undefined>({
+			query: (params) => ({ url: "/leads/partners", params: cleanParams({ ...params }) }),
 			providesTags: [{ type: "Lead", id: "LIST" }],
+		}),
+		updatePartnerAgreement: build.mutation<ApiResponse<Lead>, { id: number } & AgreementPayload>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/agreement`, method: "PATCH", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		updateReferralCommission: build.mutation<ApiResponse<Lead>, { id: number; partnerId: number } & CommissionPayload>({
+			query: ({ id, partnerId: _partnerId, ...body }) => ({ url: `/leads/${id}/commission`, method: "PATCH", body }),
+			invalidatesTags: (_r, _e, { id, partnerId }) => [...leadChanged(id), { type: "Lead", id: partnerId }],
+		}),
+		getInternalReferrers: build.query<ApiResponse<InternalReferrer[]>, void>({
+			query: () => "/leads/internal-referrers",
+			providesTags: [{ type: "Lead", id: "INTERNAL_REFERRERS" }],
+		}),
+		saveInternalReferrer: build.mutation<
+			ApiResponse<InternalReferrer>,
+			{ id?: string; name?: string; defaultOwnerId?: string | null; active?: boolean }
+		>({
+			query: ({ id, ...body }) =>
+				id
+					? { url: `/leads/internal-referrers/${id}`, method: "PATCH", body }
+					: { url: "/leads/internal-referrers", method: "POST", body },
+			invalidatesTags: [{ type: "Lead", id: "INTERNAL_REFERRERS" }],
 		}),
 		setLeadKind: build.mutation<ApiResponse<Lead>, { id: number; kind: LeadKind }>({
 			query: ({ id, kind }) => ({ url: `/leads/${id}/kind`, method: "POST", body: { kind } }),
@@ -88,6 +113,8 @@ export const leadsApi = apiService.injectEndpoints({
 				plan?: string | null;
 				billingCycle?: "MONTHLY" | "ANNUAL" | null;
 				note?: string | null;
+				referralDiscount?: number | null;
+				commissionAmount?: number | null;
 			}
 		>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/win`, method: "POST", body }),

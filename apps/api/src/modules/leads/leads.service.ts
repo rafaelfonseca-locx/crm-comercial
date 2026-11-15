@@ -2,6 +2,7 @@ import type { LeadStage, LeadStatus, Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
+import { calculateReferral } from "./partner-agreement.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -17,6 +18,47 @@ async function getLeadOrFail(tx: Tx, id: number) {
 	const lead = await tx.lead.findUnique({ where: { id } });
 	if (!lead) throw notFound("Lead");
 	return lead;
+}
+
+/**
+ * Venda indicada por parceiro: desconto aplicado e remuneração pelo acordo do parceiro
+ * (o diálogo de ganho pode ajustar os valores). Remuneração já paga não volta a pendente.
+ */
+async function referralOnWin(
+	tx: Tx,
+	lead: { referredById: number | null; estimatedValue: Prisma.Decimal | null; commissionStatus: string | null },
+	data: { estimatedValue?: number | null; referralDiscount?: number | null; commissionAmount?: number | null },
+) {
+	if (!lead.referredById) return {};
+	const partner = await tx.lead.findUnique({
+		where: { id: lead.referredById },
+		select: {
+			agreementType: true,
+			discountType: true,
+			discountValue: true,
+			commissionType: true,
+			commissionValue: true,
+			commissionMonths: true,
+		},
+	});
+	if (!partner) return {};
+	const monthly = data.estimatedValue ?? (lead.estimatedValue === null ? null : Number(lead.estimatedValue));
+	const calculated = calculateReferral(
+		{
+			...partner,
+			discountValue: partner.discountValue === null ? null : Number(partner.discountValue),
+			commissionValue: partner.commissionValue === null ? null : Number(partner.commissionValue),
+		},
+		monthly,
+	);
+	if (lead.commissionStatus === "PAID") return {};
+	return {
+		referralDiscount: data.referralDiscount ?? calculated.referralDiscount,
+		commissionAmount:
+			calculated.commissionStatus === "PENDING" ? (data.commissionAmount ?? calculated.commissionAmount) : null,
+		commissionStatus: calculated.commissionStatus,
+		commissionPaidAt: null,
+	};
 }
 
 async function recordTransition(
@@ -72,12 +114,15 @@ export async function markAsWon(
 		plan?: string | null;
 		billingCycle?: "MONTHLY" | "ANNUAL" | null;
 		note?: string | null;
+		referralDiscount?: number | null;
+		commissionAmount?: number | null;
 	},
 	userId: string,
 ) {
 	const result = await prisma.$transaction(async (tx) => {
 		const lead = await getLeadOrFail(tx, leadId);
 		if (lead.status === "WON") throw new HttpError(400, "Este lead já está marcado como ganho");
+		const referral = await referralOnWin(tx, lead, data);
 		await recordTransition(tx, lead, { stage: "CLOSING", status: "WON" }, userId, "Venda ganha 🎉");
 		if (data.note) {
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
@@ -97,6 +142,7 @@ export async function markAsWon(
 					: {}),
 				...(data.plan ? { plan: data.plan } : {}),
 				...(data.billingCycle ? { billingCycle: data.billingCycle } : {}),
+				...referral,
 			},
 		});
 	});

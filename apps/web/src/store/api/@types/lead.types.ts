@@ -8,6 +8,21 @@ export type LeadChannel = "DEMO" | "WHATSAPP" | "SITE" | "MANUAL";
 /** PROSPECT: cliente em potencial (funil). PARTNER: parceiro que vende por nós e indica clientes. */
 export type LeadKind = "PROSPECT" | "PARTNER";
 export type BillingCycle = "MONTHLY" | "ANNUAL";
+/** Acordo do parceiro: desconto para o indicado e remuneração do parceiro são opcionais. */
+export type PartnerAgreementType = "REFERRAL_ONLY" | "DISCOUNT" | "COMMISSION" | "DISCOUNT_AND_COMMISSION";
+export type AmountType = "PERCENT" | "FIXED";
+export type CommissionType = "PERCENT" | "FIXED" | "SUBSCRIPTION_DISCOUNT";
+export type CommissionStatus = "NOT_APPLICABLE" | "PENDING" | "PAID";
+
+export type PartnerAgreement = {
+	agreementType: PartnerAgreementType | null;
+	discountType: AmountType | null;
+	discountValue: number | null;
+	discountMonths: number | null;
+	commissionType: CommissionType | null;
+	commissionValue: number | null;
+	commissionMonths: number | null;
+};
 export type TrialStatus = "ACTIVE" | "CONVERTED" | "EXPIRED" | "CANCELED";
 
 export type TrialChecklistItem = {
@@ -51,7 +66,25 @@ export type Lead = {
 	status: LeadStatus;
 	kind: LeadKind;
 	referredById: number | null;
-	referredBy: { id: number; name: string; companyName: string | null } | null;
+	referredBy: ({ id: number; name: string; companyName: string | null } & PartnerAgreement) | null;
+	internalReferrerId: string | null;
+	internalReferrer: { id: string; name: string } | null;
+	// Acordo (parceiro)
+	agreementType: PartnerAgreementType | null;
+	discountType: AmountType | null;
+	discountValue: number | null;
+	discountMonths: number | null;
+	commissionType: CommissionType | null;
+	commissionValue: number | null;
+	commissionMonths: number | null;
+	agreementNotes: string | null;
+	referralDefaultOwnerId: string | null;
+	referralDefaultOwner?: UserSummary | null;
+	// Venda indicada por parceiro
+	referralDiscount: number | null;
+	commissionAmount: number | null;
+	commissionStatus: CommissionStatus | null;
+	commissionPaidAt: string | null;
 	temperature: LeadTemperature | null;
 	estimatedValue: number | null;
 	plan: string | null;
@@ -132,17 +165,24 @@ export type LeadPayload = Partial<{
 	ownerId: string | null;
 	stage: LeadStage;
 	referredById: number | null;
+	internalReferrerId: string | null;
 }>;
 
-export type Partner = {
+export type Partner = PartnerAgreement & {
 	id: number;
 	name: string;
 	companyName: string | null;
 	email: string | null;
 	phone: string | null;
 	owner: UserSummary | null;
+	referralDefaultOwner: UserSummary | null;
 	createdAt: string;
 	stats: {
+		/** Remuneração pendente (vendas ganhas) */
+		pendingAmount: number;
+		pendingCount: number;
+		/** Remuneração paga no período pedido */
+		paidAmount: number;
 		referrals: number;
 		open: number;
 		won: number;
@@ -160,4 +200,27 @@ export type StageEvent = {
 	toStatus: LeadStatus;
 	user: UserSummary | null;
 	createdAt: string;
+};
+
+export type AgreementPayload = PartnerAgreement & {
+	agreementType: PartnerAgreementType;
+	agreementNotes: string | null;
+	referralDefaultOwnerId: string | null;
+};
+
+export type CommissionPayload = {
+	commissionStatus: CommissionStatus;
+	commissionPaidAt?: string | null;
+	commissionAmount?: number | null;
+	referralDiscount?: number | null;
+};
+
+/** Pessoa da LocX que indica clientes sem acordo de parceria (ex.: Paulo → Douglas). */
+export type InternalReferrer = {
+	id: string;
+	name: string;
+	active: boolean;
+	defaultOwnerId: string | null;
+	defaultOwner: UserSummary | null;
+	referrals: number;
 };

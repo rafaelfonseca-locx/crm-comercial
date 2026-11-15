@@ -4,7 +4,13 @@ import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead, LeadStage } from "@/store/api/@types/lead.types";
-import { useCreateLeadMutation, useGetPartnersQuery, useGetUsersQuery, useUpdateLeadMutation } from "@/store/api/hooks";
+import {
+	useCreateLeadMutation,
+	useGetInternalReferrersQuery,
+	useGetPartnersQuery,
+	useGetUsersQuery,
+	useUpdateLeadMutation,
+} from "@/store/api/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -60,6 +66,8 @@ export const leadValidationSchema = z.object({
 	ownerId: z.string().nullish(),
 	// Id do parceiro (texto no formulário, número na API)
 	referredById: z.string().nullish(),
+	// Indicação interna (pessoa da LocX), sem acordo de parceria
+	internalReferrerId: z.string().nullish(),
 	stage: z.enum(["NEW", "QUALIFICATION", "MEETING", "TRIAL", "CLOSING"]),
 	notes: optional,
 });
@@ -107,6 +115,7 @@ export function LeadFormDialog({
 	const notify = useNotify();
 	const { data: users } = useGetUsersQuery();
 	const { data: partners } = useGetPartnersQuery(undefined, { skip: !open });
+	const { data: internalReferrers } = useGetInternalReferrersQuery(undefined, { skip: !open });
 	const isPartner = lead?.kind === "PARTNER";
 	const [createLead, { isLoading: isCreating }] = useCreateLeadMutation();
 	const [updateLead, { isLoading: isUpdating }] = useUpdateLeadMutation();
@@ -138,6 +147,7 @@ export function LeadFormDialog({
 				: defaultReferredById
 					? String(defaultReferredById)
 					: null,
+			internalReferrerId: lead?.internalReferrerId ?? null,
 			ownerId: lead ? lead.ownerId : (user?.id ?? null),
 			stage: lead?.stage ?? defaultStage ?? "NEW",
 			notes: lead?.notes ?? null,
@@ -176,6 +186,20 @@ export function LeadFormDialog({
 		if (referredById && !isFromIntegrationSource(getValues("source"))) setValue("source", "Parceiro");
 	}, [referredById, setValue, getValues]);
 	const isFromIntegration = lead?.source === "RD Station" || lead?.source === "Cal.com";
+
+	const internalReferrerOptions = (internalReferrers?.data ?? [])
+		.filter((r) => r.active || r.id === lead?.internalReferrerId)
+		.map((r) => ({ label: r.name, value: r.id }));
+
+	// Lead novo indicado já entra com o responsável padrão do parceiro (ou da pessoa da LocX que indicou)
+	const internalReferrerId = useWatch({ control, name: "internalReferrerId" });
+	useEffect(() => {
+		if (isEditing) return;
+		const partnerOwner = partners?.data.find((p) => String(p.id) === referredById)?.referralDefaultOwner?.id;
+		const internalOwner = internalReferrers?.data.find((r) => r.id === internalReferrerId)?.defaultOwnerId;
+		const owner = partnerOwner ?? internalOwner;
+		if (owner) setValue("ownerId", owner);
+	}, [isEditing, referredById, internalReferrerId, partners, internalReferrers, setValue]);
 
 	const handleSave = async (values: LeadValidationSchema) => {
 		try {
@@ -386,7 +410,7 @@ export function LeadFormDialog({
 						/>
 						{!isPartner && (
 							<RHFSelect
-								className="col-span-12"
+								className="col-span-12 md:col-span-6"
 								control={control}
 								name="referredById"
 								label="Indicado por (parceiro)"
@@ -398,6 +422,18 @@ export function LeadFormDialog({
 										? "Nenhum parceiro cadastrado. Marque um lead como parceiro no menu do lead."
 										: "Parceiros vendem por nós: a venda conta para o parceiro que indicou."
 								}
+							/>
+						)}
+						{!isPartner && (
+							<RHFSelect
+								className="col-span-12 md:col-span-6"
+								control={control}
+								name="internalReferrerId"
+								label="Indicado por (pessoa da LocX)"
+								emptyLabel="Ninguém da LocX"
+								options={internalReferrerOptions}
+								disabled={isSaving}
+								helperText="Indicação de quem trabalha aqui (CEO, colaboradores), sem acordo de parceria."
 							/>
 						)}
 						<RHFTextField

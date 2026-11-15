@@ -6,6 +6,9 @@ import { isManager } from "../../middlewares/auth.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { leadDetailInclude, leadListInclude, serializeLead, userSummarySelect } from "./leads.include.js";
 import {
+	agreementSchema,
+	commissionSchema,
+	internalReferrerSchema,
 	kindSchema,
 	leadBodySchema,
 	leadListQuerySchema,
@@ -13,6 +16,7 @@ import {
 	loseSchema,
 	moveStageSchema,
 	participantSchema,
+	partnersQuerySchema,
 	transferSchema,
 	winSchema,
 } from "./leads.schemas.js";
@@ -98,17 +102,65 @@ async function assertPartner(referredById: number | null | undefined, leadId?: n
 	if (partner?.kind !== "PARTNER") throw new HttpError(400, 'Selecione um parceiro válido em "Indicado por"');
 }
 
-// Parceiros com o resultado das indicações
-leadsRouter.get("/partners", async (_req, res) => {
+/** Indicação interna: a pessoa da LocX precisa existir. */
+async function assertInternalReferrer(internalReferrerId: string | null | undefined) {
+	if (!internalReferrerId) return;
+	const referrer = await prisma.internalReferrer.findUnique({
+		where: { id: internalReferrerId },
+		select: { id: true },
+	});
+	if (!referrer) throw new HttpError(400, 'Selecione uma pessoa válida em "Indicado por (pessoa da LocX)"');
+}
+
+/** Responsável padrão de um lead novo indicado: o do parceiro e, sem ele, o da indicação interna. */
+async function defaultReferralOwner(referredById?: number | null, internalReferrerId?: string | null) {
+	const [partner, internal] = await Promise.all([
+		referredById
+			? prisma.lead.findUnique({
+					where: { id: referredById },
+					select: { referralDefaultOwner: { select: { id: true, active: true } } },
+				})
+			: null,
+		internalReferrerId
+			? prisma.internalReferrer.findUnique({
+					where: { id: internalReferrerId },
+					select: { defaultOwner: { select: { id: true, active: true } } },
+				})
+			: null,
+	]);
+	const owner = [partner?.referralDefaultOwner, internal?.defaultOwner].find((u) => u?.active);
+	return owner?.id;
+}
+
+async function assertActiveUser(userId: string | null | undefined) {
+	if (!userId) return;
+	const user = await prisma.user.findUnique({ where: { id: userId }, select: { active: true } });
+	if (!user?.active) throw new HttpError(400, "Responsável inválido");
+}
+
+const sumAmount = (rows: { commissionAmount: Prisma.Decimal | null }[]) =>
+	rows.reduce((acc, r) => acc + Number(r.commissionAmount ?? 0), 0);
+
+// Parceiros com o acordo e o resultado das indicações
+leadsRouter.get("/partners", async (req, res) => {
+	const { paidFrom } = parse(partnersQuerySchema, req.query);
 	const [partners, referrals] = await Promise.all([
 		prisma.lead.findMany({
 			where: { kind: "PARTNER" },
-			include: { owner: { select: userSummarySelect } },
+			include: { owner: { select: userSummarySelect }, referralDefaultOwner: { select: userSummarySelect } },
 			orderBy: [{ companyName: "asc" }, { name: "asc" }],
 		}),
 		prisma.lead.findMany({
 			where: { referredById: { not: null } },
-			select: { referredById: true, status: true, estimatedValue: true, createdAt: true },
+			select: {
+				referredById: true,
+				status: true,
+				estimatedValue: true,
+				createdAt: true,
+				commissionAmount: true,
+				commissionStatus: true,
+				commissionPaidAt: true,
+			},
 		}),
 	]);
 	return ok(
@@ -116,6 +168,9 @@ leadsRouter.get("/partners", async (_req, res) => {
 		partners.map((partner) => {
 			const mine = referrals.filter((r) => r.referredById === partner.id);
 			const won = mine.filter((r) => r.status === "WON");
+			const paid = mine.filter(
+				(r) => r.commissionStatus === "PAID" && (!paidFrom || (r.commissionPaidAt && r.commissionPaidAt >= paidFrom)),
+			);
 			return {
 				id: partner.id,
 				name: partner.name,
@@ -124,7 +179,18 @@ leadsRouter.get("/partners", async (_req, res) => {
 				phone: partner.phone,
 				owner: partner.owner,
 				createdAt: partner.createdAt,
+				agreementType: partner.agreementType,
+				discountType: partner.discountType,
+				discountValue: partner.discountValue === null ? null : Number(partner.discountValue),
+				discountMonths: partner.discountMonths,
+				commissionType: partner.commissionType,
+				commissionValue: partner.commissionValue === null ? null : Number(partner.commissionValue),
+				commissionMonths: partner.commissionMonths,
+				referralDefaultOwner: partner.referralDefaultOwner,
 				stats: {
+					pendingAmount: sumAmount(mine.filter((r) => r.status === "WON" && r.commissionStatus === "PENDING")),
+					pendingCount: mine.filter((r) => r.status === "WON" && r.commissionStatus === "PENDING").length,
+					paidAmount: sumAmount(paid),
 					referrals: mine.length,
 					open: mine.filter((r) => r.status === "OPEN").length,
 					won: won.length,
@@ -138,10 +204,43 @@ leadsRouter.get("/partners", async (_req, res) => {
 	);
 });
 
+// Pessoas da LocX que indicam clientes sem acordo de parceria (indicação interna)
+leadsRouter.get("/internal-referrers", async (_req, res) => {
+	const referrers = await prisma.internalReferrer.findMany({
+		include: { defaultOwner: { select: userSummarySelect }, _count: { select: { leads: true } } },
+		orderBy: { name: "asc" },
+	});
+	return ok(
+		res,
+		referrers.map(({ _count, ...r }) => ({ ...r, referrals: _count.leads })),
+		referrers.length,
+	);
+});
+
+leadsRouter.post("/internal-referrers", async (req, res) => {
+	if (!isManager(req.user)) throw new HttpError(403, "Você não tem permissão para realizar esta ação.");
+	const body = parse(internalReferrerSchema, req.body);
+	await assertActiveUser(body.defaultOwnerId);
+	const created = await prisma.internalReferrer.create({ data: body });
+	return ok(res, created, undefined, 201);
+});
+
+leadsRouter.patch("/internal-referrers/:referrerId", async (req, res) => {
+	if (!isManager(req.user)) throw new HttpError(403, "Você não tem permissão para realizar esta ação.");
+	const body = parse(internalReferrerSchema.partial(), req.body);
+	await assertActiveUser(body.defaultOwnerId);
+	const updated = await prisma.internalReferrer.update({ where: { id: req.params.referrerId }, data: body });
+	return ok(res, updated);
+});
+
 leadsRouter.post("/", async (req, res) => {
 	const body = parse(leadBodySchema, req.body);
-	await assertPartner(body.referredById);
-	const ownerId = body.ownerId === undefined ? req.user.id : body.ownerId;
+	await Promise.all([assertPartner(body.referredById), assertInternalReferrer(body.internalReferrerId)]);
+	// Sem responsável informado, a indicação entra com o responsável padrão do parceiro ou do indicador
+	const ownerId =
+		body.ownerId === undefined
+			? ((await defaultReferralOwner(body.referredById, body.internalReferrerId)) ?? req.user.id)
+			: body.ownerId;
 	const stage = body.stage ?? "NEW";
 	const lead = await prisma.$transaction(async (tx) => {
 		const created = await tx.lead.create({
@@ -174,7 +273,7 @@ leadsRouter.patch("/:id", async (req, res) => {
 	const id = leadIdParam(req.params.id);
 	const body = parse(leadUpdateSchema, req.body);
 	const { stage, ...data } = body;
-	await assertPartner(data.referredById, id);
+	await Promise.all([assertPartner(data.referredById, id), assertInternalReferrer(data.internalReferrerId)]);
 	if (stage) await moveStage(id, stage, req.user.id);
 	await prisma.lead.update({ where: { id }, data });
 	return ok(res, await loadLead(id));
@@ -209,6 +308,75 @@ leadsRouter.post("/:id/lose", async (req, res) => {
 leadsRouter.post("/:id/reopen", async (req, res) => {
 	const id = leadIdParam(req.params.id);
 	await reopen(id, req.user.id);
+	return ok(res, await loadLead(id));
+});
+
+// Acordo do parceiro: desconto para o indicado, remuneração e responsável padrão das indicações
+leadsRouter.patch("/:id/agreement", async (req, res) => {
+	const id = leadIdParam(req.params.id);
+	const body = parse(agreementSchema, req.body);
+	const lead = await prisma.lead.findUnique({ where: { id }, select: { kind: true } });
+	if (!lead) throw notFound("Lead");
+	if (lead.kind !== "PARTNER") throw new HttpError(400, "Só parceiros têm acordo");
+	await assertActiveUser(body.referralDefaultOwnerId);
+	const withDiscount = body.agreementType === "DISCOUNT" || body.agreementType === "DISCOUNT_AND_COMMISSION";
+	const withCommission = body.agreementType === "COMMISSION" || body.agreementType === "DISCOUNT_AND_COMMISSION";
+	await prisma.$transaction([
+		prisma.lead.update({
+			where: { id },
+			data: {
+				agreementType: body.agreementType,
+				// O que não faz parte do acordo é limpo
+				discountType: withDiscount ? body.discountType : null,
+				discountValue: withDiscount ? body.discountValue : null,
+				discountMonths: withDiscount ? (body.discountMonths ?? null) : null,
+				commissionType: withCommission ? body.commissionType : null,
+				commissionValue: withCommission ? body.commissionValue : null,
+				commissionMonths: withCommission ? (body.commissionMonths ?? null) : null,
+				agreementNotes: body.agreementNotes,
+				referralDefaultOwnerId: body.referralDefaultOwnerId ?? null,
+			},
+		}),
+		prisma.activity.create({
+			data: { leadId: id, type: "SYSTEM", title: "Acordo do parceiro atualizado", authorId: req.user.id },
+		}),
+	]);
+	return ok(res, await loadLead(id));
+});
+
+const COMMISSION_STATUS_LABELS: Record<string, string> = {
+	NOT_APPLICABLE: "não se aplica",
+	PENDING: "pendente",
+	PAID: "paga",
+};
+
+// Remuneração do parceiro na venda indicada: valor e status (não se aplica, pendente, paga)
+leadsRouter.patch("/:id/commission", async (req, res) => {
+	const id = leadIdParam(req.params.id);
+	const body = parse(commissionSchema, req.body);
+	const lead = await prisma.lead.findUnique({ where: { id }, select: { referredById: true } });
+	if (!lead) throw notFound("Lead");
+	if (!lead.referredById) throw new HttpError(400, "Este lead não foi indicado por parceiro");
+	const paidAt = body.commissionStatus === "PAID" ? (body.commissionPaidAt ?? new Date()) : null;
+	await prisma.$transaction([
+		prisma.lead.update({
+			where: { id },
+			data: {
+				commissionStatus: body.commissionStatus,
+				commissionPaidAt: paidAt,
+				...(body.commissionAmount !== undefined ? { commissionAmount: body.commissionAmount } : {}),
+				...(body.referralDiscount !== undefined ? { referralDiscount: body.referralDiscount } : {}),
+			},
+		}),
+		prisma.activity.create({
+			data: {
+				leadId: id,
+				type: "SYSTEM",
+				title: `Remuneração do parceiro: ${COMMISSION_STATUS_LABELS[body.commissionStatus]}`,
+				authorId: req.user.id,
+			},
+		}),
+	]);
 	return ok(res, await loadLead(id));
 });
 
