@@ -2,6 +2,7 @@ import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/lay
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StageChip } from "@/components/ui/StageChip";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { BulkActionsBar } from "@/features/leads/components/BulkActionsBar";
 import { ChannelIcon } from "@/features/leads/components/ChannelIcon";
 import { NextActivityLabel } from "@/features/leads/components/NextActivityLabel";
 import { CampaignsDialog } from "@/features/leads/components/dialogs/CampaignsDialog";
@@ -26,6 +27,7 @@ import { Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react"
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
+	type MRT_RowSelectionState,
 	type MRT_SortingState,
 	MaterialReactTable,
 	useMaterialReactTable,
@@ -62,6 +64,14 @@ export function LeadsListingPage() {
 	const deferredSearch = useDeferredValue(search.trim());
 	const [pagination, setPagination] = useState<MRT_PaginationState>({ pageIndex: 0, pageSize: 25 });
 	const [sorting, setSorting] = useState<MRT_SortingState>([{ id: "createdAt", desc: true }]);
+	const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
+	const selectedIds = useMemo(
+		() =>
+			Object.entries(rowSelection)
+				.filter(([, selected]) => selected)
+				.map(([id]) => Number(id)),
+		[rowSelection],
+	);
 
 	const { data, isLoading, isFetching } = useGetLeadsQuery({
 		status: filters.status,
@@ -228,7 +238,10 @@ export function LeadsListingPage() {
 		manualPagination: true,
 		manualSorting: true,
 		rowCount: data?.count ?? 0,
-		state: { pagination, sorting, isLoading, showProgressBars: isFetching },
+		state: { pagination, sorting, rowSelection, isLoading, showProgressBars: isFetching },
+		getRowId: (row) => String(row.id),
+		enableRowSelection: true,
+		onRowSelectionChange: setRowSelection,
 		onPaginationChange: setPagination,
 		onSortingChange: setSorting,
 		enableTopToolbar: false,
@@ -439,10 +452,11 @@ export function LeadsListingPage() {
 				</div>
 			}
 			content={
-				<>
+				<div className="space-y-3">
+					<BulkActionsBar ids={selectedIds} onDone={() => setRowSelection({})} />
 					<MaterialReactTable table={table} />
 					<CampaignsDialog open={isCampaignsOpen} onClose={() => setIsCampaignsOpen(false)} />
-				</>
+				</div>
 			}
 		/>
 	);

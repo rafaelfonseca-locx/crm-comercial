@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { cadenceProgress } from "./cadence.js";
 
 export const userSummarySelect = {
 	id: true,
@@ -63,5 +64,6 @@ export function serializeLead(lead: LeadList | Prisma.LeadGetPayload<{ include: 
 		closedBy: lead.status === "OPEN" ? null : (lead.owner ?? closing?.user ?? null),
 		closedMarkedBy: closing?.user ?? null,
 		referredBy: lead.referredBy ?? null,
+		cadence: lead.status === "OPEN" ? cadenceProgress(lead.cadenceStartedAt) : null,
 	};
 }

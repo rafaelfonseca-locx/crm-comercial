@@ -2,6 +2,7 @@ import type { LeadStage, LeadStatus, Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
+import { endCadence } from "./cadence.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -91,6 +92,7 @@ export async function markAsWon(
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: venda ganha");
 		await clearNurtureTask(tx, leadId);
 		return tx.lead.update({
 			where: { id: leadId },
@@ -134,6 +136,7 @@ export async function markAsLost(
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: lead perdido");
 		await clearNurtureTask(tx, leadId);
 		return tx.lead.update({
 			where: { id: leadId },
@@ -198,6 +201,7 @@ export async function markAsNurturing(leadId: number, data: { resumeAt: Date; no
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: lead em nutrição");
 		await clearNurtureTask(tx, leadId);
 		await tx.activity.create({
 			data: {

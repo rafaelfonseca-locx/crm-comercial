@@ -184,6 +184,8 @@ model Lead {
   lostDetail     String? // Detalhe do motivo da perda
   // Em nutrição: data para retomar o contato
   resumeAt       DateTime?
+  // Cadência de retomada D0/D2/D5/D10 em andamento (null = sem cadência)
+  cadenceStartedAt DateTime?
   ownerId        String?
   owner          User?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   stageChangedAt DateTime  @default(now())
@@ -251,6 +253,8 @@ model Activity {
   aiSummary           String?   @db.Text
   transcriptCheckedAt DateTime?
   metadata    Json?
+  // Tarefa da cadência de retomada: dia da cadência (0, 2, 5 ou 10)
+  cadenceDay  Int?
   authorId    String?
   author      User?        @relation("ActivityAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   assigneeId  String?

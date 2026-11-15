@@ -9,7 +9,17 @@ import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { AlarmClockOff, CalendarClock, CircleAlert, Clock, Flame, Handshake, Snowflake, Sun } from "lucide-react";
+import {
+	AlarmClockOff,
+	CalendarClock,
+	CircleAlert,
+	Clock,
+	Flame,
+	Handshake,
+	Repeat,
+	Snowflake,
+	Sun,
+} from "lucide-react";
 import type { CSSProperties } from "react";
 import { ROTTING_DAYS } from "../rotting";
 
@@ -171,6 +181,28 @@ export function LeadCard({ lead, isDragging, isOverlay, onClaim, style }: LeadCa
 						/>
 					</Tooltip>
 				</div>
+			)}
+
+			{lead.cadence && (
+				<Tooltip
+					title={
+						lead.cadence.finished
+							? "Cadência terminou sem resposta. Considere marcar como perdido (Sem resposta)."
+							: "Cadência de retomada D0/D2/D5/D10"
+					}
+				>
+					<Typography
+						variant="caption"
+						fontWeight={600}
+						color={lead.cadence.finished ? "error.main" : "text.secondary"}
+						className="mt-2 flex items-center gap-1"
+					>
+						<Repeat size={12} strokeWidth={2} />
+						{lead.cadence.finished
+							? "Cadência sem resposta"
+							: `Cadência D${lead.cadence.step} de D${lead.cadence.lastStep}`}
+					</Typography>
+				</Tooltip>
 			)}
 
 			<div className="flex items-center gap-2 mt-2.5">

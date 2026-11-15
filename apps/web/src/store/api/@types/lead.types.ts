@@ -48,6 +48,22 @@ export type Trial = {
 
 export type Participant = { id: string; leadId: number; userId: string; role: ParticipantRole; user: UserSummary };
 
+export type LeadCadence = {
+	startedAt: string;
+	/** Dia da cadência em que o lead está (0, 2, 5 ou 10) */
+	step: number;
+	lastStep: number;
+	/** Passou do D10 sem resposta: sugerir marcar como perdido */
+	finished: boolean;
+};
+
+export type BulkLeadAction =
+	| { action: "transfer"; ids: number[]; ownerId: string }
+	| { action: "addTag"; ids: number[]; tag: string }
+	| { action: "startCadence"; ids: number[] }
+	| { action: "setCampaign"; ids: number[]; campaignId: number | null }
+	| { action: "nurture"; ids: number[]; resumeAt: string; note?: string | null };
+
 export type Lead = {
 	id: number;
 	name: string;
@@ -101,6 +117,8 @@ export type Lead = {
 	/** Ganho/perdido: o responsável (ou quem marcou, se não havia responsável) */
 	closedBy: UserSummary | null;
 	closedMarkedBy: UserSummary | null;
+	/** Cadência de retomada D0/D2/D5/D10 em andamento */
+	cadence: LeadCadence | null;
 	stageChangedAt: string;
 	wonAt: string | null;
 	lostAt: string | null;
