@@ -182,7 +182,7 @@ leadsRouter.post("/bulk", async (req, res) => {
 	const ids = [...new Set(body.ids)];
 	const leads = await prisma.lead.findMany({
 		where: { id: { in: ids } },
-		select: { id: true, ownerId: true, tags: true },
+		select: { id: true, ownerId: true, tags: true, campaignId: true },
 	});
 	const found = leads.map((l) => l.id);
 	let updated = 0;
@@ -235,6 +235,27 @@ leadsRouter.post("/bulk", async (req, res) => {
 		for (const leadId of found) {
 			try {
 				await prisma.$transaction((tx) => startCadence(tx, leadId, req.user.id));
+				updated++;
+			} catch (error) {
+				if (!(error instanceof HttpError)) throw error;
+			}
+		}
+	}
+
+	if (body.action === "setCampaign") {
+		await assertCampaign(body.campaignId);
+		const targets = leads.filter((l) => l.campaignId !== body.campaignId).map((l) => l.id);
+		if (targets.length > 0) {
+			await prisma.lead.updateMany({ where: { id: { in: targets } }, data: { campaignId: body.campaignId } });
+		}
+		updated = targets.length;
+	}
+
+	if (body.action === "nurture") {
+		// Lead ganho ou já em nutrição é pulado sem travar os demais
+		for (const leadId of found) {
+			try {
+				await markAsNurturing(leadId, { resumeAt: body.resumeAt, note: body.note }, req.user.id);
 				updated++;
 			} catch (error) {
 				if (!(error instanceof HttpError)) throw error;

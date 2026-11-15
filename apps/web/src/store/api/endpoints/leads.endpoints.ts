@@ -147,6 +147,8 @@ export const leadsApi = apiService.injectEndpoints({
 				{ type: "Activity", id: "AGENDA" },
 				"Dashboard",
 				"User",
+				"Trial",
+				"Campaign",
 			],
 		}),
 		addParticipant: build.mutation<ApiResponse<Lead>, { id: number; userId: string; role: ParticipantRole }>({

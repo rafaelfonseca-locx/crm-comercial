@@ -132,4 +132,12 @@ export const bulkActionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("transfer"), ids: bulkIds, ownerId: z.string().min(1, "Responsável é obrigatório") }),
 	z.object({ action: z.literal("addTag"), ids: bulkIds, tag: z.string().trim().min(1, "Tag é obrigatória").max(30) }),
 	z.object({ action: z.literal("startCadence"), ids: bulkIds }),
+	// null tira a campanha dos leads
+	z.object({ action: z.literal("setCampaign"), ids: bulkIds, campaignId: z.number().int().positive().nullable() }),
+	z.object({
+		action: z.literal("nurture"),
+		ids: bulkIds,
+		resumeAt: nurtureSchema.shape.resumeAt,
+		note: optionalText(2000),
+	}),
 ]);

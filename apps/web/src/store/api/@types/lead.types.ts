@@ -60,7 +60,9 @@ export type LeadCadence = {
 export type BulkLeadAction =
 	| { action: "transfer"; ids: number[]; ownerId: string }
 	| { action: "addTag"; ids: number[]; tag: string }
-	| { action: "startCadence"; ids: number[] };
+	| { action: "startCadence"; ids: number[] }
+	| { action: "setCampaign"; ids: number[]; campaignId: number | null }
+	| { action: "nurture"; ids: number[]; resumeAt: string; note?: string | null };
 
 export type Lead = {
 	id: number;
