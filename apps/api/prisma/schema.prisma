@@ -30,6 +30,14 @@ enum LeadStatus {
   LOST
 }
 
+// Saúde do cliente no pós-venda (só para leads ganhos)
+enum CustomerHealth {
+  HEALTHY // Saudável
+  ATTENTION // Atenção
+  AT_RISK // Em risco
+  CHURNED // Cancelou
+}
+
 enum LeadTemperature {
   COLD
   WARM
@@ -159,6 +167,14 @@ model Lead {
   rdPublicUrl          String?
 
   lostReason     String?
+
+  // Pós-venda
+  health          CustomerHealth?
+  healthUpdatedAt DateTime?
+  churnReason     String?
+  churnDetail     String?
+  churnedAt       DateTime?
+
   ownerId        String?
   owner          User?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   stageChangedAt DateTime  @default(now())
@@ -178,6 +194,7 @@ model Lead {
   @@index([createdAt])
   @@index([channel])
   @@index([kind])
+  @@index([health])
 }
 
 // Outras pessoas adicionadas ao processo de um lead, além do responsável

@@ -17,6 +17,8 @@ export type Dashboard = {
 		avgCycleDays: number | null;
 		openLeads: number;
 		pipelineValue: number;
+		customersAtRisk: number;
+		churnedThisMonth: number;
 	};
 	funnel: { stage: LeadStage | "WON"; count: number }[];
 	wonDeals: {

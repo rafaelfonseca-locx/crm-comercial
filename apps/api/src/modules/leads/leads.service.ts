@@ -2,6 +2,7 @@ import type { LeadStage, LeadStatus, Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
+import { buildPostSaleTasks, pendingPostSaleTasks } from "../postsale/postsale.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -18,6 +19,15 @@ async function getLeadOrFail(tx: Tx, id: number) {
 	if (!lead) throw notFound("Lead");
 	return lead;
 }
+
+/** Campos do pós-venda zerados quando o lead deixa de ser cliente (reaberto ou perdido). */
+const clearedPostSale = {
+	health: null,
+	healthUpdatedAt: null,
+	churnReason: null,
+	churnDetail: null,
+	churnedAt: null,
+} satisfies Prisma.LeadUpdateInput;
 
 async function recordTransition(
 	tx: Tx,
@@ -83,12 +93,19 @@ export async function markAsWon(
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
+		const wonAt = new Date();
+		// Cliente entra no pós-venda com o roteiro de acompanhamento (clientes, não parceiros)
+		if (lead.kind === "PROSPECT") {
+			await tx.activity.createMany({ data: buildPostSaleTasks(leadId, wonAt, lead.ownerId ?? userId, userId) });
+		}
 		return tx.lead.update({
 			where: { id: leadId },
 			data: {
 				status: "WON",
 				stage: "CLOSING",
-				wonAt: new Date(),
+				wonAt,
+				...clearedPostSale,
+				...(lead.kind === "PROSPECT" ? { health: "HEALTHY" as const, healthUpdatedAt: wonAt } : {}),
 				lostAt: null,
 				lostReason: null,
 				stageChangedAt: new Date(),
@@ -119,9 +136,10 @@ export async function markAsLost(leadId: number, data: { reason: string; note?: 
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
-			data: { status: "LOST", lostAt: new Date(), wonAt: null, lostReason: data.reason },
+			data: { status: "LOST", lostAt: new Date(), wonAt: null, lostReason: data.reason, ...clearedPostSale },
 		});
 	});
 	syncLeadToRdSafely(leadId);
@@ -133,9 +151,17 @@ export async function reopen(leadId: number, userId: string) {
 		const lead = await getLeadOrFail(tx, leadId);
 		if (lead.status === "OPEN") throw new HttpError(400, "Este lead já está em aberto");
 		await recordTransition(tx, lead, { stage: lead.stage, status: "OPEN" }, userId, "Lead reaberto");
+		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
-			data: { status: "OPEN", wonAt: null, lostAt: null, lostReason: null, stageChangedAt: new Date() },
+			data: {
+				status: "OPEN",
+				wonAt: null,
+				lostAt: null,
+				lostReason: null,
+				stageChangedAt: new Date(),
+				...clearedPostSale,
+			},
 		});
 	});
 	syncLeadToRdSafely(leadId);

@@ -4,6 +4,7 @@ import { dashboardApi } from "../endpoints/dashboard.endpoints";
 import { googleApi } from "../endpoints/google.endpoints";
 import { leadsApi } from "../endpoints/leads.endpoints";
 import { notificationsApi } from "../endpoints/notifications.endpoints";
+import { postsaleApi } from "../endpoints/postsale.endpoints";
 import { trialsApi } from "../endpoints/trials.endpoints";
 import { usersApi } from "../endpoints/users.endpoints";
 
@@ -60,3 +61,4 @@ export const {
 	useDisconnectGoogleMutation,
 	useSyncTranscriptMutation,
 } = googleApi;
+export const { useGetPostSaleQuery, useUpdateCustomerHealthMutation } = postsaleApi;

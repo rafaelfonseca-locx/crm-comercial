@@ -41,6 +41,8 @@ dashboardRouter.get("/", async (req, res) => {
 		activeTrials,
 		users,
 		myOpenTasks,
+		customersAtRisk,
+		churnedThisMonth,
 	] = await Promise.all([
 		prisma.lead.findMany({
 			where: { ...ownerFilter, createdAt: { gte: since } },
@@ -110,6 +112,16 @@ dashboardRouter.get("/", async (req, res) => {
 		prisma.activity.findMany({
 			where: { assigneeId: req.user.id, completedAt: null, type: { in: ["TASK", "MEETING"] } },
 			select: { dueAt: true },
+		}),
+		// Pós-venda: clientes em risco agora e cancelamentos do mês corrente
+		prisma.lead.count({ where: { ...ownerFilter, status: "WON", health: "AT_RISK" } }),
+		prisma.lead.count({
+			where: {
+				...ownerFilter,
+				status: "WON",
+				health: "CHURNED",
+				churnedAt: { gte: new Date(now.getFullYear(), now.getMonth(), 1) },
+			},
 		}),
 	]);
 
@@ -196,6 +208,8 @@ dashboardRouter.get("/", async (req, res) => {
 			avgCycleDays: cycleDays.length ? cycleDays.reduce((a, b) => a + b, 0) / cycleDays.length : null,
 			openLeads: openLeads.length,
 			pipelineValue: sumValue(openLeads),
+			customersAtRisk,
+			churnedThisMonth,
 		},
 		wonDeals: wonLeads.map((l) => ({
 			id: l.id,

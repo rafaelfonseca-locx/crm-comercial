@@ -16,6 +16,7 @@ import { TeamCard } from "@/features/leads/components/details/TeamCard";
 import { TrialPanel } from "@/features/leads/components/details/TrialPanel";
 import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsProvider";
 import { PartnerReferrals } from "@/features/partners/PartnerReferrals";
+import { PostSaleCard } from "@/features/postsale/PostSaleCard";
 import { getTrialProgress, trialDaysLeftLabel } from "@/features/trials/trialProgress";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -385,6 +386,7 @@ export function LeadDetailsPage() {
 					</div>
 					<aside className="lg:col-span-4 space-y-4">
 						<TeamCard lead={lead} />
+						{!isPartner && lead.status === "WON" && <PostSaleCard lead={lead} />}
 						{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
 						<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
 						{!isPartner && <OpportunityCard lead={lead} />}
