@@ -3,7 +3,7 @@ import { useStageColor } from "@/hooks/useStageColor";
 import type { LeadStage, LeadStatus } from "@/store/api/@types/lead.types";
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
-import { CircleCheck, CircleX } from "lucide-react";
+import { CircleCheck, CircleX, Sprout } from "lucide-react";
 
 /** Etapa (cor de identidade + nome) ou status final (ícone + texto, nunca só cor). */
 export function StageChip({
@@ -31,6 +31,17 @@ export function StageChip({
 				variant="outlined"
 				icon={<CircleX size={14} strokeWidth={1.5} />}
 				label="Perdido"
+			/>
+		);
+	}
+	if (status === "NURTURING") {
+		return (
+			<Chip
+				size={size}
+				color="info"
+				variant="outlined"
+				icon={<Sprout size={14} strokeWidth={1.5} />}
+				label="Em nutrição"
 			/>
 		);
 	}

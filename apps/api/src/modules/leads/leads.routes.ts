@@ -12,11 +12,12 @@ import {
 	leadUpdateSchema,
 	loseSchema,
 	moveStageSchema,
+	nurtureSchema,
 	participantSchema,
 	transferSchema,
 	winSchema,
 } from "./leads.schemas.js";
-import { markAsLost, markAsWon, moveStage, reopen } from "./leads.service.js";
+import { markAsLost, markAsNurturing, markAsWon, moveStage, reopen } from "./leads.service.js";
 
 export const leadsRouter = Router();
 
@@ -51,6 +52,7 @@ leadsRouter.get("/", async (req, res) => {
 	if (q.source) where.source = q.source;
 	if (q.channel) where.channel = q.channel;
 	if (q.temperature) where.temperature = q.temperature;
+	if (q.campaignId) where.campaignId = q.campaignId;
 	if (q.ownerId === "none") where.ownerId = null;
 	else if (q.ownerId) where.ownerId = q.ownerId;
 	if (q.mine === "true") {
@@ -138,9 +140,17 @@ leadsRouter.get("/partners", async (_req, res) => {
 	);
 });
 
+/** A campanha precisa existir na lista mantida pela gestão. */
+async function assertCampaign(campaignId: number | null | undefined) {
+	if (!campaignId) return;
+	const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true } });
+	if (!campaign) throw new HttpError(400, "Selecione uma campanha válida");
+}
+
 leadsRouter.post("/", async (req, res) => {
 	const body = parse(leadBodySchema, req.body);
 	await assertPartner(body.referredById);
+	await assertCampaign(body.campaignId);
 	const ownerId = body.ownerId === undefined ? req.user.id : body.ownerId;
 	const stage = body.stage ?? "NEW";
 	const lead = await prisma.$transaction(async (tx) => {
@@ -175,6 +185,7 @@ leadsRouter.patch("/:id", async (req, res) => {
 	const body = parse(leadUpdateSchema, req.body);
 	const { stage, ...data } = body;
 	await assertPartner(data.referredById, id);
+	await assertCampaign(data.campaignId);
 	if (stage) await moveStage(id, stage, req.user.id);
 	await prisma.lead.update({ where: { id }, data });
 	return ok(res, await loadLead(id));
@@ -203,6 +214,12 @@ leadsRouter.post("/:id/win", async (req, res) => {
 leadsRouter.post("/:id/lose", async (req, res) => {
 	const id = leadIdParam(req.params.id);
 	await markAsLost(id, parse(loseSchema, req.body), req.user.id);
+	return ok(res, await loadLead(id));
+});
+
+leadsRouter.post("/:id/nurture", async (req, res) => {
+	const id = leadIdParam(req.params.id);
+	await markAsNurturing(id, parse(nurtureSchema, req.body), req.user.id);
 	return ok(res, await loadLead(id));
 });
 

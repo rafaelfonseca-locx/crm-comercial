@@ -49,6 +49,7 @@ import {
 	Pencil,
 	Plus,
 	RotateCcw,
+	Sprout,
 	Trash2,
 } from "lucide-react";
 import { useState } from "react";
@@ -240,6 +241,15 @@ export function LeadDetailsPage() {
 									)}
 									<Button
 										variant="outlined"
+										color="info"
+										startIcon={<Sprout size={16} strokeWidth={1.5} />}
+										onClick={() => dialogs.openNurture(lead)}
+										data-cy="lead-action-nurture"
+									>
+										Nutrição
+									</Button>
+									<Button
+										variant="outlined"
 										color="error"
 										startIcon={<CircleX size={16} strokeWidth={1.5} />}
 										onClick={() => dialogs.openLose(lead)}
@@ -265,7 +275,7 @@ export function LeadDetailsPage() {
 									loading={isReopening}
 									data-cy="lead-action-reopen"
 								>
-									Reabrir lead
+									{lead.status === "NURTURING" ? "Voltar ao pipeline" : "Reabrir lead"}
 								</Button>
 							)}
 							<IconButton
@@ -322,6 +332,13 @@ export function LeadDetailsPage() {
 						<Alert severity="error" icon={<CircleX size={20} strokeWidth={1.5} />}>
 							Perdido em {formatShortDate(lead.lostAt)}
 							{lead.closedBy ? ` por ${lead.closedBy.name}` : ""} · motivo: {lead.lostReason}
+							{lead.lostDetail ? ` (${lead.lostDetail})` : ""}
+						</Alert>
+					)}
+					{!isPartner && lead.status === "NURTURING" && (
+						<Alert severity="info" icon={<Sprout size={20} strokeWidth={1.5} />}>
+							Em nutrição: fora do pipeline ativo, sem contar como perda
+							{lead.resumeAt ? ` · retomar em ${formatShortDate(lead.resumeAt)}` : ""}
 						</Alert>
 					)}
 					{!lead.owner && (isOpen || isPartner) && (

@@ -1,5 +1,5 @@
 import type { UserSummary } from "./common.types";
-import type { LeadChannel, LeadStage } from "./lead.types";
+import type { LeadArrival, LeadChannel, LeadStage } from "./lead.types";
 
 export type Dashboard = {
 	period: { days: number; since: string };
@@ -17,6 +17,7 @@ export type Dashboard = {
 		avgCycleDays: number | null;
 		openLeads: number;
 		pipelineValue: number;
+		nurturing: number;
 	};
 	funnel: { stage: LeadStage | "WON"; count: number }[];
 	wonDeals: {
@@ -33,6 +34,9 @@ export type Dashboard = {
 	pipeline: { stage: LeadStage; count: number; value: number }[];
 	sources: { source: string; count: number; won: number }[];
 	channels: { channel: LeadChannel; count: number; won: number }[];
+	arrivals: { howArrived: LeadArrival | null; count: number; won: number }[];
+	campaigns: { campaign: { id: number; name: string }; leads: number; won: number; wonValue: number }[];
+	requestedFeatures: { feature: string; leads: number; open: number; lost: number; won: number; value: number }[];
 	leadsPerDay: { date: string; count: number }[];
 	lostReasons: { reason: string; count: number }[];
 	team: {

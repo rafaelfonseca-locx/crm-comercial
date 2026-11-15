@@ -108,7 +108,7 @@ type LeadForRd = {
 /** Etapa do CRM → funil do RD. */
 export function rdFunnelFor(lead: Pick<LeadForRd, "stage" | "status">) {
 	if (lead.status === "WON") return { lifecycle_stage: "Client", opportunity: true };
-	if (lead.status === "LOST") return { lifecycle_stage: "Lead", opportunity: false };
+	if (lead.status === "LOST" || lead.status === "NURTURING") return { lifecycle_stage: "Lead", opportunity: false };
 	if (lead.stage === "NEW" || lead.stage === "QUALIFICATION") return { lifecycle_stage: "Lead", opportunity: false };
 	return { lifecycle_stage: "Qualified Lead", opportunity: true };
 }

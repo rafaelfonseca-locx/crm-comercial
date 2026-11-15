@@ -41,6 +41,8 @@ dashboardRouter.get("/", async (req, res) => {
 		activeTrials,
 		users,
 		myOpenTasks,
+		featureLeads,
+		nurturingCount,
 	] = await Promise.all([
 		prisma.lead.findMany({
 			where: { ...ownerFilter, createdAt: { gte: since } },
@@ -50,6 +52,8 @@ dashboardRouter.get("/", async (req, res) => {
 				status: true,
 				source: true,
 				channel: true,
+				howArrived: true,
+				campaign: { select: { id: true, name: true } },
 				createdAt: true,
 				stageEvents: { select: { toStage: true } },
 			},
@@ -67,6 +71,7 @@ dashboardRouter.get("/", async (req, res) => {
 				estimatedValue: true,
 				createdAt: true,
 				wonAt: true,
+				campaign: { select: { id: true, name: true } },
 				owner: { select: userSummarySelect },
 				stageEvents: {
 					where: { toStatus: "WON" },
@@ -111,6 +116,12 @@ dashboardRouter.get("/", async (req, res) => {
 			where: { assigneeId: req.user.id, completedAt: null, type: { in: ["TASK", "MEETING"] } },
 			select: { dueAt: true },
 		}),
+		// Relatório para produto: todas as funcionalidades pedidas, sem recorte de período
+		prisma.lead.findMany({
+			where: { ...ownerFilter, requestedFeatures: { isEmpty: false } },
+			select: { requestedFeatures: true, status: true, estimatedValue: true },
+		}),
+		prisma.lead.count({ where: { ...ownerFilter, status: "NURTURING" } }),
 	]);
 
 	// Funil: quantos leads criados no período chegaram a cada etapa (ou passaram dela)
@@ -141,6 +152,48 @@ dashboardRouter.get("/", async (req, res) => {
 		entry.count++;
 		if (lead.status === "WON") entry.won++;
 		channels.set(lead.channel, entry);
+	}
+
+	const arrivals = new Map<string, { howArrived: string | null; count: number; won: number }>();
+	for (const lead of createdLeads) {
+		const key = lead.howArrived ?? "";
+		const entry = arrivals.get(key) ?? { howArrived: lead.howArrived, count: 0, won: 0 };
+		entry.count++;
+		if (lead.status === "WON") entry.won++;
+		arrivals.set(key, entry);
+	}
+
+	// Por campanha: leads que entraram no período e vendas fechadas no período
+	type CampaignRow = { campaign: { id: number; name: string } | null; leads: number; won: number; wonValue: number };
+	const campaigns = new Map<number, CampaignRow>();
+	const campaignRow = (campaign: { id: number; name: string } | null) => {
+		const key = campaign?.id ?? 0;
+		const entry = campaigns.get(key) ?? { campaign, leads: 0, won: 0, wonValue: 0 };
+		campaigns.set(key, entry);
+		return entry;
+	};
+	for (const lead of createdLeads) campaignRow(lead.campaign).leads++;
+	for (const lead of wonLeads) {
+		const entry = campaignRow(lead.campaign);
+		entry.won++;
+		entry.wonValue += Number(lead.estimatedValue ?? 0);
+	}
+
+	// Ranking de funcionalidades pedidas: quantos leads e quanta receita estimada (não fechada) dependem de cada uma
+	type FeatureRow = { feature: string; leads: number; open: number; lost: number; won: number; value: number };
+	const features = new Map<string, FeatureRow>();
+	for (const lead of featureLeads) {
+		for (const feature of new Set(lead.requestedFeatures)) {
+			const entry = features.get(feature) ?? { feature, leads: 0, open: 0, lost: 0, won: 0, value: 0 };
+			entry.leads++;
+			if (lead.status === "WON") entry.won++;
+			else {
+				if (lead.status === "LOST") entry.lost++;
+				else entry.open++;
+				entry.value += Number(lead.estimatedValue ?? 0);
+			}
+			features.set(feature, entry);
+		}
 	}
 
 	const leadsPerDay = new Map<string, number>();
@@ -196,6 +249,7 @@ dashboardRouter.get("/", async (req, res) => {
 			avgCycleDays: cycleDays.length ? cycleDays.reduce((a, b) => a + b, 0) / cycleDays.length : null,
 			openLeads: openLeads.length,
 			pipelineValue: sumValue(openLeads),
+			nurturing: nurturingCount,
 		},
 		wonDeals: wonLeads.map((l) => ({
 			id: l.id,
@@ -212,6 +266,9 @@ dashboardRouter.get("/", async (req, res) => {
 		pipeline,
 		sources: [...sources.values()].sort((a, b) => b.count - a.count),
 		channels: [...channels.values()].sort((a, b) => b.count - a.count),
+		arrivals: [...arrivals.values()].sort((a, b) => b.count - a.count),
+		campaigns: [...campaigns.values()].filter((c) => c.campaign).sort((a, b) => b.leads - a.leads || b.won - a.won),
+		requestedFeatures: [...features.values()].sort((a, b) => b.leads - a.leads || b.value - a.value),
 		leadsPerDay: [...leadsPerDay.entries()].map(([date, count]) => ({ date, count })),
 		lostReasons: [...lostReasons.entries()]
 			.map(([reason, count]) => ({ reason, count }))

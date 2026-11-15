@@ -1,9 +1,9 @@
-import { RHFSelect, RHFTextField } from "@/components/form/fields";
+import { RHFDateField, RHFSelect, RHFTextField } from "@/components/form/fields";
 import { GridForm } from "@/components/layout/Form";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
-import { useLoseLeadMutation, useWinLeadMutation } from "@/store/api/hooks";
+import { useLoseLeadMutation, useNurtureLeadMutation, useWinLeadMutation } from "@/store/api/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -131,6 +131,11 @@ const loseSchema = z.object({
 	reason: z
 		.string({ required_error: "Motivo é obrigatório", invalid_type_error: "Motivo é obrigatório" })
 		.min(1, "Motivo é obrigatório"),
+	detail: z
+		.string({ required_error: "Detalhe o motivo", invalid_type_error: "Detalhe o motivo" })
+		.trim()
+		.min(1, "Detalhe o motivo")
+		.max(500, "Deve conter no máximo 500 caracteres"),
 	note: z.string().trim().max(2000).nullish(),
 });
 type LoseSchema = z.infer<typeof loseSchema>;
@@ -146,7 +151,7 @@ export function LoseLeadDialog({ open, lead, onClose }: Props) {
 	} = useForm<LoseSchema>({ resolver: zodResolver(loseSchema) });
 
 	useEffect(() => {
-		if (open) reset({ reason: "", note: null });
+		if (open) reset({ reason: "", detail: "", note: null });
 	}, [open, reset]);
 
 	const handleSave = async (values: LoseSchema) => {
@@ -182,10 +187,25 @@ export function LoseLeadDialog({ open, lead, onClose }: Props) {
 						<RHFTextField
 							className="col-span-12"
 							control={control}
-							name="note"
-							label="Detalhes"
+							name="detail"
+							label="Detalhe do motivo*"
+							placeholder="Ex.: achou caro para 3 imóveis; pediu emissão de nota fiscal"
 							multiline
-							minRows={3}
+							minRows={2}
+							disabled={isLoading}
+							error={!!errors.detail}
+							helperText={
+								errors.detail?.message ??
+								"Funcionalidades pedidas podem ser registradas no lead, em Editar, para o relatório de produto."
+							}
+						/>
+						<RHFTextField
+							className="col-span-12"
+							control={control}
+							name="note"
+							label="Observação"
+							multiline
+							minRows={2}
 							disabled={isLoading}
 						/>
 					</GridForm>
@@ -197,6 +217,89 @@ export function LoseLeadDialog({ open, lead, onClose }: Props) {
 				</Button>
 				<Button type="submit" form="lose-form" color="error" loading={isLoading} data-cy="save-lose">
 					Marcar como perdido
+				</Button>
+			</DialogActions>
+		</Dialog>
+	);
+}
+
+const nurtureSchema = z.object({
+	resumeAt: z
+		.string({ required_error: "Informe quando retomar", invalid_type_error: "Informe quando retomar" })
+		.min(1, "Informe quando retomar"),
+	note: z.string().trim().max(2000).nullish(),
+});
+type NurtureSchema = z.infer<typeof nurtureSchema>;
+
+/** Em nutrição: sai do pipeline ativo sem contar como perda; cria a tarefa de retomada para o responsável. */
+export function NurtureLeadDialog({ open, lead, onClose }: Props) {
+	const notify = useNotify();
+	const [nurtureLead, { isLoading }] = useNurtureLeadMutation();
+	const {
+		control,
+		handleSubmit,
+		reset,
+		formState: { errors },
+	} = useForm<NurtureSchema>({ resolver: zodResolver(nurtureSchema) });
+
+	useEffect(() => {
+		if (!open) return;
+		const inAMonth = new Date();
+		inAMonth.setDate(inAMonth.getDate() + 30);
+		inAMonth.setHours(9, 0, 0, 0);
+		reset({ resumeAt: inAMonth.toISOString(), note: null });
+	}, [open, reset]);
+
+	const handleSave = async (values: NurtureSchema) => {
+		if (!lead) return;
+		try {
+			await nurtureLead({ id: lead.id, ...values }).unwrap();
+			notify.success("Lead movido para nutrição");
+			onClose();
+		} catch (error) {
+			notify.apiError(error);
+		}
+	};
+
+	return (
+		<Dialog open={open} onClose={isLoading ? undefined : onClose} maxWidth="xs" data-cy="nurture-lead-dialog">
+			<DialogTitle onClose={onClose} subtitle={lead?.companyName ?? lead?.name}>
+				Mover para nutrição
+			</DialogTitle>
+			<DialogContent>
+				<form id="nurture-form" onSubmit={handleSubmit(handleSave)} noValidate>
+					<GridForm>
+						<RHFDateField
+							className="col-span-12"
+							control={control}
+							name="resumeAt"
+							label="Retomar em*"
+							disablePast
+							disabled={isLoading}
+							error={!!errors.resumeAt}
+							helperText={
+								errors.resumeAt?.message ??
+								"Sai do pipeline ativo, não conta como perda e cria uma tarefa de retomada para o responsável."
+							}
+						/>
+						<RHFTextField
+							className="col-span-12"
+							control={control}
+							name="note"
+							label="Observação"
+							multiline
+							minRows={2}
+							disabled={isLoading}
+						/>
+					</GridForm>
+				</form>
+			</DialogContent>
+			<DialogActions>
+				<Button variant="outlined" color="inherit" onClick={onClose} disabled={isLoading}>
+					Cancelar
+				</Button>
+				<Button type="submit" form="nurture-form" loading={isLoading} data-cy="save-nurture">
+					Mover para nutrição
 				</Button>
 			</DialogActions>
 		</Dialog>
