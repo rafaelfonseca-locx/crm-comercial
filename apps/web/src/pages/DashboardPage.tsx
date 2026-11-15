@@ -31,6 +31,7 @@ import {
 	CircleDollarSign,
 	FlaskConical,
 	Gauge,
+	HeartPulse,
 	Hourglass,
 	Inbox,
 	Percent,
@@ -61,9 +62,16 @@ function TodayStrip({ data }: { data: Dashboard }) {
 			icon: FlaskConical,
 			tone: data.trialsEnding.length > 0 ? "warning.main" : "text.secondary",
 		},
+		{
+			to: "/pos-venda",
+			label: `Clientes em risco · ${data.kpis.churnedThisMonth} ${data.kpis.churnedThisMonth === 1 ? "cancelamento" : "cancelamentos"} no mês`,
+			value: data.kpis.customersAtRisk,
+			icon: HeartPulse,
+			tone: data.kpis.customersAtRisk > 0 ? "error.main" : "text.secondary",
+		},
 	];
 	return (
-		<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+		<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 			{items.map(({ to, label, value, icon: Icon, tone }) => (
 				<ButtonBase key={label} component={Link} to={to} className="!justify-start !rounded-xl">
 					<Paper

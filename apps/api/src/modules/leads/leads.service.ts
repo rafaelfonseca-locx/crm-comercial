@@ -2,6 +2,7 @@ import type { LeadStage, LeadStatus, Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
+import { buildPostSaleTasks, pendingPostSaleTasks } from "../postsale/postsale.js";
 import { endCadence } from "./cadence.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
@@ -27,6 +28,15 @@ async function getLeadOrFail(tx: Tx, id: number) {
 	if (!lead) throw notFound("Lead");
 	return lead;
 }
+
+/** Campos do pós-venda zerados quando o lead deixa de ser cliente (reaberto ou perdido). */
+const clearedPostSale = {
+	health: null,
+	healthUpdatedAt: null,
+	churnReason: null,
+	churnDetail: null,
+	churnedAt: null,
+} satisfies Prisma.LeadUpdateInput;
 
 async function recordTransition(
 	tx: Tx,
@@ -94,12 +104,19 @@ export async function markAsWon(
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
 		await endCadence(tx, leadId, userId, "Cadência encerrada: venda ganha");
 		await clearNurtureTask(tx, leadId);
+		const wonAt = new Date();
+		// Cliente entra no pós-venda com o roteiro de acompanhamento (clientes, não parceiros)
+		if (lead.kind === "PROSPECT") {
+			await tx.activity.createMany({ data: buildPostSaleTasks(leadId, wonAt, lead.ownerId ?? userId, userId) });
+		}
 		return tx.lead.update({
 			where: { id: leadId },
 			data: {
 				status: "WON",
 				stage: "CLOSING",
-				wonAt: new Date(),
+				wonAt,
+				...clearedPostSale,
+				...(lead.kind === "PROSPECT" ? { health: "HEALTHY" as const, healthUpdatedAt: wonAt } : {}),
 				lostAt: null,
 				lostReason: null,
 				lostDetail: null,
@@ -138,6 +155,7 @@ export async function markAsLost(
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
 		await endCadence(tx, leadId, userId, "Cadência encerrada: lead perdido");
 		await clearNurtureTask(tx, leadId);
+		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
 			data: {
@@ -147,6 +165,7 @@ export async function markAsLost(
 				lostReason: data.reason,
 				lostDetail: data.detail,
 				resumeAt: null,
+				...clearedPostSale,
 			},
 		});
 	});
@@ -166,6 +185,7 @@ export async function reopen(leadId: number, userId: string) {
 			lead.status === "NURTURING" ? "Saiu da nutrição e voltou ao pipeline" : "Lead reaberto",
 		);
 		await clearNurtureTask(tx, leadId);
+		await tx.activity.deleteMany({ where: pendingPostSaleTasks(leadId) });
 		return tx.lead.update({
 			where: { id: leadId },
 			data: {
@@ -176,6 +196,7 @@ export async function reopen(leadId: number, userId: string) {
 				lostDetail: null,
 				resumeAt: null,
 				stageChangedAt: new Date(),
+				...clearedPostSale,
 			},
 		});
 	});

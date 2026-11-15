@@ -22,6 +22,8 @@ export type LeadChannel = "DEMO" | "WHATSAPP" | "SITE" | "MANUAL";
 export type LeadKind = "PROSPECT" | "PARTNER";
 export type BillingCycle = "MONTHLY" | "ANNUAL";
 export type TrialStatus = "ACTIVE" | "CONVERTED" | "EXPIRED" | "CANCELED";
+/** Saúde do cliente no pós-venda (só leads ganhos). */
+export type CustomerHealth = "HEALTHY" | "ATTENTION" | "AT_RISK" | "CHURNED";
 
 export type TrialChecklistItem = {
 	id: string;
@@ -107,6 +109,11 @@ export type Lead = {
 	rdLeadId: string | null;
 	rdPublicUrl: string | null;
 	lostReason: string | null;
+	health: CustomerHealth | null;
+	healthUpdatedAt: string | null;
+	churnReason: string | null;
+	churnDetail: string | null;
+	churnedAt: string | null;
 	lostDetail: string | null;
 	resumeAt: string | null;
 	ownerId: string | null;

@@ -20,6 +20,7 @@ const leadChanged = (id: number) => [
 	{ type: "Activity" as const, id: "AGENDA" },
 	"Dashboard" as const,
 	"Trial" as const,
+	"PostSale" as const,
 	"User" as const,
 ];
 

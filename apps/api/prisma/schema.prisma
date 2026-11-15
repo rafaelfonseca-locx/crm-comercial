@@ -44,6 +44,14 @@ enum LeadArrival {
   OTHER
 }
 
+// Saúde do cliente no pós-venda (só para leads ganhos)
+enum CustomerHealth {
+  HEALTHY // Saudável
+  ATTENTION // Atenção
+  AT_RISK // Em risco
+  CHURNED // Cancelou
+}
+
 enum LeadTemperature {
   COLD
   WARM
@@ -186,6 +194,14 @@ model Lead {
   resumeAt       DateTime?
   // Cadência de retomada D0/D2/D5/D10 em andamento (null = sem cadência)
   cadenceStartedAt DateTime?
+
+  // Pós-venda
+  health          CustomerHealth?
+  healthUpdatedAt DateTime?
+  churnReason     String?
+  churnDetail     String?
+  churnedAt       DateTime?
+
   ownerId        String?
   owner          User?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   stageChangedAt DateTime  @default(now())
@@ -205,6 +221,7 @@ model Lead {
   @@index([createdAt])
   @@index([channel])
   @@index([kind])
+  @@index([health])
   @@index([campaignId])
 }
 

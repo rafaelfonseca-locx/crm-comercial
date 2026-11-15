@@ -12,6 +12,7 @@ import { LeadsListingPage } from "./pages/LeadsListingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PartnersPage } from "./pages/PartnersPage";
 import { PipelinePage } from "./pages/PipelinePage";
+import { PostSalePage } from "./pages/PostSalePage";
 import { TeamPage } from "./pages/TeamPage";
 import { TrialsPage } from "./pages/TrialsPage";
 
@@ -34,6 +35,7 @@ export function App() {
 						<Route path="leads" element={<LeadsListingPage />} />
 						<Route path="leads/:id" element={<LeadDetailsPage />} />
 						<Route path="trials" element={<TrialsPage />} />
+						<Route path="pos-venda" element={<PostSalePage />} />
 						<Route path="agenda" element={<AgendaPage />} />
 						<Route path="parceiros" element={<PartnersPage />} />
 						<Route path="equipe" element={<TeamPage />} />

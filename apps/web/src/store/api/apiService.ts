@@ -33,6 +33,7 @@ export const TAGS = [
 	"Trial",
 	"Integration",
 	"Notification",
+	"PostSale",
 	"Campaign",
 ] as const;
 
