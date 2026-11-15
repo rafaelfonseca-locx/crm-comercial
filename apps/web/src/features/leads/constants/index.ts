@@ -1,6 +1,7 @@
 import type { ActivityType } from "@/store/api/@types/activity.types";
 import type {
 	BillingCycle,
+	LeadArrival,
 	LeadChannel,
 	LeadStage,
 	LeadTemperature,
@@ -161,14 +162,52 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
 	SYSTEM: "Sistema",
 };
 
+/** Motivos de perda padronizados (os mesmos da API). O detalhe em texto é obrigatório. */
 export const LOST_REASONS = [
 	"Preço",
-	"Escolheu concorrente",
+	"Falta de funcionalidade",
+	"Cadastro/implantação complexa",
+	"Sem tempo no trial",
+	"Não acessou o trial",
 	"Sem resposta",
-	"Sem fit com o produto",
-	"Momento inadequado",
+	"Fora do perfil",
+	"Escolheu concorrente",
+	"Pausado",
 	"Outro",
+] as const;
+
+/** Sugestões de "Funcionalidades pedidas"; o vendedor pode digitar outras. */
+export const FEATURE_SUGGESTIONS = [
+	"Nota fiscal",
+	"Integração com WhatsApp",
+	"Gestão de obras",
+	"Limite de IA por plano",
 ];
+
+export const ARRIVAL_ORDER: LeadArrival[] = [
+	"SITE_GOOGLE",
+	"INSTAGRAM",
+	"WORKSHOP",
+	"PARTNER_REFERRAL",
+	"INTERNAL_REFERRAL",
+	"EVENT",
+	"AI_CHAT",
+	"COLD_BASE",
+	"OTHER",
+];
+
+/** "Como chegou até nós", perguntado no pré-atendimento. */
+export const ARRIVAL_LABELS: Record<LeadArrival, string> = {
+	SITE_GOOGLE: "Site/Google",
+	INSTAGRAM: "Instagram",
+	WORKSHOP: "Workshop",
+	PARTNER_REFERRAL: "Indicação de parceiro",
+	INTERNAL_REFERRAL: "Indicação interna",
+	EVENT: "Evento",
+	AI_CHAT: "ChatGPT/IA",
+	COLD_BASE: "Base fria",
+	OTHER: "Outro",
+};
 
 export const COMPANY_SIZES = ["1-10 funcionários", "11-50 funcionários", "51-200 funcionários", "201+ funcionários"];
 

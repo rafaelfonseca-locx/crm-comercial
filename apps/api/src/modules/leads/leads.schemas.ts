@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { ARRIVALS, LOST_REASONS } from "./leads.options.js";
 
 export const STAGES = ["NEW", "QUALIFICATION", "MEETING", "TRIAL", "CLOSING"] as const;
-export const STATUSES = ["OPEN", "WON", "LOST"] as const;
+export const STATUSES = ["OPEN", "WON", "LOST", "NURTURING"] as const;
 export const TEMPERATURES = ["COLD", "WARM", "HOT"] as const;
 export const KINDS = ["PROSPECT", "PARTNER"] as const;
 export const CHANNELS = ["DEMO", "WHATSAPP", "SITE", "MANUAL"] as const;
@@ -43,6 +44,10 @@ export const leadBodySchema = z.object({
 	contractsRange: optionalText(120),
 	currentTool: optionalText(120),
 	startTimeline: optionalText(120),
+	howArrived: z.enum(ARRIVALS).nullish(),
+	howArrivedDetail: optionalText(120),
+	campaignId: z.coerce.number().int().positive().nullish(),
+	requestedFeatures: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
 	tags: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
 	source: z.string().trim().max(60).optional(),
 	utmSource: optionalText(120),
@@ -68,6 +73,7 @@ export const leadListQuerySchema = z.object({
 	source: z.string().optional(),
 	channel: z.enum(CHANNELS).optional(),
 	temperature: z.enum(TEMPERATURES).optional(),
+	campaignId: z.coerce.number().int().positive().optional(),
 	skip: z.coerce.number().int().min(0).default(0),
 	take: z.coerce.number().int().min(1).max(1000).default(50),
 	orderByColumn: z
@@ -86,8 +92,27 @@ export const winSchema = z.object({
 });
 
 export const loseSchema = z.object({
-	reason: z.string({ required_error: "Motivo é obrigatório" }).trim().min(1, "Motivo é obrigatório").max(120),
+	reason: z.enum(LOST_REASONS, {
+		errorMap: (issue) => ({
+			message: issue.code === "invalid_type" ? "Motivo é obrigatório" : "Selecione um motivo da lista",
+		}),
+	}),
+	detail: z
+		.string({ required_error: "Detalhe o motivo da perda" })
+		.trim()
+		.min(1, "Detalhe o motivo da perda")
+		.max(500, "Deve conter no máximo 500 caracteres"),
 	note: optionalText(2000),
+});
+
+export const nurtureSchema = z.object({
+	resumeAt: z.coerce.date({ required_error: "Informe quando retomar", invalid_type_error: "Data inválida" }),
+	note: optionalText(2000),
+});
+
+export const campaignSchema = z.object({
+	name: z.string({ required_error: "Nome é obrigatório" }).trim().min(1, "Nome é obrigatório").max(60),
+	active: z.boolean().optional(),
 });
 
 export const participantSchema = z.object({

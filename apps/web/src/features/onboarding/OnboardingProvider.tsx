@@ -1,8 +1,9 @@
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
-import { getApiErrorMessage } from "@/store/api/apiService";
+import { TAGS, apiService, getApiErrorMessage } from "@/store/api/apiService";
 import { useUpdateMeMutation } from "@/store/api/hooks";
+import { useAppDispatch } from "@/store/hooks";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -115,6 +116,7 @@ const STEPS: Step[] = [
 
 function ChangePasswordDialog({ open }: { open: boolean }) {
 	const notify = useNotify();
+	const dispatch = useAppDispatch();
 	const [updateMe, { isLoading }] = useUpdateMeMutation();
 	const [current, setCurrent] = useState("");
 	const [next, setNext] = useState("");
@@ -126,6 +128,8 @@ function ChangePasswordDialog({ open }: { open: boolean }) {
 		if (next !== confirm) return setError("As senhas não conferem");
 		try {
 			await updateMe({ currentPassword: current, newPassword: next }).unwrap();
+			// Antes da troca a API recusa as demais rotas: recarrega o que falhou
+			dispatch(apiService.util.invalidateTags([...TAGS]));
 			notify.success("Senha alterada com sucesso");
 		} catch (err) {
 			setError(getApiErrorMessage(err));

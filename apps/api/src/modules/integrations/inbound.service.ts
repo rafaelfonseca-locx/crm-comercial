@@ -93,7 +93,8 @@ export async function upsertInboundLead(
 	});
 
 	if (existing) {
-		const reactivated = existing.status === "LOST";
+		// Perdido ou em nutrição que converte de novo volta ao funil
+		const reactivated = existing.status === "LOST" || existing.status === "NURTURING";
 		const upgradeChannel = data.channel === "DEMO" && existing.channel !== "DEMO";
 		await tx.lead.update({
 			where: { id: existing.id },
@@ -107,13 +108,27 @@ export async function upsertInboundLead(
 					? { temperature: temperatureFromTimeline(data.startTimeline) }
 					: {}),
 				...(reactivated
-					? { status: "OPEN", stage: "NEW", lostAt: null, lostReason: null, stageChangedAt: new Date() }
+					? {
+							status: "OPEN",
+							stage: "NEW",
+							lostAt: null,
+							lostReason: null,
+							lostDetail: null,
+							resumeAt: null,
+							stageChangedAt: new Date(),
+						}
 					: {}),
 			},
 		});
 		if (reactivated) {
 			await tx.stageEvent.create({
-				data: { leadId: existing.id, fromStage: existing.stage, toStage: "NEW", fromStatus: "LOST", toStatus: "OPEN" },
+				data: {
+					leadId: existing.id,
+					fromStage: existing.stage,
+					toStage: "NEW",
+					fromStatus: existing.status,
+					toStatus: "OPEN",
+				},
 			});
 		}
 		await tx.activity.create({

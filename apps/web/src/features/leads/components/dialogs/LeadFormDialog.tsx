@@ -4,10 +4,19 @@ import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead, LeadStage } from "@/store/api/@types/lead.types";
-import { useCreateLeadMutation, useGetPartnersQuery, useGetUsersQuery, useUpdateLeadMutation } from "@/store/api/hooks";
+import {
+	useCreateLeadMutation,
+	useGetCampaignsQuery,
+	useGetPartnersQuery,
+	useGetUsersQuery,
+	useUpdateLeadMutation,
+} from "@/store/api/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import InputAdornment from "@mui/material/InputAdornment";
+import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
@@ -15,9 +24,12 @@ import { useEffect, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod/v3";
 import {
+	ARRIVAL_LABELS,
+	ARRIVAL_ORDER,
 	BILLING_CYCLE_LABELS,
 	BRAZIL_STATES,
 	CHANNEL_META,
+	FEATURE_SUGGESTIONS,
 	LEAD_SOURCES,
 	PLANS,
 	QUALIFICATION_LABELS,
@@ -51,6 +63,23 @@ export const leadValidationSchema = z.object({
 	contractsRange: optional,
 	currentTool: optional,
 	startTimeline: optional,
+	howArrived: z
+		.enum([
+			"SITE_GOOGLE",
+			"INSTAGRAM",
+			"WORKSHOP",
+			"PARTNER_REFERRAL",
+			"INTERNAL_REFERRAL",
+			"EVENT",
+			"AI_CHAT",
+			"COLD_BASE",
+			"OTHER",
+		])
+		.nullish(),
+	howArrivedDetail: optional,
+	// Id da campanha (texto no formulário, número na API)
+	campaignId: z.string().nullish(),
+	requestedFeatures: z.array(z.string().trim().min(1).max(60)).max(20),
 	temperature: z.enum(["COLD", "WARM", "HOT"]).nullish(),
 	estimatedValue: z.number({ invalid_type_error: "Valor inválido" }).min(0, "O valor deve ser positivo").nullish(),
 	plan: optional,
@@ -77,6 +106,8 @@ function toPayload(values: LeadValidationSchema) {
 		...payload,
 		source: values.source,
 		referredById: payload.referredById ? Number(payload.referredById) : null,
+		campaignId: payload.campaignId ? Number(payload.campaignId) : null,
+		requestedFeatures: values.requestedFeatures,
 	};
 }
 
@@ -107,6 +138,7 @@ export function LeadFormDialog({
 	const notify = useNotify();
 	const { data: users } = useGetUsersQuery();
 	const { data: partners } = useGetPartnersQuery(undefined, { skip: !open });
+	const { data: campaigns } = useGetCampaignsQuery(undefined, { skip: !open });
 	const isPartner = lead?.kind === "PARTNER";
 	const [createLead, { isLoading: isCreating }] = useCreateLeadMutation();
 	const [updateLead, { isLoading: isUpdating }] = useUpdateLeadMutation();
@@ -127,6 +159,10 @@ export function LeadFormDialog({
 			contractsRange: lead?.contractsRange ?? null,
 			currentTool: lead?.currentTool ?? null,
 			startTimeline: lead?.startTimeline ?? null,
+			howArrived: lead?.howArrived ?? null,
+			howArrivedDetail: lead?.howArrivedDetail ?? null,
+			campaignId: lead?.campaignId ? String(lead.campaignId) : null,
+			requestedFeatures: lead?.requestedFeatures ?? [],
 			temperature: lead?.temperature ?? null,
 			estimatedValue: lead?.estimatedValue ?? null,
 			plan: lead?.plan ?? null,
@@ -169,6 +205,10 @@ export function LeadFormDialog({
 	const partnerOptions = (partners?.data ?? [])
 		.filter((p) => p.id !== lead?.id)
 		.map((p) => ({ label: p.companyName ? `${p.companyName} · ${p.name}` : p.name, value: String(p.id) }));
+	// Campanhas ativas, mais a atual do lead (mesmo que encerrada)
+	const campaignOptions = (campaigns?.data ?? [])
+		.filter((c) => c.active || c.id === lead?.campaignId)
+		.map((c) => ({ label: c.active ? c.name : `${c.name} (encerrada)`, value: String(c.id) }));
 
 	// Indicação de parceiro: a origem passa a ser "Parceiro"
 	const referredById = useWatch({ control, name: "referredById" });
@@ -267,6 +307,23 @@ export function LeadFormDialog({
 						{qualificationField("managementRole")}
 						{qualificationField("currentTool")}
 						{qualificationField("startTimeline")}
+						<RHFSelect
+							className="col-span-12 md:col-span-6"
+							control={control}
+							name="howArrived"
+							label="Como chegou até nós"
+							emptyLabel="Não informado"
+							options={ARRIVAL_ORDER.map((a) => ({ label: ARRIVAL_LABELS[a], value: a }))}
+							disabled={isSaving}
+						/>
+						<RHFTextField
+							className="col-span-12 md:col-span-6"
+							control={control}
+							name="howArrivedDetail"
+							label="Detalhe (como chegou)"
+							placeholder="Ex.: workshop de outubro, indicação do Paulo"
+							disabled={isSaving}
+						/>
 						<RHFSelect
 							className="col-span-6 md:col-span-3"
 							control={control}
@@ -384,6 +441,55 @@ export function LeadFormDialog({
 							options={options(LEAD_SOURCES, lead?.source)}
 							disabled={isSaving || isFromIntegration}
 						/>
+						{!isPartner && (
+							<RHFSelect
+								className="col-span-12 md:col-span-6"
+								control={control}
+								name="campaignId"
+								label="Campanha"
+								emptyLabel="Nenhuma"
+								options={campaignOptions}
+								disabled={isSaving}
+								helperText={
+									campaignOptions.length === 0 ? "Nenhuma campanha ativa. A gestão cadastra na lista de leads." : " "
+								}
+							/>
+						)}
+						{!isPartner && (
+							<div className="col-span-12 md:col-span-6">
+								<Controller
+									control={control}
+									name="requestedFeatures"
+									render={({ field }) => (
+										<Autocomplete
+											multiple
+											freeSolo
+											size="small"
+											options={FEATURE_SUGGESTIONS}
+											value={field.value ?? []}
+											onChange={(_, value) =>
+												field.onChange([...new Set(value.map((v) => v.trim()).filter(Boolean))].slice(0, 20))
+											}
+											disabled={isSaving}
+											renderTags={(value, getTagProps) =>
+												value.map((option, index) => {
+													const { key, ...itemProps } = getTagProps({ index });
+													return <Chip key={key} size="small" label={option} {...itemProps} />;
+												})
+											}
+											renderInput={(params) => (
+												<TextField
+													{...params}
+													id="requestedFeatures"
+													label="Funcionalidades pedidas"
+													helperText="Escolha ou digite e tecle Enter. Alimenta o relatório para produto."
+												/>
+											)}
+										/>
+									)}
+								/>
+							</div>
+						)}
 						{!isPartner && (
 							<RHFSelect
 								className="col-span-12"
