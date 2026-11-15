@@ -135,7 +135,7 @@ const loseSchema = z.object({
 });
 type LoseSchema = z.infer<typeof loseSchema>;
 
-export function LoseLeadDialog({ open, lead, onClose }: Props) {
+export function LoseLeadDialog({ open, lead, onClose, defaultReason }: Props & { defaultReason?: string }) {
 	const notify = useNotify();
 	const [loseLead, { isLoading }] = useLoseLeadMutation();
 	const {
@@ -146,8 +146,8 @@ export function LoseLeadDialog({ open, lead, onClose }: Props) {
 	} = useForm<LoseSchema>({ resolver: zodResolver(loseSchema) });
 
 	useEffect(() => {
-		if (open) reset({ reason: "", note: null });
-	}, [open, reset]);
+		if (open) reset({ reason: defaultReason ?? "", note: null });
+	}, [open, reset, defaultReason]);
 
 	const handleSave = async (values: LoseSchema) => {
 		if (!lead) return;

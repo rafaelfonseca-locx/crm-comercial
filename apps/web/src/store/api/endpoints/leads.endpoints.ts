@@ -1,5 +1,6 @@
 import type { ApiResponse } from "../@types/common.types";
 import type {
+	BulkLeadAction,
 	Lead,
 	LeadKind,
 	LeadListParams,
@@ -108,6 +109,28 @@ export const leadsApi = apiService.injectEndpoints({
 		transferLead: build.mutation<ApiResponse<Lead>, { id: number; ownerId: string }>({
 			query: ({ id, ownerId }) => ({ url: `/leads/${id}/transfer`, method: "POST", body: { ownerId } }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		startCadence: build.mutation<ApiResponse<Lead>, number>({
+			query: (id) => ({ url: `/leads/${id}/cadence`, method: "POST" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		replyCadence: build.mutation<ApiResponse<Lead>, { id: number; note?: string | null }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence/reply`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		cancelCadence: build.mutation<ApiResponse<Lead>, number>({
+			query: (id) => ({ url: `/leads/${id}/cadence`, method: "DELETE" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		bulkLeadAction: build.mutation<ApiResponse<{ updated: number; skipped: number }>, BulkLeadAction>({
+			query: (body) => ({ url: "/leads/bulk", method: "POST", body }),
+			invalidatesTags: (_r, _e, { ids }) => [
+				{ type: "Lead", id: "LIST" },
+				...ids.map((id) => ({ type: "Lead" as const, id })),
+				{ type: "Activity", id: "AGENDA" },
+				"Dashboard",
+				"User",
+			],
 		}),
 		addParticipant: build.mutation<ApiResponse<Lead>, { id: number; userId: string; role: ParticipantRole }>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/participants`, method: "POST", body }),

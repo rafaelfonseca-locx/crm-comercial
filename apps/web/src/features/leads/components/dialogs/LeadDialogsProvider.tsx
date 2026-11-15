@@ -15,7 +15,7 @@ type DialogState =
 	| { kind: "meeting"; lead: Lead; fromStageChange?: boolean }
 	| { kind: "trial"; lead: Lead }
 	| { kind: "win"; lead: Lead }
-	| { kind: "lose"; lead: Lead }
+	| { kind: "lose"; lead: Lead; reason?: string }
 	| null;
 
 type LeadDialogsContextValue = {
@@ -27,7 +27,8 @@ type LeadDialogsContextValue = {
 	openScheduleMeeting: (lead: Lead) => void;
 	openStartTrial: (lead: Lead) => void;
 	openWin: (lead: Lead) => void;
-	openLose: (lead: Lead) => void;
+	/** Motivo opcional já preenchido (ex.: "Sem resposta" ao fim da cadência) */
+	openLose: (lead: Lead, reason?: string) => void;
 	/** Muda a etapa. Reunião e Trial abrem o diálogo correspondente antes de mover. */
 	requestStageChange: (lead: Lead, stage: LeadStage) => Promise<void>;
 };
@@ -71,7 +72,7 @@ export function LeadDialogsProvider({ children }: { children: ReactNode }) {
 			openScheduleMeeting: (lead) => setState({ kind: "meeting", lead }),
 			openStartTrial: (lead) => setState({ kind: "trial", lead }),
 			openWin: (lead) => setState({ kind: "win", lead }),
-			openLose: (lead) => setState({ kind: "lose", lead }),
+			openLose: (lead, reason) => setState({ kind: "lose", lead, reason }),
 			requestStageChange,
 		}),
 		[requestStageChange],
@@ -98,7 +99,12 @@ export function LeadDialogsProvider({ children }: { children: ReactNode }) {
 			/>
 			<StartTrialDialog open={state?.kind === "trial"} lead={lead} onClose={close} />
 			<WinLeadDialog open={state?.kind === "win"} lead={lead} onClose={close} />
-			<LoseLeadDialog open={state?.kind === "lose"} lead={lead} onClose={close} />
+			<LoseLeadDialog
+				open={state?.kind === "lose"}
+				lead={lead}
+				defaultReason={state?.kind === "lose" ? state.reason : undefined}
+				onClose={close}
+			/>
 		</LeadDialogsContext.Provider>
 	);
 }

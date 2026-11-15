@@ -25,6 +25,10 @@ export const {
 	useReopenLeadMutation,
 	useClaimLeadMutation,
 	useTransferLeadMutation,
+	useStartCadenceMutation,
+	useReplyCadenceMutation,
+	useCancelCadenceMutation,
+	useBulkLeadActionMutation,
 	useAddParticipantMutation,
 	useRemoveParticipantMutation,
 } = leadsApi;

@@ -98,3 +98,13 @@ export const participantSchema = z.object({
 export const kindSchema = z.object({ kind: z.enum(KINDS) });
 
 export const transferSchema = z.object({ ownerId: z.string().min(1, "Responsável é obrigatório") });
+
+export const cadenceReplySchema = z.object({ note: optionalText(2000) });
+
+const bulkIds = z.array(z.coerce.number().int().positive()).min(1, "Selecione ao menos um lead").max(500);
+
+export const bulkActionSchema = z.discriminatedUnion("action", [
+	z.object({ action: z.literal("transfer"), ids: bulkIds, ownerId: z.string().min(1, "Responsável é obrigatório") }),
+	z.object({ action: z.literal("addTag"), ids: bulkIds, tag: z.string().trim().min(1, "Tag é obrigatória").max(30) }),
+	z.object({ action: z.literal("startCadence"), ids: bulkIds }),
+]);

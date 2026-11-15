@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StageChip } from "@/components/ui/StageChip";
 import { ActivityComposer } from "@/features/leads/components/details/ActivityComposer";
 import { ActivityTimeline, UpcomingActivities } from "@/features/leads/components/details/ActivityTimeline";
+import { CadencePanel, StartCadenceButton } from "@/features/leads/components/details/CadencePanel";
 import {
 	ContactCard,
 	OpportunityCard,
@@ -238,6 +239,7 @@ export function LeadDetailsPage() {
 											Iniciar trial
 										</Button>
 									)}
+									<StartCadenceButton lead={lead} />
 									<Button
 										variant="outlined"
 										color="error"
@@ -324,6 +326,7 @@ export function LeadDetailsPage() {
 							{lead.closedBy ? ` por ${lead.closedBy.name}` : ""} · motivo: {lead.lostReason}
 						</Alert>
 					)}
+					{!isPartner && <CadencePanel lead={lead} />}
 					{!lead.owner && (isOpen || isPartner) && (
 						<Alert
 							severity="warning"

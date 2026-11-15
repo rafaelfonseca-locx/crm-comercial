@@ -2,6 +2,7 @@ import type { LeadStage, LeadStatus, Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
+import { endCadence } from "./cadence.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -83,6 +84,7 @@ export async function markAsWon(
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: venda ganha");
 		return tx.lead.update({
 			where: { id: leadId },
 			data: {
@@ -119,6 +121,7 @@ export async function markAsLost(leadId: number, data: { reason: string; note?: 
 			await tx.activity.create({ data: { leadId, type: "NOTE", body: data.note, authorId: userId } });
 		}
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CANCELED" } });
+		await endCadence(tx, leadId, userId, "Cadência encerrada: lead perdido");
 		return tx.lead.update({
 			where: { id: leadId },
 			data: { status: "LOST", lostAt: new Date(), wonAt: null, lostReason: data.reason },
