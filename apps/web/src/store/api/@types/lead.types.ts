@@ -1,7 +1,20 @@
 import type { UserSummary } from "./common.types";
 
 export type LeadStage = "NEW" | "QUALIFICATION" | "MEETING" | "TRIAL" | "CLOSING";
-export type LeadStatus = "OPEN" | "WON" | "LOST";
+/** NURTURING: em nutrição, fora do pipeline ativo, mas não é perda. */
+export type LeadStatus = "OPEN" | "WON" | "LOST" | "NURTURING";
+export type LeadArrival =
+	| "SITE_GOOGLE"
+	| "INSTAGRAM"
+	| "WORKSHOP"
+	| "PARTNER_REFERRAL"
+	| "INTERNAL_REFERRAL"
+	| "EVENT"
+	| "AI_CHAT"
+	| "COLD_BASE"
+	| "OTHER";
+
+export type Campaign = { id: number; name: string; active: boolean; leads: number; createdAt: string };
 export type LeadTemperature = "COLD" | "WARM" | "HOT";
 export type ParticipantRole = "SDR" | "CLOSER" | "ONBOARDING" | "TECHNICAL" | "OBSERVER";
 export type LeadChannel = "DEMO" | "WHATSAPP" | "SITE" | "MANUAL";
@@ -77,6 +90,11 @@ export type Lead = {
 	contractsRange: string | null;
 	currentTool: string | null;
 	startTimeline: string | null;
+	howArrived: LeadArrival | null;
+	howArrivedDetail: string | null;
+	campaignId: number | null;
+	campaign: { id: number; name: string } | null;
+	requestedFeatures: string[];
 	channel: LeadChannel;
 	source: string;
 	utmSource: string | null;
@@ -87,6 +105,8 @@ export type Lead = {
 	rdLeadId: string | null;
 	rdPublicUrl: string | null;
 	lostReason: string | null;
+	lostDetail: string | null;
+	resumeAt: string | null;
 	ownerId: string | null;
 	owner: UserSummary | null;
 	participants: Participant[];
@@ -115,6 +135,7 @@ export type LeadListParams = {
 	source?: string;
 	channel?: LeadChannel;
 	temperature?: LeadTemperature;
+	campaignId?: number;
 	skip?: number;
 	take?: number;
 	orderByColumn?: string;
@@ -145,6 +166,10 @@ export type LeadPayload = Partial<{
 	contractsRange: string | null;
 	currentTool: string | null;
 	startTimeline: string | null;
+	howArrived: LeadArrival | null;
+	howArrivedDetail: string | null;
+	campaignId: number | null;
+	requestedFeatures: string[];
 	ownerId: string | null;
 	stage: LeadStage;
 	referredById: number | null;

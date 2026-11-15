@@ -5,11 +5,13 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { BulkActionsBar } from "@/features/leads/components/BulkActionsBar";
 import { ChannelIcon } from "@/features/leads/components/ChannelIcon";
 import { NextActivityLabel } from "@/features/leads/components/NextActivityLabel";
+import { CampaignsDialog } from "@/features/leads/components/dialogs/CampaignsDialog";
 import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsProvider";
 import { CHANNEL_META, STAGE_META, STAGE_ORDER } from "@/features/leads/constants";
+import { useAuth } from "@/hooks/useAuth";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import type { Lead, LeadChannel, LeadStage, LeadStatus } from "@/store/api/@types/lead.types";
-import { useGetLeadsQuery, useGetUsersQuery } from "@/store/api/hooks";
+import { useGetCampaignsQuery, useGetLeadsQuery, useGetUsersQuery } from "@/store/api/hooks";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -21,7 +23,7 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { Eye, KanbanSquare, Plus, Rows3, Search } from "lucide-react";
+import { Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react";
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
@@ -40,6 +42,7 @@ type ListFilters = {
 	ownerId: string;
 	scope: "all" | "mine";
 	channel: LeadChannel | "";
+	campaignId?: string;
 };
 
 export function LeadsListingPage() {
@@ -47,6 +50,9 @@ export function LeadsListingPage() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const { openCreateLead } = useLeadDialogs();
 	const { data: users } = useGetUsersQuery();
+	const { data: campaigns } = useGetCampaignsQuery();
+	const { isManager } = useAuth();
+	const [isCampaignsOpen, setIsCampaignsOpen] = useState(false);
 	const [filters, setFilters] = usePersistentState<ListFilters>("leadListFilters", {
 		status: "OPEN",
 		stage: "",
@@ -72,6 +78,7 @@ export function LeadsListingPage() {
 		stage: filters.stage || undefined,
 		ownerId: filters.ownerId || undefined,
 		channel: filters.channel || undefined,
+		campaignId: filters.campaignId ? Number(filters.campaignId) : undefined,
 		mine: filters.scope === "mine",
 		search: deferredSearch || undefined,
 		skip: pagination.pageIndex * pagination.pageSize,
@@ -82,6 +89,7 @@ export function LeadsListingPage() {
 
 	const isWon = filters.status === "WON";
 	const isLost = filters.status === "LOST";
+	const isNurturing = filters.status === "NURTURING";
 
 	const columns = useMemo<MRT_ColumnDef<Lead>[]>(
 		() => [
@@ -160,7 +168,19 @@ export function LeadsListingPage() {
 								header: "Motivo",
 								enableSorting: false,
 								size: 170,
-								Cell: ({ row }) => row.original.lostReason ?? "N/A",
+								Cell: ({ row }) =>
+									row.original.lostReason ? (
+										<div className="min-w-0">
+											<div className="truncate">{row.original.lostReason}</div>
+											{row.original.lostDetail && (
+												<div className="text-sm opacity-60 truncate" title={row.original.lostDetail}>
+													{row.original.lostDetail}
+												</div>
+											)}
+										</div>
+									) : (
+										"N/A"
+									),
 							} satisfies MRT_ColumnDef<Lead>,
 							{
 								accessorKey: "lostAt",
@@ -169,16 +189,26 @@ export function LeadsListingPage() {
 								Cell: ({ row }) => formatShortDate(row.original.lostAt),
 							} satisfies MRT_ColumnDef<Lead>,
 						]
-					: [
-							{
-								id: "next",
-								header: "Próximo passo",
-								enableSorting: false,
-								size: 170,
-								Cell: ({ row }) =>
-									row.original.status === "OPEN" ? <NextActivityLabel activity={row.original.nextActivity} /> : "N/A",
-							} satisfies MRT_ColumnDef<Lead>,
-						]),
+					: isNurturing
+						? [
+								{
+									id: "resumeAt",
+									header: "Retomar em",
+									enableSorting: false,
+									size: 130,
+									Cell: ({ row }) => formatShortDate(row.original.resumeAt),
+								} satisfies MRT_ColumnDef<Lead>,
+							]
+						: [
+								{
+									id: "next",
+									header: "Próximo passo",
+									enableSorting: false,
+									size: 170,
+									Cell: ({ row }) =>
+										row.original.status === "OPEN" ? <NextActivityLabel activity={row.original.nextActivity} /> : "N/A",
+								} satisfies MRT_ColumnDef<Lead>,
+							]),
 			{
 				id: "channel",
 				header: "Canal",
@@ -198,7 +228,7 @@ export function LeadsListingPage() {
 				Cell: ({ row }) => formatShortDate(row.original.createdAt),
 			},
 		],
-		[isWon, isLost],
+		[isWon, isLost, isNurturing],
 	);
 
 	const table = useMaterialReactTable({
@@ -271,7 +301,7 @@ export function LeadsListingPage() {
 	// Link direto para uma aba (ex.: /leads?status=WON, vindo do Início)
 	useEffect(() => {
 		const status = searchParams.get("status") as ListFilters["status"] | null;
-		if (status && ["OPEN", "WON", "LOST", "ALL"].includes(status)) {
+		if (status && ["OPEN", "WON", "LOST", "NURTURING", "ALL"].includes(status)) {
 			changeStatus(status);
 			searchParams.delete("status");
 			setSearchParams(searchParams, { replace: true });
@@ -298,6 +328,17 @@ export function LeadsListingPage() {
 							>
 								Ver pipeline
 							</Button>
+							{isManager && (
+								<Button
+									variant="outlined"
+									color="inherit"
+									startIcon={<Megaphone size={16} strokeWidth={1.5} />}
+									onClick={() => setIsCampaignsOpen(true)}
+									data-cy="open-campaigns"
+								>
+									Campanhas
+								</Button>
+							)}
 							<Button startIcon={<Plus size={16} strokeWidth={2} />} onClick={openCreateLead}>
 								Novo lead
 							</Button>
@@ -306,6 +347,7 @@ export function LeadsListingPage() {
 					<Tabs value={filters.status} onChange={(_, v) => changeStatus(v)} aria-label="Status dos leads">
 						<Tab value="OPEN" label="Em aberto" data-cy="tab-leads-open" />
 						<Tab value="WON" label="Ganhos" data-cy="tab-leads-won" />
+						<Tab value="NURTURING" label="Em nutrição" data-cy="tab-leads-nurturing" />
 						<Tab value="LOST" label="Perdidos" data-cy="tab-leads-lost" />
 						<Tab value="ALL" label="Todos" data-cy="tab-leads-all" />
 					</Tabs>
@@ -333,6 +375,22 @@ export function LeadsListingPage() {
 							{Object.entries(CHANNEL_META).map(([k, m]) => (
 								<MenuItem key={k} value={k}>
 									{m.short}
+								</MenuItem>
+							))}
+						</TextField>
+						<TextField
+							select
+							size="small"
+							label="Campanha"
+							value={filters.campaignId ?? ""}
+							onChange={(e) => update({ campaignId: e.target.value })}
+							sx={{ width: 180 }}
+							fullWidth={false}
+						>
+							<MenuItem value="">Todas</MenuItem>
+							{(campaigns?.data ?? []).map((c) => (
+								<MenuItem key={c.id} value={String(c.id)}>
+									{c.name}
 								</MenuItem>
 							))}
 						</TextField>
@@ -397,6 +455,7 @@ export function LeadsListingPage() {
 				<div className="space-y-3">
 					<BulkActionsBar ids={selectedIds} onDone={() => setRowSelection({})} />
 					<MaterialReactTable table={table} />
+					<CampaignsDialog open={isCampaignsOpen} onClose={() => setIsCampaignsOpen(false)} />
 				</div>
 			}
 		/>

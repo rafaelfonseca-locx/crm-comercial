@@ -16,7 +16,8 @@
 		"db:clear": "tsx prisma/clear.ts",
 		"db:import": "tsx prisma/import-handoff.ts",
 		"db:reset-password": "tsx prisma/reset-password.ts",
-		"db:apply-plan": "tsx prisma/apply-plan.ts"
+		"db:apply-plan": "tsx prisma/apply-plan.ts",
+		"db:migrate-tags": "tsx prisma/migrate-tags.ts"
 	},
 	"prisma": {
 		"seed": "tsx prisma/seed.ts"

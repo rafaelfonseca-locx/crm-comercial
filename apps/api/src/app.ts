@@ -7,6 +7,7 @@ import { errorHandler, ok } from "./lib/http.js";
 import { requireAuth } from "./middlewares/auth.js";
 import { activitiesRouter } from "./modules/activities/activities.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { campaignsRouter } from "./modules/campaigns/campaigns.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { googlePublicRouter, googleRouter } from "./modules/google/google.routes.js";
 import { integrationsRouter, rdWebhookRouter } from "./modules/integrations/integrations.routes.js";
@@ -18,6 +19,8 @@ import { usersRouter } from "./modules/users/users.routes.js";
 export function createApp() {
 	const app = express();
 	app.disable("x-powered-by");
+	// Atrás de proxy reverso na mesma máquina, o IP real vem no X-Forwarded-For (usado no limite de login)
+	app.set("trust proxy", "loopback");
 	app.use(helmet());
 	app.use(cors({ origin: env.WEB_ORIGIN.split(",").map((o) => o.trim()) }));
 	app.use(
@@ -42,6 +45,7 @@ export function createApp() {
 	const protectedApi = express.Router();
 	protectedApi.use(requireAuth);
 	protectedApi.use("/leads", leadsRouter);
+	protectedApi.use("/campaigns", campaignsRouter);
 	protectedApi.use("/users", usersRouter);
 	protectedApi.use("/dashboard", dashboardRouter);
 	protectedApi.use("/notifications", notificationsRouter);

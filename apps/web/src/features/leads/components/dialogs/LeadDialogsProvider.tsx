@@ -4,7 +4,7 @@ import { useMoveLeadStageMutation } from "@/store/api/hooks";
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { STAGE_META } from "../../constants";
-import { LoseLeadDialog, WinLeadDialog } from "./CloseLeadDialogs";
+import { LoseLeadDialog, NurtureLeadDialog, WinLeadDialog } from "./CloseLeadDialogs";
 import { LeadFormDialog } from "./LeadFormDialog";
 import { ScheduleMeetingDialog } from "./ScheduleMeetingDialog";
 import { StartTrialDialog } from "./StartTrialDialog";
@@ -16,6 +16,7 @@ type DialogState =
 	| { kind: "trial"; lead: Lead }
 	| { kind: "win"; lead: Lead }
 	| { kind: "lose"; lead: Lead; reason?: string }
+	| { kind: "nurture"; lead: Lead }
 	| null;
 
 type LeadDialogsContextValue = {
@@ -29,6 +30,8 @@ type LeadDialogsContextValue = {
 	openWin: (lead: Lead) => void;
 	/** Motivo opcional já preenchido (ex.: "Sem resposta" ao fim da cadência) */
 	openLose: (lead: Lead, reason?: string) => void;
+	/** Em nutrição: sai do pipeline ativo sem contar como perda */
+	openNurture: (lead: Lead) => void;
 	/** Muda a etapa. Reunião e Trial abrem o diálogo correspondente antes de mover. */
 	requestStageChange: (lead: Lead, stage: LeadStage) => Promise<void>;
 };
@@ -73,6 +76,7 @@ export function LeadDialogsProvider({ children }: { children: ReactNode }) {
 			openStartTrial: (lead) => setState({ kind: "trial", lead }),
 			openWin: (lead) => setState({ kind: "win", lead }),
 			openLose: (lead, reason) => setState({ kind: "lose", lead, reason }),
+			openNurture: (lead) => setState({ kind: "nurture", lead }),
 			requestStageChange,
 		}),
 		[requestStageChange],
@@ -105,6 +109,7 @@ export function LeadDialogsProvider({ children }: { children: ReactNode }) {
 				defaultReason={state?.kind === "lose" ? state.reason : undefined}
 				onClose={close}
 			/>
+			<NurtureLeadDialog open={state?.kind === "nurture"} lead={lead} onClose={close} />
 		</LeadDialogsContext.Provider>
 	);
 }
