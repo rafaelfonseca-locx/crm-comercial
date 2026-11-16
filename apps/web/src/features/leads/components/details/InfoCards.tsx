@@ -288,6 +288,13 @@ export function OriginCard({ lead }: { lead: Lead }) {
 						</Link>
 					</DetailField>
 				)}
+				{lead.internalReferrer && (
+					<DetailField
+						className="col-span-2"
+						label="Indicado por (pessoa da LocX)"
+						value={lead.internalReferrer.name}
+					/>
+				)}
 				<DetailField label="Conversões" value={fromRd ? lead.conversionCount : null} />
 				<DetailField className="col-span-2" label="Conversão" value={lead.conversionIdentifier} />
 				<DetailField label="UTM source" value={lead.utmSource} />

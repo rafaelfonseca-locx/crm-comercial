@@ -1,10 +1,12 @@
 import { RHFDateField, RHFSelect, RHFTextField } from "@/components/form/fields";
 import { GridForm } from "@/components/layout/Form";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { calculateReferral, describeCommission, describeDiscount } from "@/features/partners/agreement";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
 import { useLoseLeadMutation, useNurtureLeadMutation, useWinLeadMutation } from "@/store/api/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
 import { useEffect } from "react";
@@ -21,6 +23,8 @@ const winSchema = z.object({
 	plan: z.string().nullish(),
 	billingCycle: z.enum(["MONTHLY", "ANNUAL"]).nullish(),
 	note: z.string().trim().max(2000).nullish(),
+	referralDiscount: z.number({ invalid_type_error: "Valor inválido" }).min(0, "O valor deve ser positivo").nullish(),
+	commissionAmount: z.number({ invalid_type_error: "Valor inválido" }).min(0, "O valor deve ser positivo").nullish(),
 });
 type WinSchema = z.infer<typeof winSchema>;
 
@@ -34,7 +38,18 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 		setValue,
 		formState: { errors },
 	} = useForm<WinSchema>({ resolver: zodResolver(winSchema) });
-	const [plan, billingCycle] = useWatch({ control, name: ["plan", "billingCycle"] });
+	const [plan, billingCycle, estimatedValue] = useWatch({ control, name: ["plan", "billingCycle", "estimatedValue"] });
+	const partner = lead?.referredBy ?? null;
+	const discountLabel = partner ? describeDiscount(partner) : null;
+	const commissionLabel = partner ? describeCommission(partner) : null;
+
+	// Indicação de parceiro: desconto e remuneração calculados pelo acordo (dá para ajustar)
+	useEffect(() => {
+		if (!open || !partner) return;
+		const calculated = calculateReferral(partner, Number.isFinite(estimatedValue) ? estimatedValue : null);
+		setValue("referralDiscount", calculated.referralDiscount);
+		setValue("commissionAmount", calculated.commissionAmount);
+	}, [open, partner, estimatedValue, setValue]);
 
 	// O valor segue a tabela de preços do plano escolhido (dá para ajustar em caso de desconto)
 	useEffect(() => {
@@ -49,13 +64,15 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 				plan: lead.plan,
 				billingCycle: lead.billingCycle ?? "MONTHLY",
 				note: null,
+				...(lead.referredBy ? calculateReferral(lead.referredBy, lead.estimatedValue) : {}),
 			});
 	}, [open, lead, reset]);
 
 	const handleSave = async (values: WinSchema) => {
 		if (!lead) return;
 		try {
-			await winLead({ id: lead.id, ...values }).unwrap();
+			const { referralDiscount, commissionAmount, ...rest } = values;
+			await winLead({ id: lead.id, ...rest, ...(partner ? { referralDiscount, commissionAmount } : {}) }).unwrap();
 			notify.success("Venda registrada com sucesso 🎉");
 			onClose();
 		} catch (error) {
@@ -103,6 +120,54 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 							options={(["MONTHLY", "ANNUAL"] as const).map((c) => ({ label: BILLING_CYCLE_LABELS[c], value: c }))}
 							disabled={isLoading}
 						/>
+						{partner && (
+							<>
+								<Alert severity="info" className="col-span-12" data-cy="win-partner-agreement">
+									Indicado por <strong>{partner.companyName ?? partner.name}</strong>.{" "}
+									{discountLabel ? `Desconto para o cliente: ${discountLabel}.` : "Sem desconto para o cliente."}{" "}
+									{commissionLabel
+										? `Remuneração do parceiro: ${commissionLabel}.`
+										: "Sem remuneração para o parceiro."}
+								</Alert>
+								{discountLabel && (
+									<RHFTextField
+										className={`col-span-12 ${commissionLabel ? "md:col-span-6" : ""}`}
+										control={control}
+										name="referralDiscount"
+										label="Desconto aplicado (por mês)"
+										type="number"
+										disabled={isLoading}
+										error={!!errors.referralDiscount}
+										helperText={errors.referralDiscount?.message ?? "Sobre o valor mensal acima"}
+										slotProps={{
+											input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
+											htmlInput: { min: 0, step: 10 },
+										}}
+									/>
+								)}
+								{commissionLabel && (
+									<RHFTextField
+										className={`col-span-12 ${discountLabel ? "md:col-span-6" : ""}`}
+										control={control}
+										name="commissionAmount"
+										label="Remuneração do parceiro"
+										type="number"
+										disabled={isLoading}
+										error={!!errors.commissionAmount}
+										helperText={
+											errors.commissionAmount?.message ??
+											(partner.commissionType !== "FIXED" && !partner.commissionMonths
+												? "Recorrente: valor por mês"
+												: "Total do acordo; fica pendente até ser paga")
+										}
+										slotProps={{
+											input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
+											htmlInput: { min: 0, step: 10 },
+										}}
+									/>
+								)}
+							</>
+						)}
 						<RHFTextField
 							className="col-span-12"
 							control={control}
