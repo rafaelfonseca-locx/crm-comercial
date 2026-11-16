@@ -57,6 +57,8 @@ export const leadBodySchema = z.object({
 	stage: z.enum(STAGES).optional(),
 	// Parceiro que indicou o lead
 	referredById: z.coerce.number().int().positive().nullish(),
+	// Indicação interna (pessoa da LocX)
+	internalReferrerId: z.string().min(1).nullish(),
 });
 
 export const leadUpdateSchema = leadBodySchema.partial();
@@ -89,6 +91,9 @@ export const winSchema = z.object({
 	plan: optionalText(60),
 	billingCycle: z.enum(["MONTHLY", "ANNUAL"]).nullish(),
 	note: optionalText(2000),
+	// Venda indicada por parceiro: valores conferidos no diálogo (vazio: calcula pelo acordo)
+	referralDiscount: z.coerce.number().min(0, "O desconto deve ser positivo").nullish(),
+	commissionAmount: z.coerce.number().min(0, "A remuneração deve ser positiva").nullish(),
 });
 
 export const loseSchema = z.object({
@@ -141,3 +146,60 @@ export const bulkActionSchema = z.discriminatedUnion("action", [
 		note: optionalText(2000),
 	}),
 ]);
+
+export const AGREEMENT_TYPES = ["REFERRAL_ONLY", "DISCOUNT", "COMMISSION", "DISCOUNT_AND_COMMISSION"] as const;
+export const COMMISSION_TYPES = ["PERCENT", "FIXED", "SUBSCRIPTION_DISCOUNT"] as const;
+export const COMMISSION_STATUSES = ["NOT_APPLICABLE", "PENDING", "PAID"] as const;
+
+const positiveMonths = z.coerce.number().int().min(1, "Mínimo de 1 mês").max(120).nullish();
+
+/** Acordo do parceiro: desconto e remuneração são opcionais, conforme o tipo. */
+export const agreementSchema = z
+	.object({
+		agreementType: z.enum(AGREEMENT_TYPES),
+		discountType: z.enum(["PERCENT", "FIXED"]).nullish(),
+		discountValue: z.coerce.number().min(0, "O desconto deve ser positivo").nullish(),
+		discountMonths: positiveMonths,
+		commissionType: z.enum(COMMISSION_TYPES).nullish(),
+		commissionValue: z.coerce.number().min(0, "A remuneração deve ser positiva").nullish(),
+		commissionMonths: positiveMonths,
+		agreementNotes: optionalText(2000),
+		referralDefaultOwnerId: z.string().min(1).nullish(),
+	})
+	.superRefine((value, ctx) => {
+		const withDiscount = value.agreementType === "DISCOUNT" || value.agreementType === "DISCOUNT_AND_COMMISSION";
+		const withCommission = value.agreementType === "COMMISSION" || value.agreementType === "DISCOUNT_AND_COMMISSION";
+		if (withDiscount && (!value.discountType || value.discountValue === null || value.discountValue === undefined)) {
+			ctx.addIssue({ code: "custom", path: ["discountValue"], message: "Informe o desconto para o indicado" });
+		}
+		if (withDiscount && value.discountType === "PERCENT" && (value.discountValue ?? 0) > 100) {
+			ctx.addIssue({ code: "custom", path: ["discountValue"], message: "O desconto não pode passar de 100%" });
+		}
+		if (
+			withCommission &&
+			(!value.commissionType || value.commissionValue === null || value.commissionValue === undefined)
+		) {
+			ctx.addIssue({ code: "custom", path: ["commissionValue"], message: "Informe a remuneração do parceiro" });
+		}
+		if (withCommission && value.commissionType === "PERCENT" && (value.commissionValue ?? 0) > 100) {
+			ctx.addIssue({ code: "custom", path: ["commissionValue"], message: "O percentual não pode passar de 100%" });
+		}
+	});
+
+export const commissionSchema = z.object({
+	commissionStatus: z.enum(COMMISSION_STATUSES),
+	commissionPaidAt: z.coerce.date().nullish(),
+	commissionAmount: z.coerce.number().min(0, "A remuneração deve ser positiva").nullish(),
+	referralDiscount: z.coerce.number().min(0, "O desconto deve ser positivo").nullish(),
+});
+
+export const partnersQuerySchema = z.object({
+	// Início do período para o total pago (vazio: desde sempre)
+	paidFrom: z.coerce.date().optional(),
+});
+
+export const internalReferrerSchema = z.object({
+	name: z.string({ required_error: "Nome é obrigatório" }).trim().min(1, "Nome é obrigatório").max(80),
+	defaultOwnerId: z.string().min(1).nullish(),
+	active: z.boolean().optional(),
+});

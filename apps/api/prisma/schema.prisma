@@ -82,6 +82,31 @@ enum LeadKind {
   PARTNER // Parceiro: vende por nós e indica clientes; fica fora do funil
 }
 
+// Acordo do parceiro: desconto para o indicado e remuneração do parceiro são opcionais
+enum PartnerAgreement {
+  REFERRAL_ONLY // Só indicação
+  DISCOUNT // Desconto para o indicado
+  COMMISSION // Remuneração do parceiro
+  DISCOUNT_AND_COMMISSION // Os dois
+}
+
+enum AmountType {
+  PERCENT
+  FIXED
+}
+
+enum CommissionType {
+  PERCENT // Percentual da mensalidade do indicado
+  FIXED // Valor fixo por venda
+  SUBSCRIPTION_DISCOUNT // Desconto (R$/mês) na assinatura do próprio parceiro
+}
+
+enum CommissionStatus {
+  NOT_APPLICABLE
+  PENDING
+  PAID
+}
+
 enum LeadChannel {
   DEMO // Agendou demonstração (formulário completo + Cal.com)
   WHATSAPP // Formulário do WhatsApp: exige pré-atendimento
@@ -124,6 +149,9 @@ model User {
   updatedAt      DateTime  @updatedAt
 
   ownedLeads     Lead[]               @relation("LeadOwner")
+  // Parceiros cujas indicações entram com esta pessoa como responsável
+  referralPartners  Lead[]             @relation("PartnerReferralOwner")
+  internalReferrers InternalReferrer[]
   participations LeadParticipant[]
   activities     Activity[]           @relation("ActivityAuthor")
   assignedTasks  Activity[]           @relation("ActivityAssignee")
@@ -152,6 +180,29 @@ model Lead {
   referredById   Int?
   referredBy     Lead?            @relation("LeadReferral", fields: [referredById], references: [id], onDelete: SetNull)
   referrals      Lead[]           @relation("LeadReferral")
+  // Indicação interna (CEO, colaboradores), sem acordo de parceria
+  internalReferrerId String?
+  internalReferrer   InternalReferrer? @relation(fields: [internalReferrerId], references: [id], onDelete: SetNull)
+
+  // Acordo do parceiro (só para kind = PARTNER)
+  agreementType    PartnerAgreement?
+  discountType     AmountType?
+  discountValue    Decimal?          @db.Decimal(12, 2)
+  discountMonths   Int?
+  commissionType   CommissionType?
+  commissionValue  Decimal?          @db.Decimal(12, 2)
+  // Por quantos meses (vazio: recorrente, o valor calculado é por mês)
+  commissionMonths Int?
+  agreementNotes   String?
+  // Responsável padrão pelas indicações do parceiro
+  referralDefaultOwnerId String?
+  referralDefaultOwner   User?   @relation("PartnerReferralOwner", fields: [referralDefaultOwnerId], references: [id], onDelete: SetNull)
+
+  // Venda indicada por parceiro
+  referralDiscount Decimal?          @db.Decimal(12, 2) // Desconto aplicado ao indicado (R$/mês)
+  commissionAmount Decimal?          @db.Decimal(12, 2) // Remuneração calculada para o parceiro
+  commissionStatus CommissionStatus?
+  commissionPaidAt DateTime?
   temperature    LeadTemperature?
   // Valor mensal estimado (MRR) da oportunidade
   estimatedValue Decimal?         @db.Decimal(12, 2)
@@ -232,6 +283,19 @@ model Campaign {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  leads Lead[]
+}
+
+// Pessoa da LocX que indica clientes sem acordo de parceria (ex.: Paulo → Douglas)
+model InternalReferrer {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  defaultOwnerId String?
+  defaultOwner   User?    @relation(fields: [defaultOwnerId], references: [id], onDelete: SetNull)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   leads Lead[]
 }

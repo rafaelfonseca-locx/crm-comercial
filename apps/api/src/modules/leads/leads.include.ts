@@ -20,13 +20,29 @@ function closingEvent() {
 	} satisfies Prisma.Lead$stageEventsArgs;
 }
 
-const referrerSelect = { id: true, name: true, companyName: true } satisfies Prisma.LeadSelect;
+// Parceiro que indicou, com o acordo (o diálogo de ganho mostra o desconto e calcula a remuneração)
+const referrerSelect = {
+	id: true,
+	name: true,
+	companyName: true,
+	agreementType: true,
+	discountType: true,
+	discountValue: true,
+	discountMonths: true,
+	commissionType: true,
+	commissionValue: true,
+	commissionMonths: true,
+} satisfies Prisma.LeadSelect;
+
+const internalReferrerSelect = { id: true, name: true } satisfies Prisma.InternalReferrerSelect;
 const campaignSelect = { id: true, name: true } satisfies Prisma.CampaignSelect;
 
 export const leadListInclude = {
 	owner: { select: userSummarySelect },
 	referredBy: { select: referrerSelect },
 	campaign: { select: campaignSelect },
+	internalReferrer: { select: internalReferrerSelect },
+	referralDefaultOwner: { select: userSummarySelect },
 	participants: { include: { user: { select: userSummarySelect } }, orderBy: { createdAt: "asc" } },
 	trial: { include: { checklist: { orderBy: { position: "asc" } } } },
 	activities: {
@@ -43,12 +59,16 @@ export const leadDetailInclude = {
 	owner: { select: userSummarySelect },
 	referredBy: { select: referrerSelect },
 	campaign: { select: campaignSelect },
+	internalReferrer: { select: internalReferrerSelect },
+	referralDefaultOwner: { select: userSummarySelect },
 	participants: { include: { user: { select: userSummarySelect } }, orderBy: { createdAt: "asc" } },
 	trial: {
 		include: { checklist: { orderBy: { position: "asc" }, include: { doneBy: { select: userSummarySelect } } } },
 	},
 	stageEvents: closingEvent(),
 } satisfies Prisma.LeadInclude;
+
+const toNumber = (value: Prisma.Decimal | null) => (value === null ? null : Number(value));
 
 type LeadList = Prisma.LeadGetPayload<{ include: typeof leadListInclude }>;
 
@@ -63,7 +83,17 @@ export function serializeLead(lead: LeadList | Prisma.LeadGetPayload<{ include: 
 		// Quem fechou: o responsável pelo lead; sem responsável, quem marcou como ganho ou perdido
 		closedBy: lead.status === "OPEN" ? null : (lead.owner ?? closing?.user ?? null),
 		closedMarkedBy: closing?.user ?? null,
-		referredBy: lead.referredBy ?? null,
+		referredBy: lead.referredBy
+			? {
+					...lead.referredBy,
+					discountValue: toNumber(lead.referredBy.discountValue),
+					commissionValue: toNumber(lead.referredBy.commissionValue),
+				}
+			: null,
+		discountValue: toNumber(lead.discountValue),
+		commissionValue: toNumber(lead.commissionValue),
+		referralDiscount: toNumber(lead.referralDiscount),
+		commissionAmount: toNumber(lead.commissionAmount),
 		cadence: lead.status === "OPEN" ? cadenceProgress(lead.cadenceStartedAt) : null,
 	};
 }
