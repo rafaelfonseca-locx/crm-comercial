@@ -1,5 +1,5 @@
 import type { ApiResponse } from "../@types/common.types";
-import type { Dashboard, RdIntegration } from "../@types/dashboard.types";
+import type { Dashboard, Goal, RdIntegration, StageProbabilities } from "../@types/dashboard.types";
 import { apiService } from "../apiService";
 
 export const dashboardApi = apiService.injectEndpoints({
@@ -7,6 +7,21 @@ export const dashboardApi = apiService.injectEndpoints({
 		getDashboard: build.query<ApiResponse<Dashboard>, { days: number; ownerId?: string }>({
 			query: ({ days, ownerId }) => ({ url: "/dashboard", params: { days, ...(ownerId ? { ownerId } : {}) } }),
 			providesTags: ["Dashboard"],
+		}),
+		getDashboardGoals: build.query<ApiResponse<{ month: string; goals: Goal[] }>, { month: string }>({
+			query: (params) => ({ url: "/dashboard/goals", params }),
+			providesTags: ["Dashboard"],
+		}),
+		updateDashboardGoals: build.mutation<
+			ApiResponse<{ month: string; goals: Goal[] }>,
+			{ month: string; goals: Goal[] }
+		>({
+			query: (body) => ({ url: "/dashboard/goals", method: "PUT", body }),
+			invalidatesTags: ["Dashboard"],
+		}),
+		updateStageProbabilities: build.mutation<ApiResponse<StageProbabilities>, StageProbabilities>({
+			query: (body) => ({ url: "/dashboard/stage-probabilities", method: "PUT", body }),
+			invalidatesTags: ["Dashboard"],
 		}),
 		getRdIntegration: build.query<ApiResponse<RdIntegration>, void>({
 			query: () => "/integrations/rd-station",

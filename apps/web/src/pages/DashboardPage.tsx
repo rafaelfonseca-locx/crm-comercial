@@ -2,7 +2,23 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { HorizontalBars, KpiTile, Panel, useSeriesColor } from "@/features/dashboard/components";
+import {
+	DrillNumber,
+	HorizontalBars,
+	KpiTile,
+	Panel,
+	relativeDelta,
+	useSeriesColor,
+} from "@/features/dashboard/components";
+import {
+	ActivityPanel,
+	ForecastPanel,
+	GoalsPanel,
+	PartnersPanel,
+	PostSalePanel,
+	TrialStatsPanel,
+	VelocityPanel,
+} from "@/features/dashboard/panels";
 import { ARRIVAL_LABELS, CHANNEL_META, STAGE_META } from "@/features/leads/constants";
 import { trialDaysLeftLabel } from "@/features/trials/trialProgress";
 import { useAuth } from "@/hooks/useAuth";
@@ -123,6 +139,8 @@ function FunnelPanel({ data }: { data: Dashboard }) {
 							value: step.count,
 							display: String(step.count),
 							tooltip: `${labelFor(step.stage)}: ${step.count} leads (${formatPercent(step.count / first)} do total)`,
+							ids: step.ids,
+							drillTitle: `Funil · ${labelFor(step.stage)}`,
 							aside:
 								rate !== null ? (
 									<Typography
@@ -183,7 +201,9 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 							{STAGE_META[s.stage].label}
 						</Typography>
 						<Typography variant="body2" fontWeight={600} className="tabular-nums w-10 text-right">
-							{s.count}
+							<DrillNumber ids={s.ids} title={`Pipeline · ${STAGE_META[s.stage].label}`}>
+								{s.count}
+							</DrillNumber>
 						</Typography>
 						<Typography variant="caption" color="text.secondary" className="tabular-nums w-20 text-right">
 							{s.value > 0 ? formatCompactCurrency(s.value) : "—"}
@@ -249,9 +269,13 @@ function ChannelsPanel({ data }: { data: Dashboard }) {
 						value: s.count,
 						display: String(s.count),
 						tooltip: `${CHANNEL_META[s.channel].label}: ${s.count} leads, ${s.won} vendas`,
+						ids: s.ids,
+						drillTitle: `Canal · ${CHANNEL_META[s.channel].label}`,
 						aside: (
-							<Typography variant="caption" color="text.secondary" className="tabular-nums">
-								{s.won} {s.won === 1 ? "venda" : "vendas"}
+							<Typography variant="caption" color="text.secondary">
+								<DrillNumber ids={s.wonIds} title={`Vendas · canal ${CHANNEL_META[s.channel].label}`}>
+									{s.won} {s.won === 1 ? "venda" : "vendas"}
+								</DrillNumber>
 							</Typography>
 						),
 					}))}
@@ -282,9 +306,13 @@ function ArrivalsPanel({ data }: { data: Dashboard }) {
 							value: a.count,
 							display: String(a.count),
 							tooltip: `${label}: ${a.count} leads, ${a.won} vendas`,
+							ids: a.ids,
+							drillTitle: `Como chegou · ${label}`,
 							aside: (
-								<Typography variant="caption" color="text.secondary" className="tabular-nums">
-									{a.won} {a.won === 1 ? "venda" : "vendas"}
+								<Typography variant="caption" color="text.secondary">
+									<DrillNumber ids={a.wonIds} title={`Vendas · como chegou: ${label}`}>
+										{a.won} {a.won === 1 ? "venda" : "vendas"}
+									</DrillNumber>
 								</Typography>
 							),
 						};
@@ -300,26 +328,48 @@ function CampaignsPanel({ data }: { data: Dashboard }) {
 		<Panel
 			title="Campanhas"
 			subtitle="Leads que entraram e vendas fechadas no período"
-			info="Campanha ou oferta escolhida no lead (ex.: Black Friday 2026). A gestão mantém a lista na página Leads."
+			info="Campanha ou oferta escolhida no lead (ex.: Black Friday 2026). A gestão mantém a lista na página Leads. Receita: soma do valor mensal das vendas da campanha."
 		>
 			{data.campaigns.length === 0 ? (
 				<EmptyState compact title="Nenhum lead com campanha no período" />
 			) : (
-				<HorizontalBars
-					labelWidth={150}
-					rows={data.campaigns.map((c) => ({
-						key: String(c.campaign.id),
-						label: c.campaign.name,
-						value: c.leads,
-						display: String(c.leads),
-						tooltip: `${c.campaign.name}: ${c.leads} leads, ${c.won} vendas (${formatCurrency(c.wonValue)}/mês)`,
-						aside: (
-							<Typography variant="caption" color="text.secondary" className="tabular-nums">
-								{c.won} {c.won === 1 ? "venda" : "vendas"}
-							</Typography>
-						),
-					}))}
-				/>
+				<table className="w-full text-[13px]">
+					<thead>
+						<tr className="text-left border-b">
+							{["Campanha", "Leads", "Vendas", "Conversão", "Receita"].map((h, i) => (
+								<Typography
+									key={h}
+									component="th"
+									variant="caption"
+									color="text.secondary"
+									fontWeight={600}
+									className={`py-2 ${i > 0 ? "text-right px-2" : "pr-3"}`}
+								>
+									{h}
+								</Typography>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{data.campaigns.map((c) => (
+							<tr key={c.campaign.id} className="border-b last:border-b-0">
+								<td className="py-2 pr-3 font-medium">{c.campaign.name}</td>
+								<td className="px-2 text-right">
+									<DrillNumber ids={c.ids} title={`Campanha · ${c.campaign.name}`}>
+										{c.leads}
+									</DrillNumber>
+								</td>
+								<td className="px-2 text-right">
+									<DrillNumber ids={c.wonIds} title={`Vendas · ${c.campaign.name}`} strong>
+										{c.won}
+									</DrillNumber>
+								</td>
+								<td className="px-2 text-right tabular-nums">{c.leads ? formatPercent(c.won / c.leads) : "—"}</td>
+								<td className="px-2 text-right tabular-nums">{formatCurrency(c.wonValue)}/mês</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
 			)}
 		</Panel>
 	);
@@ -351,9 +401,21 @@ function RequestedFeaturesPanel({ data }: { data: Dashboard }) {
 						{rows.map((r) => (
 							<tr key={r.feature} className="border-t border-black/5 dark:border-white/10">
 								<td className="py-1.5 pr-2">{r.feature}</td>
-								<td className="py-1.5 text-right tabular-nums font-semibold">{r.leads}</td>
-								<td className="py-1.5 text-right tabular-nums">{r.open}</td>
-								<td className="py-1.5 text-right tabular-nums">{r.lost}</td>
+								<td className="py-1.5 text-right">
+									<DrillNumber ids={r.ids} title={`Pediram · ${r.feature}`} strong>
+										{r.leads}
+									</DrillNumber>
+								</td>
+								<td className="py-1.5 text-right">
+									<DrillNumber ids={r.openIds} title={`Em aberto que pediram · ${r.feature}`}>
+										{r.open}
+									</DrillNumber>
+								</td>
+								<td className="py-1.5 text-right">
+									<DrillNumber ids={r.lostIds} title={`Perdidos que pediram · ${r.feature}`}>
+										{r.lost}
+									</DrillNumber>
+								</td>
 								<td className="py-1.5 text-right tabular-nums">{formatCurrency(r.value)}/mês</td>
 							</tr>
 						))}
@@ -483,10 +545,26 @@ function TeamPanel({ data }: { data: Dashboard }) {
 											<span className="font-medium truncate">{row.user.name}</span>
 										</div>
 									</td>
-									<td className="text-right px-2 tabular-nums">{row.openLeads}</td>
-									<td className="text-right px-2 tabular-nums">{row.meetings}</td>
-									<td className="text-right px-2 tabular-nums">{row.activeTrials}</td>
-									<td className="text-right px-2 tabular-nums font-semibold">{row.won}</td>
+									<td className="text-right px-2">
+										<DrillNumber ids={row.ids.open} title={`Em aberto · ${row.user.name}`}>
+											{row.openLeads}
+										</DrillNumber>
+									</td>
+									<td className="text-right px-2">
+										<DrillNumber ids={row.ids.meetings} title={`Reuniões · ${row.user.name}`}>
+											{row.meetings}
+										</DrillNumber>
+									</td>
+									<td className="text-right px-2">
+										<DrillNumber ids={row.ids.trials} title={`Trials ativos · ${row.user.name}`}>
+											{row.activeTrials}
+										</DrillNumber>
+									</td>
+									<td className="text-right px-2">
+										<DrillNumber ids={row.ids.won} title={`Vendas · ${row.user.name}`} strong>
+											{row.won}
+										</DrillNumber>
+									</td>
 									<td className="text-right px-2 tabular-nums font-semibold">{formatCurrency(row.wonValue)}</td>
 								</tr>
 							))}
@@ -547,8 +625,10 @@ function LostReasonsPanel({ data }: { data: Dashboard }) {
 						<li key={r.reason} className="space-y-1">
 							<div className="flex justify-between">
 								<Typography variant="body2">{r.reason}</Typography>
-								<Typography variant="body2" fontWeight={600} className="tabular-nums">
-									{r.count}
+								<Typography variant="body2" fontWeight={600}>
+									<DrillNumber ids={r.ids} title={`Perdidos · ${r.reason}`}>
+										{r.count}
+									</DrillNumber>
 								</Typography>
 							</div>
 							<LinearProgress
@@ -576,7 +656,7 @@ export function DashboardPage() {
 	});
 	const dashboard = data?.data;
 	const k = dashboard?.kpis;
-	const delta = k && k.newLeadsPrev > 0 ? (k.newLeads - k.newLeadsPrev) / k.newLeadsPrev : null;
+	const ids = dashboard?.kpiIds;
 
 	return (
 		<PageSimple
@@ -633,57 +713,87 @@ export function DashboardPage() {
 								label="Novos leads"
 								info="Leads que entraram no período, comparado com o período anterior de mesmo tamanho."
 								value={String(k.newLeads)}
-								delta={delta}
+								delta={relativeDelta(k.newLeads, k.newLeadsPrev)}
 								hint="vs. anterior"
+								ids={ids?.newLeads}
 								icon={<Inbox size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="Reuniões"
 								info="Reuniões (demonstrações) criadas no período, pelo time ou pelo Cal.com."
 								value={String(k.meetings)}
+								delta={relativeDelta(k.meetings, k.meetingsPrev)}
+								hint="vs. anterior"
+								ids={ids?.meetings}
 								icon={<CalendarCheck size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="Trials"
 								info="Testes gratuitos de 5 a 7 dias iniciados no período."
 								value={String(k.trialsStarted)}
+								delta={relativeDelta(k.trialsStarted, k.trialsStartedPrev)}
 								hint={`${k.activeTrials} ativos agora`}
+								ids={ids?.trialsStarted}
 								icon={<FlaskConical size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="Vendas"
-								info="Leads marcados como Ganho no período. Clique para ver a lista com quem fechou."
-								to="/leads?status=WON"
+								info="Leads marcados como Ganho no período. Clique para ver a lista."
 								value={String(k.won)}
+								delta={relativeDelta(k.won, k.wonPrev)}
 								hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}
+								ids={ids?.won}
+								to="/leads?status=WON"
 								icon={<Trophy size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="MRR novo"
 								info="Soma do valor mensal das vendas do período. Planos anuais contam pelo valor mensal com desconto."
 								value={formatCurrency(k.wonValue)}
+								delta={relativeDelta(k.wonValue, k.wonValuePrev)}
+								hint="vs. anterior"
+								ids={ids?.won}
 								icon={<CircleDollarSign size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="Taxa de ganho"
-								info="Das oportunidades encerradas no período, quantas foram ganhas (ganhos ÷ ganhos + perdidos)."
+								info="Das oportunidades encerradas no período, quantas foram ganhas (ganhos ÷ ganhos + perdidos). A variação é em pontos percentuais."
 								value={formatPercent(k.winRate)}
+								delta={k.winRate !== null && k.winRatePrev !== null ? k.winRate - k.winRatePrev : null}
+								deltaUnit="points"
 								hint="dos encerrados"
+								ids={ids?.closed}
 								icon={<Percent size={16} strokeWidth={1.5} />}
 							/>
 							<KpiTile
 								label="Ciclo de venda"
 								info="Tempo médio entre a chegada do lead e a venda, nas vendas do período."
 								value={k.avgCycleDays === null ? "N/A" : `${Math.round(k.avgCycleDays)} dias`}
+								delta={relativeDelta(k.avgCycleDays, k.avgCycleDaysPrev)}
+								lowerIsBetter
+								hint="vs. anterior"
+								ids={ids?.won}
 								icon={<Hourglass size={16} strokeWidth={1.5} />}
 							/>
 						</div>
 						<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
 							<div className="lg:col-span-7">
+								<GoalsPanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-5">
+								<ForecastPanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-7">
 								<FunnelPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-5">
 								<PipelinePanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-7">
+								<VelocityPanel data={dashboard} />
+							</div>
+							<div className="lg:col-span-5">
+								<TrialStatsPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-12">
 								<WonDealsPanel data={dashboard} />
@@ -695,17 +805,20 @@ export function DashboardPage() {
 								<ChannelsPanel data={dashboard} />
 								<ArrivalsPanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-7">
+							<div className="lg:col-span-7 space-y-4">
 								<TeamPanel data={dashboard} />
+								<ActivityPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-5 space-y-4">
 								<TrialsEndingPanel data={dashboard} />
 								<LostReasonsPanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-5">
+							<div className="lg:col-span-5 space-y-4">
 								<CampaignsPanel data={dashboard} />
+								<PostSalePanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-7">
+							<div className="lg:col-span-7 space-y-4">
+								<PartnersPanel data={dashboard} />
 								<RequestedFeaturesPanel data={dashboard} />
 							</div>
 						</div>

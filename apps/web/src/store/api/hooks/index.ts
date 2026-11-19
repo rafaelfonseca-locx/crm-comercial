@@ -58,6 +58,9 @@ export const {
 } = trialsApi;
 export const {
 	useGetDashboardQuery,
+	useGetDashboardGoalsQuery,
+	useUpdateDashboardGoalsMutation,
+	useUpdateStageProbabilitiesMutation,
 	useGetRdIntegrationQuery,
 	useUpdateAssignmentModeMutation,
 	useSendRdTestLeadMutation,

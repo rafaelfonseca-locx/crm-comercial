@@ -76,6 +76,12 @@ export const leadListQuerySchema = z.object({
 	channel: z.enum(CHANNELS).optional(),
 	temperature: z.enum(TEMPERATURES).optional(),
 	campaignId: z.coerce.number().int().positive().optional(),
+	// Lista exata de leads (ex.: os leads por trás de um número do Início), separados por vírgula
+	ids: z
+		.string()
+		.regex(/^\d+(,\d+)*$/, "Lista de ids inválida")
+		.transform((v) => v.split(",").map(Number))
+		.optional(),
 	skip: z.coerce.number().int().min(0).default(0),
 	take: z.coerce.number().int().min(1).max(1000).default(50),
 	orderByColumn: z

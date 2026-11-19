@@ -13,6 +13,7 @@ import { usePersistentState } from "@/hooks/usePersistentState";
 import type { Lead, LeadChannel, LeadStage, LeadStatus } from "@/store/api/@types/lead.types";
 import { useGetCampaignsQuery, useGetLeadsQuery, useGetUsersQuery } from "@/store/api/hooks";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
 import ListItemIcon from "@mui/material/ListItemIcon";
@@ -73,13 +74,26 @@ export function LeadsListingPage() {
 		[rowSelection],
 	);
 
+	// Lista exata vinda de um número do Início (?ids=1,2,3&titulo=...): ignora abas e filtros
+	const drillIds = searchParams.get("ids");
+	const drillTitle = searchParams.get("titulo");
+	const drill = drillIds && /^\d+(,\d+)*$/.test(drillIds) ? drillIds : null;
+	const clearDrill = () => {
+		searchParams.delete("ids");
+		searchParams.delete("titulo");
+		setSearchParams(searchParams, { replace: true });
+		setPagination((p) => ({ ...p, pageIndex: 0 }));
+	};
+
 	const { data, isLoading, isFetching } = useGetLeadsQuery({
-		status: filters.status,
-		stage: filters.stage || undefined,
-		ownerId: filters.ownerId || undefined,
-		channel: filters.channel || undefined,
-		campaignId: filters.campaignId ? Number(filters.campaignId) : undefined,
-		mine: filters.scope === "mine",
+		status: drill ? "ALL" : filters.status,
+		kind: drill ? "ALL" : undefined,
+		ids: drill ?? undefined,
+		stage: (!drill && filters.stage) || undefined,
+		ownerId: (!drill && filters.ownerId) || undefined,
+		channel: (!drill && filters.channel) || undefined,
+		campaignId: !drill && filters.campaignId ? Number(filters.campaignId) : undefined,
+		mine: !drill && filters.scope === "mine",
 		search: deferredSearch || undefined,
 		skip: pagination.pageIndex * pagination.pageSize,
 		take: pagination.pageSize,
@@ -344,14 +358,33 @@ export function LeadsListingPage() {
 							</Button>
 						</PageActions>
 					</PageHeader>
-					<Tabs value={filters.status} onChange={(_, v) => changeStatus(v)} aria-label="Status dos leads">
+					{drill && (
+						<Alert
+							severity="info"
+							variant="outlined"
+							action={
+								<Button color="inherit" size="small" onClick={clearDrill}>
+									Ver lista completa
+								</Button>
+							}
+						>
+							{drillTitle ?? "Leads selecionados no Início"} · {data?.count ?? drill.split(",").length}{" "}
+							{(data?.count ?? 0) === 1 ? "lead" : "leads"}
+						</Alert>
+					)}
+					<Tabs
+						value={filters.status}
+						onChange={(_, v) => changeStatus(v)}
+						aria-label="Status dos leads"
+						sx={drill ? { display: "none" } : undefined}
+					>
 						<Tab value="OPEN" label="Em aberto" data-cy="tab-leads-open" />
 						<Tab value="WON" label="Ganhos" data-cy="tab-leads-won" />
 						<Tab value="NURTURING" label="Em nutrição" data-cy="tab-leads-nurturing" />
 						<Tab value="LOST" label="Perdidos" data-cy="tab-leads-lost" />
 						<Tab value="ALL" label="Todos" data-cy="tab-leads-all" />
 					</Tabs>
-					<div className="flex flex-wrap gap-2 items-center">
+					<div className={`${drill ? "hidden" : "flex"} flex-wrap gap-2 items-center`}>
 						<ToggleButtonGroup
 							exclusive
 							size="small"

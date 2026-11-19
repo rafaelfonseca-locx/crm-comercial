@@ -60,6 +60,7 @@ leadsRouter.get("/", async (req, res) => {
 	if (q.channel) where.channel = q.channel;
 	if (q.temperature) where.temperature = q.temperature;
 	if (q.campaignId) where.campaignId = q.campaignId;
+	if (q.ids) where.id = { in: q.ids };
 	if (q.ownerId === "none") where.ownerId = null;
 	else if (q.ownerId) where.ownerId = q.ownerId;
 	if (q.mine === "true") {

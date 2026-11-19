@@ -1,0 +1,224 @@
+import type { LeadStage, LeadStatus } from "@prisma/client";
+import { z } from "zod";
+
+// Cálculos do Início que não dependem do banco (testados em dashboard.metrics.test.ts)
+
+export const STAGE_ORDER: LeadStage[] = ["NEW", "QUALIFICATION", "MEETING", "TRIAL", "CLOSING"];
+export const DAY = 24 * 60 * 60 * 1000;
+
+// ---------- Configurações da gestão (tabela Setting) ----------
+
+export const STAGE_PROBABILITIES_KEY = "dashboard.stageProbabilities";
+export const GOALS_KEY = "dashboard.goals";
+
+/** Probabilidade (%) de um lead em aberto em cada etapa virar venda. Editável pela gestão. */
+export const DEFAULT_STAGE_PROBABILITIES: Record<LeadStage, number> = {
+	NEW: 5,
+	QUALIFICATION: 10,
+	MEETING: 25,
+	TRIAL: 50,
+	CLOSING: 75,
+};
+
+const percent = z.coerce.number().min(0, "Mínimo 0%").max(100, "Máximo 100%");
+export const stageProbabilitiesSchema = z.object({
+	NEW: percent,
+	QUALIFICATION: percent,
+	MEETING: percent,
+	TRIAL: percent,
+	CLOSING: percent,
+});
+
+/** Lê o valor salvo, completando com o padrão o que faltar ou estiver inválido. */
+export function readStageProbabilities(value: unknown): Record<LeadStage, number> {
+	const parsed = stageProbabilitiesSchema.partial().safeParse(value ?? {});
+	return { ...DEFAULT_STAGE_PROBABILITIES, ...(parsed.success ? parsed.data : {}) };
+}
+
+export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido (use AAAA-MM)");
+
+export const goalSchema = z.object({
+	userId: z.string().min(1),
+	sales: z.coerce.number().int().min(0).default(0),
+	revenue: z.coerce.number().min(0).default(0),
+});
+export type Goal = z.infer<typeof goalSchema>;
+
+export const goalsBodySchema = z.object({ month: monthSchema, goals: z.array(goalSchema).max(200) });
+
+/** Metas salvas: `{ "2026-11": [{ userId, sales, revenue }] }`. */
+export function readGoals(value: unknown, month: string): Goal[] {
+	const parsed = z.record(z.array(goalSchema)).safeParse(value ?? {});
+	return parsed.success ? (parsed.data[month] ?? []) : [];
+}
+
+export const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+// ---------- Utilitários ----------
+
+export const average = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
+/** Segunda-feira 00:00 da semana da data. */
+export function startOfWeek(date: Date) {
+	const d = new Date(date);
+	d.setHours(0, 0, 0, 0);
+	d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+	return d;
+}
+
+// ---------- Previsão ----------
+
+type OpenLead = { id: number; stage: LeadStage; estimatedValue: number };
+
+/** Pipeline ponderado: valor mensal de cada lead em aberto × probabilidade da etapa. */
+export function weightedPipeline(openLeads: OpenLead[], probabilities: Record<LeadStage, number>) {
+	const stages = STAGE_ORDER.map((stage) => {
+		const rows = openLeads.filter((l) => l.stage === stage);
+		const value = rows.reduce((a, l) => a + l.estimatedValue, 0);
+		const probability = probabilities[stage] / 100;
+		return {
+			stage,
+			probability: probabilities[stage],
+			count: rows.length,
+			value,
+			weighted: value * probability,
+			expectedDeals: rows.length * probability,
+			ids: rows.map((l) => l.id),
+		};
+	});
+	return {
+		stages,
+		weighted: stages.reduce((a, s) => a + s.weighted, 0),
+		expectedDeals: stages.reduce((a, s) => a + s.expectedDeals, 0),
+	};
+}
+
+// ---------- Velocidade ----------
+
+export type TimelineLead = {
+	id: number;
+	createdAt: Date;
+	stage: LeadStage;
+	events: { fromStage: LeadStage | null; toStage: LeadStage; toStatus: LeadStatus; createdAt: Date }[];
+};
+
+export type StageExit = {
+	leadId: number;
+	stage: LeadStage;
+	days: number;
+	exitedAt: Date;
+	outcome: "advanced" | "back" | "dropped";
+};
+
+/**
+ * Passagens completas por etapa: quando o lead entrou, quando saiu e para onde foi.
+ * Avançar de etapa ou ganhar conta como "advanced"; perder ou ir para nutrição, "dropped".
+ */
+export function stageExits(lead: TimelineLead): StageExit[] {
+	const events = [...lead.events].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+	let stage: LeadStage = events[0] ? (events[0].fromStage ?? events[0].toStage) : lead.stage;
+	let enteredAt = lead.createdAt;
+	let open = true;
+	const exits: StageExit[] = [];
+	for (const e of events) {
+		if (!open) {
+			if (e.toStatus === "OPEN") {
+				open = true;
+				stage = e.toStage;
+				enteredAt = e.createdAt;
+			}
+			continue;
+		}
+		if (e.toStage === stage && e.toStatus === "OPEN") continue;
+		const outcome =
+			e.toStatus === "WON"
+				? "advanced"
+				: e.toStatus !== "OPEN"
+					? "dropped"
+					: STAGE_ORDER.indexOf(e.toStage) > STAGE_ORDER.indexOf(stage)
+						? "advanced"
+						: "back";
+		exits.push({
+			leadId: lead.id,
+			stage,
+			days: Math.max(0, (e.createdAt.getTime() - enteredAt.getTime()) / DAY),
+			exitedAt: e.createdAt,
+			outcome,
+		});
+		if (e.toStatus === "OPEN") {
+			stage = e.toStage;
+			enteredAt = e.createdAt;
+		} else open = false;
+	}
+	return exits;
+}
+
+/** Tempo médio em cada etapa e conversão para a etapa seguinte, nas saídas de etapa do período. */
+export function stageVelocity(leads: TimelineLead[], since: Date) {
+	const exits = leads.flatMap(stageExits).filter((e) => e.exitedAt >= since);
+	return STAGE_ORDER.map((stage) => {
+		const rows = exits.filter((e) => e.stage === stage);
+		const advanced = rows.filter((e) => e.outcome === "advanced");
+		const dropped = rows.filter((e) => e.outcome === "dropped");
+		return {
+			stage,
+			exits: rows.length,
+			avgDays: average(rows.map((e) => e.days)),
+			advanced: advanced.length,
+			dropped: dropped.length,
+			conversion: rows.length ? advanced.length / rows.length : null,
+			ids: [...new Set(rows.map((e) => e.leadId))],
+			advancedIds: [...new Set(advanced.map((e) => e.leadId))],
+			droppedIds: [...new Set(dropped.map((e) => e.leadId))],
+		};
+	});
+}
+
+// ---------- Trial ----------
+
+/** Sem campo próprio de acesso, vale o item do roteiro de primeiro acesso / primeiros passos marcado como feito. */
+export const trialAccessed = (checklist: { title: string; done: boolean }[]) =>
+	checklist.some((item) => item.done && /acess|primeiros passos/i.test(item.title));
+
+type TrialRow = {
+	leadId: number;
+	status: "ACTIVE" | "CONVERTED" | "EXPIRED" | "CANCELED";
+	startDate: Date;
+	endDate: Date;
+	checklist: { title: string; done: boolean }[];
+	lead: { wonAt: Date | null; lostAt: Date | null };
+};
+
+export function trialStats(trials: TrialRow[]) {
+	const accessed = trials.filter((t) => trialAccessed(t.checklist));
+	const notAccessed = trials.filter((t) => !trialAccessed(t.checklist));
+	const decided = trials.filter((t) => t.status !== "ACTIVE");
+	const converted = decided.filter((t) => t.status === "CONVERTED");
+	const daysToDecision = decided.map((t) => {
+		const decidedAt =
+			t.status === "CONVERTED"
+				? (t.lead.wonAt ?? t.endDate)
+				: t.status === "CANCELED"
+					? (t.lead.lostAt ?? t.endDate)
+					: t.endDate;
+		return Math.max(0, (decidedAt.getTime() - t.startDate.getTime()) / DAY);
+	});
+	const ids = (rows: TrialRow[]) => rows.map((t) => t.leadId);
+	return {
+		started: trials.length,
+		accessed: accessed.length,
+		notAccessed: notAccessed.length,
+		active: trials.length - decided.length,
+		decided: decided.length,
+		converted: converted.length,
+		conversion: decided.length ? converted.length / decided.length : null,
+		avgDaysToDecision: average(daysToDecision),
+		ids: {
+			started: ids(trials),
+			accessed: ids(accessed),
+			notAccessed: ids(notAccessed),
+			decided: ids(decided),
+			converted: ids(converted),
+		},
+	};
+}
