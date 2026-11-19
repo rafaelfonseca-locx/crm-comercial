@@ -5,8 +5,47 @@ import Paper from "@mui/material/Paper";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { TrendingDown, TrendingUp } from "lucide-react";
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import type { KeyboardEvent, ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
+
+/** Link para a lista de leads com exatamente estes ids (a lista por trás de um número). */
+export function drillHref(ids: number[], title: string) {
+	return `/leads?${new URLSearchParams({ ids: ids.join(","), titulo: title })}`;
+}
+
+/** Variação relativa entre o período atual e o anterior (null quando não há base). */
+export const relativeDelta = (current: number | null, previous: number | null) =>
+	current === null || previous === null || previous === 0 ? null : (current - previous) / previous;
+
+/** Número que abre a lista de leads por trás dele. Sem leads, fica só o texto. */
+export function DrillNumber({
+	ids,
+	title,
+	children,
+	className,
+	strong,
+}: { ids: number[]; title: string; children: ReactNode; className?: string; strong?: boolean }) {
+	if (!ids.length) return <span className={`tabular-nums ${className ?? ""}`}>{children}</span>;
+	return (
+		<Typography
+			component={Link}
+			to={drillHref(ids, title)}
+			variant="inherit"
+			title={`Ver ${ids.length} ${ids.length === 1 ? "lead" : "leads"}`}
+			className={`tabular-nums ${className ?? ""}`}
+			fontWeight={strong ? 600 : undefined}
+			sx={{
+				color: "inherit",
+				textDecoration: "underline dotted",
+				textUnderlineOffset: 3,
+				textDecorationColor: "var(--mui-palette-text-disabled)",
+				"&:hover": { textDecorationStyle: "solid", textDecorationColor: "currentColor" },
+			}}
+		>
+			{children}
+		</Typography>
+	);
+}
 
 /** Cor única para gráficos de uma série: amarelo LocX (um tom mais fechado no claro, para contraste). Os valores sempre aparecem escritos. */
 export function useSeriesColor() {
@@ -56,10 +95,29 @@ type KpiTileProps = {
 	info?: string;
 	/** Torna o indicador clicável (ex.: abre a lista filtrada) */
 	to?: string;
+	/** Leads por trás do número: o indicador abre essa lista */
+	ids?: number[];
+	/** Quando menor é melhor (ex.: perdas, ciclo de venda), a queda aparece em verde */
+	lowerIsBetter?: boolean;
+	/** "points" mostra a variação em pontos percentuais (para taxas) */
+	deltaUnit?: "percent" | "points";
 };
 
 /** Indicador único: o número é o protagonista, sem gráfico. */
-export function KpiTile({ label, value, hint, delta, icon, info, to }: KpiTileProps) {
+export function KpiTile({
+	label,
+	value,
+	hint,
+	delta,
+	icon,
+	info,
+	ids,
+	lowerIsBetter,
+	deltaUnit = "percent",
+	...props
+}: KpiTileProps) {
+	const to = ids?.length ? drillHref(ids, label) : props.to;
+	const good = delta !== undefined && delta !== null && (lowerIsBetter ? delta <= 0 : delta >= 0);
 	return (
 		<Paper
 			component={to ? Link : "div"}
@@ -83,11 +141,13 @@ export function KpiTile({ label, value, hint, delta, icon, info, to }: KpiTilePr
 						variant="caption"
 						fontWeight={600}
 						className="flex items-center gap-0.5"
-						color={delta >= 0 ? "success.main" : "error.main"}
+						color={good ? "success.main" : "error.main"}
+						title="Comparado com o período anterior de mesmo tamanho"
 					>
 						{delta >= 0 ? <TrendingUp size={13} strokeWidth={2} /> : <TrendingDown size={13} strokeWidth={2} />}
 						{delta >= 0 ? "+" : ""}
-						{Math.round(delta * 100)}%
+						{Math.round(delta * 100)}
+						{deltaUnit === "points" ? " p.p." : "%"}
 					</Typography>
 				)}
 				{hint && (
@@ -100,11 +160,22 @@ export function KpiTile({ label, value, hint, delta, icon, info, to }: KpiTilePr
 	);
 }
 
-type BarRow = { key: string; label: ReactNode; value: number; display: string; tooltip: string; aside?: ReactNode };
+type BarRow = {
+	key: string;
+	label: ReactNode;
+	value: number;
+	display: string;
+	tooltip: string;
+	aside?: ReactNode;
+	/** Leads por trás da barra: clicar abre a lista */
+	ids?: number[];
+	drillTitle?: string;
+};
 
 /** Barras horizontais de uma série, com rótulo direto e tooltip por barra. */
 export function HorizontalBars({ rows, labelWidth = 120 }: { rows: BarRow[]; labelWidth?: number }) {
 	const color = useSeriesColor();
+	const navigate = useNavigate();
 	const max = Math.max(1, ...rows.map((r) => r.value));
 	return (
 		<ul className="space-y-2">
@@ -114,7 +185,18 @@ export function HorizontalBars({ rows, labelWidth = 120 }: { rows: BarRow[]; lab
 						{row.label}
 					</Typography>
 					<Tooltip title={row.tooltip} placement="top" followCursor>
-						<div className="flex-1 flex items-center gap-2 h-7 cursor-default min-w-0">
+						<div
+							className={`flex-1 flex items-center gap-2 h-7 min-w-0 ${row.ids?.length ? "cursor-pointer" : "cursor-default"}`}
+							{...(row.ids?.length
+								? {
+										role: "link",
+										tabIndex: 0,
+										onClick: () => navigate(drillHref(row.ids ?? [], row.drillTitle ?? row.tooltip)),
+										onKeyDown: (e: KeyboardEvent) =>
+											e.key === "Enter" && navigate(drillHref(row.ids ?? [], row.drillTitle ?? row.tooltip)),
+									}
+								: {})}
+						>
 							<Box
 								className="h-full"
 								sx={{

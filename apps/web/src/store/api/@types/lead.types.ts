@@ -178,6 +178,8 @@ export type LeadListParams = {
 	channel?: LeadChannel;
 	temperature?: LeadTemperature;
 	campaignId?: number;
+	/** Ids separados por vírgula (lista vinda de um número do Início) */
+	ids?: string;
 	skip?: number;
 	take?: number;
 	orderByColumn?: string;
