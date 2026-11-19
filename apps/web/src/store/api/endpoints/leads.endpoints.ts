@@ -25,6 +25,7 @@ const leadChanged = (id: number) => [
 	"Trial" as const,
 	"PostSale" as const,
 	"User" as const,
+	{ type: "Playbook" as const, id: `LEAD-${id}` },
 ];
 
 export const leadsApi = apiService.injectEndpoints({
@@ -155,9 +156,9 @@ export const leadsApi = apiService.injectEndpoints({
 			query: ({ id, ownerId }) => ({ url: `/leads/${id}/transfer`, method: "POST", body: { ownerId } }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
-		startCadence: build.mutation<ApiResponse<Lead>, number>({
-			query: (id) => ({ url: `/leads/${id}/cadence`, method: "POST" }),
-			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		startCadence: build.mutation<ApiResponse<Lead>, { id: number; key?: string | null; replace?: boolean }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
 		replyCadence: build.mutation<ApiResponse<Lead>, { id: number; note?: string | null }>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence/reply`, method: "POST", body }),

@@ -4,6 +4,8 @@ import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager } from "../../middlewares/auth.js";
 import { notifySafely } from "../notifications/notifications.service.js";
+import { cadenceStartSchema } from "../playbook/playbook.schemas.js";
+import { createHandoffNotes } from "../playbook/playbook.service.js";
 import { endCadence, startCadence } from "./cadence.js";
 import { leadDetailInclude, leadListInclude, serializeLead, userSummarySelect } from "./leads.include.js";
 import {
@@ -284,7 +286,7 @@ leadsRouter.post("/bulk", async (req, res) => {
 	const ids = [...new Set(body.ids)];
 	const leads = await prisma.lead.findMany({
 		where: { id: { in: ids } },
-		select: { id: true, ownerId: true, tags: true, campaignId: true },
+		select: { id: true, ownerId: true, tags: true, campaignId: true, owner: { select: { name: true } } },
 	});
 	const found = leads.map((l) => l.id);
 	let updated = 0;
@@ -313,6 +315,13 @@ leadsRouter.post("/bulk", async (req, res) => {
 					})),
 				}),
 			]);
+			// Passagem de bastão: resumo padronizado em cada lead transferido
+			await createHandoffNotes(
+				prisma,
+				leads.filter((l) => targets.includes(l.id)).map((l) => ({ id: l.id, fromName: l.owner?.name ?? null })),
+				newOwner.name,
+				req.user.id,
+			);
 			notifySafely([body.ownerId], {
 				type: "LEAD_ASSIGNED",
 				title: targets.length === 1 ? "1 lead transferido para você" : `${targets.length} leads transferidos para você`,
@@ -384,8 +393,17 @@ leadsRouter.patch("/:id", async (req, res) => {
 		assertInternalReferrer(data.internalReferrerId),
 		assertCampaign(data.campaignId),
 	]);
+	const before = data.ownerId
+		? await prisma.lead.findUnique({ where: { id }, select: { ownerId: true, owner: { select: { name: true } } } })
+		: null;
 	if (stage) await moveStage(id, stage, req.user.id);
 	await prisma.lead.update({ where: { id }, data });
+	if (before && data.ownerId && before.ownerId !== data.ownerId) {
+		const newOwner = await prisma.user.findUnique({ where: { id: data.ownerId }, select: { name: true } });
+		if (newOwner) {
+			await createHandoffNotes(prisma, [{ id, fromName: before.owner?.name ?? null }], newOwner.name, req.user.id);
+		}
+	}
 	return ok(res, await loadLead(id));
 });
 
@@ -527,15 +545,19 @@ leadsRouter.post("/:id/kind", async (req, res) => {
 	return ok(res, await loadLead(id));
 });
 
-// Cadência de retomada D0/D2/D5/D10
+// Cadência do playbook: a escolhida ou a sugerida pela situação; replace troca a cadência em andamento
 leadsRouter.post("/:id/cadence", async (req, res) => {
 	const id = leadIdParam(req.params.id);
-	const assigneeId = await prisma.$transaction((tx) => startCadence(tx, id, req.user.id));
+	const { key, replace } = parse(cadenceStartSchema, req.body ?? {});
+	const started = await prisma.$transaction(async (tx) => {
+		if (replace) await endCadence(tx, id, req.user.id, "Cadência trocada");
+		return startCadence(tx, id, req.user.id, new Date(), key);
+	});
 	const lead = await loadLead(id);
-	notifySafely([assigneeId], {
+	notifySafely([started.assigneeId], {
 		type: "TASK_ASSIGNED",
-		title: `Cadência de retomada iniciada: ${lead.companyName ?? lead.name}`,
-		body: `${req.user.name} iniciou a cadência D0/D2/D5/D10 e as tarefas ficaram com você.`,
+		title: `Cadência iniciada: ${lead.companyName ?? lead.name}`,
+		body: `${req.user.name} iniciou a cadência "${started.name}" e as tarefas ficaram com você.`,
 		leadId: id,
 		actorId: req.user.id,
 	});
@@ -580,6 +602,11 @@ leadsRouter.post("/:id/transfer", async (req, res) => {
 	const { ownerId } = parse(transferSchema, req.body);
 	const newOwner = await prisma.user.findUnique({ where: { id: ownerId }, select: { name: true, active: true } });
 	if (!newOwner?.active) throw new HttpError(400, "Responsável inválido");
+	const before = await prisma.lead.findUnique({
+		where: { id },
+		select: { ownerId: true, owner: { select: { name: true } } },
+	});
+	if (!before) throw notFound("Lead");
 	await prisma.$transaction([
 		prisma.lead.update({ where: { id }, data: { ownerId } }),
 		// Quem assume deixa de constar como participante, para não aparecer duas vezes
@@ -593,6 +620,10 @@ leadsRouter.post("/:id/transfer", async (req, res) => {
 			data: { leadId: id, type: "SYSTEM", title: `Responsável alterado para ${newOwner.name}`, authorId: req.user.id },
 		}),
 	]);
+	// Passagem de bastão: resumo padronizado para quem assume
+	if (before.ownerId !== ownerId) {
+		await createHandoffNotes(prisma, [{ id, fromName: before.owner?.name ?? null }], newOwner.name, req.user.id);
+	}
 	const transferred = await loadLead(id);
 	notifySafely([ownerId], {
 		type: "LEAD_ASSIGNED",

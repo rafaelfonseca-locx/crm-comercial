@@ -4,6 +4,7 @@ import { dashboardApi } from "../endpoints/dashboard.endpoints";
 import { googleApi } from "../endpoints/google.endpoints";
 import { leadsApi } from "../endpoints/leads.endpoints";
 import { notificationsApi } from "../endpoints/notifications.endpoints";
+import { playbookApi } from "../endpoints/playbook.endpoints";
 import { postsaleApi } from "../endpoints/postsale.endpoints";
 import { trialsApi } from "../endpoints/trials.endpoints";
 import { usersApi } from "../endpoints/users.endpoints";
@@ -74,3 +75,14 @@ export const {
 	useSyncTranscriptMutation,
 } = googleApi;
 export const { useGetPostSaleQuery, useUpdateCustomerHealthMutation } = postsaleApi;
+export const {
+	useGetPlaybookQuery,
+	useUpdatePlaybookCadenceMutation,
+	useUpdatePlaybookScriptMutation,
+	useSavePlaybookObjectionMutation,
+	useDeletePlaybookObjectionMutation,
+	useGetLeadPlaybookQuery,
+	useToggleLeadScriptItemMutation,
+	useLogLeadObjectionMutation,
+	useCompleteCadenceTouchMutation,
+} = playbookApi;

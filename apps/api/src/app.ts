@@ -13,6 +13,7 @@ import { googlePublicRouter, googleRouter } from "./modules/google/google.routes
 import { integrationsRouter, rdWebhookRouter } from "./modules/integrations/integrations.routes.js";
 import { leadsRouter } from "./modules/leads/leads.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { playbookRouter } from "./modules/playbook/playbook.routes.js";
 import { postsaleRouter } from "./modules/postsale/postsale.routes.js";
 import { trialsRouter } from "./modules/trials/trials.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -47,6 +48,7 @@ export function createApp() {
 	protectedApi.use(requireAuth);
 	protectedApi.use("/leads", leadsRouter);
 	protectedApi.use("/campaigns", campaignsRouter);
+	protectedApi.use("/playbook", playbookRouter);
 	protectedApi.use("/users", usersRouter);
 	protectedApi.use("/dashboard", dashboardRouter);
 	protectedApi.use("/notifications", notificationsRouter);
