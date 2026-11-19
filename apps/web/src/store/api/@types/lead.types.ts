@@ -67,11 +67,13 @@ export type Participant = { id: string; leadId: number; userId: string; role: Pa
 
 export type LeadCadence = {
 	startedAt: string;
-	/** Dia da cadência em que o lead está (0, 2, 5 ou 10) */
+	/** Dia do toque da cadência em que o lead está (ex.: 0, 2, 5 ou 10) */
 	step: number;
 	lastStep: number;
-	/** Passou do D10 sem resposta: sugerir marcar como perdido */
+	/** Passou do último toque sem resposta: sugerir marcar como perdido */
 	finished: boolean;
+	/** Modelo de cadência do playbook */
+	key: string | null;
 };
 
 export type BulkLeadAction =

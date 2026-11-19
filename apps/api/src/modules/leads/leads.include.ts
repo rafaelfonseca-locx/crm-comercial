@@ -94,6 +94,9 @@ export function serializeLead(lead: LeadList | Prisma.LeadGetPayload<{ include: 
 		commissionValue: toNumber(lead.commissionValue),
 		referralDiscount: toNumber(lead.referralDiscount),
 		commissionAmount: toNumber(lead.commissionAmount),
-		cadence: lead.status === "OPEN" ? cadenceProgress(lead.cadenceStartedAt) : null,
+		cadence:
+			lead.status === "OPEN" && lead.cadenceStartedAt
+				? { ...cadenceProgress(lead.cadenceStartedAt, new Date(), lead.cadenceDays), key: lead.cadenceKey }
+				: null,
 	};
 }

@@ -12,6 +12,7 @@ import { LeadsListingPage } from "./pages/LeadsListingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PartnersPage } from "./pages/PartnersPage";
 import { PipelinePage } from "./pages/PipelinePage";
+import { PlaybookPage } from "./pages/PlaybookPage";
 import { PostSalePage } from "./pages/PostSalePage";
 import { TeamPage } from "./pages/TeamPage";
 import { TrialsPage } from "./pages/TrialsPage";
@@ -38,6 +39,7 @@ export function App() {
 						<Route path="pos-venda" element={<PostSalePage />} />
 						<Route path="agenda" element={<AgendaPage />} />
 						<Route path="parceiros" element={<PartnersPage />} />
+						<Route path="playbook" element={<PlaybookPage />} />
 						<Route path="equipe" element={<TeamPage />} />
 						<Route path="integracoes" element={<IntegrationsPage />} />
 						<Route path="*" element={<Navigate to="/" replace />} />
