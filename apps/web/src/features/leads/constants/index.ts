@@ -59,21 +59,7 @@ export const CHANNEL_META: Record<LeadChannel, { label: string; short: string; d
 	},
 };
 
-/** Planos e preços mensais. O anual é o valor mensal com 20% de desconto (cobrado no ano). */
-export const PLANS = [
-	{ name: "Basic", monthly: 490, annual: 392 },
-	{ name: "Pro", monthly: 1215, annual: 972 },
-	{ name: "Premium", monthly: 2400, annual: 1920 },
-	{ name: "Enterprise", monthly: null, annual: null },
-] as const;
-
 export const BILLING_CYCLE_LABELS: Record<BillingCycle, string> = { MONTHLY: "Mensal", ANNUAL: "Anual" };
-
-export function planPrice(plan: string | null | undefined, cycle: BillingCycle | null | undefined) {
-	const found = PLANS.find((p) => p.name === plan);
-	if (!found) return null;
-	return cycle === "ANNUAL" ? found.annual : found.monthly;
-}
 
 /** Perguntas padronizadas dos formulários (as mesmas opções valem para RD, Cal.com e cadastro manual). */
 export const QUALIFICATION_OPTIONS = {

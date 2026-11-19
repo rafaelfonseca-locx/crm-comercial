@@ -30,16 +30,23 @@ Opções sugeridas (as mesmas no CRM, no RD e no Cal.com):
 
 O CRM reconhece as perguntas pelo nome do campo (ex.: `cf_quantos_contratos` ou "Quantos imóveis você gerencia?"), então não precisa de nomes exatos. "Quando pretende começar" define a temperatura: até 30 dias = quente, até 3 meses = morno, pesquisando = frio.
 
-## Planos
+## Planos e termos
 
-| Plano | Mensal | Anual (por mês) |
-|---|---|---|
-| Basic | R$ 490 | R$ 392 |
-| Pro | R$ 1.215 | R$ 972 |
-| Premium | R$ 2.400 | R$ 1.920 |
-| Enterprise | Sob consulta | Sob consulta |
+Os termos e condições padrão do RE Patrimonial ficam em **Gestão › Termos**. Todos consultam, só a gestão edita:
 
-Escolher plano e ciclo preenche o valor mensal sozinho (dá para ajustar em caso de desconto). Os preços ficam em `apps/web/src/features/leads/constants/index.ts`.
+- **Documentos com versão**: Termos gerais e Anexos I (SLA), II (Privacidade), III (Condições comerciais) e IV (Requisitos), com o link do site. Publicar uma versão guarda a anterior no histórico; versão com vigência futura fica agendada.
+- **Condições por plano**: preço mensal e anual (por mês), usuários, contratos, o que cada plano acrescenta ao anterior, o que não inclui e o suporte.
+- **Regras comerciais (Anexo III)**: pagamento, reajuste, renovação, cancelamento, upgrade e downgrade.
+- **Preços de campanha**: preço especial por plano e ciclo para uma campanha (ex.: Black Friday 2026).
+
+| Plano | Mensal | Anual (por mês) | Black Friday 2026 (anual) | Limites |
+|---|---|---|---|---|
+| Basic | R$ 490 | R$ 392 | R$ 313,60 | 2 usuários, 35 contratos |
+| Pro | R$ 1.215 | R$ 972 | R$ 680,40 | 5 usuários, 75 contratos |
+| Premium | R$ 2.400 | R$ 1.920 | R$ 960 | 10 usuários, 150 contratos |
+| Enterprise | Sob consulta | Sob consulta | | Sob medida |
+
+Valores iniciais da migração `20261119120000_termos_condicoes`. Escolher plano, ciclo e campanha no lead preenche o valor mensal pela tabela ou pelo preço da campanha (dá para ajustar em caso de desconto); o valor já negociado não é sobrescrito ao abrir o formulário. No lead, o card **Condições** mostra o padrão do plano, o preço da campanha e quanto o valor negociado se afasta da referência.
 
 ## Etapas
 
@@ -61,6 +68,7 @@ Escolher plano e ciclo preenche o valor mensal sozinho (dá para ajustar em caso
 - **Trials**: cards com dia atual, dias restantes, progresso do roteiro e próxima ação.
 - **Agenda**: tarefas e reuniões atrasadas, de hoje e próximas, minhas ou da equipe.
 - **Equipe**: pessoas, perfis, quem participa do rodízio de leads e números de cada um.
+- **Termos**: documentos com versão, condições por plano, regras comerciais e preços de campanha (só a gestão edita).
 - **Integrações**: URL do webhook do RD, envio de lead de teste, modo de distribuição (rodízio ou fila sem responsável) e log dos eventos recebidos.
 
 Atalhos: `Ctrl/⌘ + K` abre a busca global (nome, empresa, e-mail, telefone ou `#id`). Tema claro e escuro no topo.
@@ -70,7 +78,7 @@ Atalhos: `Ctrl/⌘ + K` abre a busca global (nome, empresa, e-mail, telefone ou 
 | Perfil | Pode |
 |---|---|
 | Vendedor | Ver todo o pipeline (com filtro "Meus leads" = responsável ou participante), criar e editar leads, registrar atividades, conduzir trials, assumir leads sem dono |
-| Gestor | Tudo do vendedor + excluir leads, gerenciar a equipe, configurar a distribuição e ver a URL do webhook |
+| Gestor | Tudo do vendedor + excluir leads, gerenciar a equipe, editar termos e condições, configurar a distribuição e ver a URL do webhook |
 | Administrador | Tudo do gestor + criar outros administradores |
 
 ## Arquitetura

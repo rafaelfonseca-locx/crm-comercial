@@ -2,6 +2,7 @@ import { RHFDateField, RHFSelect, RHFTextField } from "@/components/form/fields"
 import { GridForm } from "@/components/layout/Form";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { calculateReferral, describeCommission, describeDiscount } from "@/features/partners/agreement";
+import { describeQuote, planOptions, priceKey, usePriceAutofill, useTerms } from "@/features/terms/terms";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
 import { useLoseLeadMutation, useNurtureLeadMutation, useWinLeadMutation } from "@/store/api/hooks";
@@ -9,10 +10,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod/v3";
-import { BILLING_CYCLE_LABELS, LOST_REASONS, PLANS, planPrice } from "../../constants";
+import { BILLING_CYCLE_LABELS, LOST_REASONS } from "../../constants";
 
 type Props = { open: boolean; lead: Lead | null; onClose: () => void };
 
@@ -51,11 +52,22 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 		setValue("commissionAmount", calculated.commissionAmount);
 	}, [open, partner, estimatedValue, setValue]);
 
-	// O valor segue a tabela de preços do plano escolhido (dá para ajustar em caso de desconto)
-	useEffect(() => {
-		const price = planPrice(plan, billingCycle);
-		if (open && price !== null) setValue("estimatedValue", price);
-	}, [plan, billingCycle, open, setValue]);
+	// Trocar plano ou ciclo preenche o valor pela tabela (ou pelo preço da campanha do lead); dá para ajustar.
+	// O valor já negociado no lead é mantido ao abrir.
+	const { plans, quote } = useTerms();
+	const campaignId = lead?.campaignId ?? null;
+	usePriceAutofill({
+		active: open,
+		plan,
+		cycle: billingCycle,
+		campaignId,
+		savedKey:
+			lead?.estimatedValue !== null && lead?.estimatedValue !== undefined
+				? priceKey(lead.plan, lead.billingCycle ?? "MONTHLY", campaignId)
+				: null,
+		onPrice: useCallback((price: number) => setValue("estimatedValue", price), [setValue]),
+	});
+	const reference = describeQuote(quote(plan, billingCycle, campaignId));
 
 	useEffect(() => {
 		if (open && lead)
@@ -97,10 +109,10 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 							autoFocus
 							disabled={isLoading}
 							error={!!errors.estimatedValue}
-							helperText={errors.estimatedValue?.message}
+							helperText={errors.estimatedValue?.message ?? reference ?? " "}
 							slotProps={{
 								input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
-								htmlInput: { min: 0, step: 10 },
+								htmlInput: { min: 0, step: 0.01 },
 							}}
 						/>
 						<RHFSelect
@@ -108,7 +120,7 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 							control={control}
 							name="plan"
 							label="Plano contratado"
-							options={PLANS.map((p) => ({ label: p.name, value: p.name }))}
+							options={planOptions(plans, lead?.plan)}
 							disabled={isLoading}
 						/>
 						<RHFSelect

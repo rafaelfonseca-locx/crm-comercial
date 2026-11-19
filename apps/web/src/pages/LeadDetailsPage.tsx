@@ -19,6 +19,7 @@ import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsP
 import { AgreementCard } from "@/features/partners/AgreementCard";
 import { PartnerReferrals } from "@/features/partners/PartnerReferrals";
 import { PostSaleCard } from "@/features/postsale/PostSaleCard";
+import { ConditionsCard } from "@/features/terms/ConditionsCard";
 import { getTrialProgress, trialDaysLeftLabel } from "@/features/trials/trialProgress";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -412,6 +413,7 @@ export function LeadDetailsPage() {
 						{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
 						<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
 						{!isPartner && <OpportunityCard lead={lead} />}
+						{!isPartner && <ConditionsCard lead={lead} />}
 						<OriginCard lead={lead} />
 					</aside>
 				</div>

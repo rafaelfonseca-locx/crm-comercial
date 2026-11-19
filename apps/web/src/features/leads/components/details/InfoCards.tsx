@@ -175,7 +175,7 @@ export function CompanyCard({ lead }: { lead: Lead }) {
 
 export function OpportunityCard({ lead }: { lead: Lead }) {
 	return (
-		<InfoCard title="Oportunidade" info="Valores mensais. No plano anual, é o valor por mês com o desconto de 20%.">
+		<InfoCard title="Oportunidade" info="Valores mensais. No plano anual, é o valor por mês do ciclo anual.">
 			<div className="grid grid-cols-2 gap-3">
 				<DetailField label={lead.status === "WON" ? "Valor mensal fechado" : "Valor mensal estimado"}>
 					{lead.estimatedValue !== null && <span className="tabular-nums">{formatCurrency(lead.estimatedValue)}</span>}
