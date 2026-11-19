@@ -157,6 +157,7 @@ model User {
   assignedTasks     Activity[]             @relation("ActivityAssignee")
   stageEvents       StageEvent[]
   checklistDone     TrialChecklistItem[]
+  objectionsLogged  LeadObjection[]
   notifications     Notification[]
   googleAccount     GoogleAccount?
   termsVersions     TermsDocumentVersion[]
@@ -245,8 +246,13 @@ model Lead {
   lostDetail       String? // Detalhe do motivo da perda
   // Em nutrição: data para retomar o contato
   resumeAt         DateTime?
-  // Cadência de retomada D0/D2/D5/D10 em andamento (null = sem cadência)
+  // Cadência em andamento (null = sem cadência)
   cadenceStartedAt DateTime?
+  // Modelo de cadência do playbook (PlaybookCadence.key) e dias dos toques, contados do início
+  cadenceKey       String?
+  cadenceDays      Int[]     @default([])
+  // Itens do roteiro da etapa marcados no lead (ids dos itens do PlaybookScript)
+  playbookChecks   String[]  @default([])
 
   // Pós-venda
   health          CustomerHealth?
@@ -267,6 +273,7 @@ model Lead {
   activities   Activity[]
   trial        Trial?
   stageEvents  StageEvent[]
+  objections   LeadObjection[]
 
   @@index([stage, status])
   @@index([ownerId])
@@ -507,4 +514,67 @@ model CampaignPlanPrice {
   price        Decimal      @db.Decimal(12, 2)
 
   @@unique([campaignId, planName, billingCycle])
+}
+
+// Playbook comercial: cadências por situação, roteiros por etapa e matriz de objeções (a gestão edita)
+model PlaybookCadence {
+  id          Int      @id @default(autoincrement())
+  // Situação que o CRM reconhece para sugerir a cadência (ex.: INBOUND, NO_SHOW)
+  key         String   @unique
+  name        String
+  description String?
+  // "start": dias contados do início; "meeting": dias contados da reunião agendada
+  anchor      String   @default("start")
+  // Toques: [{ day, channel, title, message }]
+  steps       Json
+  position    Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model PlaybookScript {
+  id        Int       @id @default(autoincrement())
+  stage     LeadStage @unique
+  title     String
+  // Itens do checklist: [{ id, text, hint }]
+  items     Json
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model PlaybookObjection {
+  id           Int        @id @default(autoincrement())
+  key          String?    @unique
+  // Etapa em que costuma aparecer (vazio: qualquer etapa)
+  stage        LeadStage?
+  title        String
+  // Como o cliente costuma dizer
+  customerSays String?
+  response     String
+  // Funcionalidade pedida que a objeção registra no lead (ex.: "Nota fiscal")
+  feature      String?
+  position     Int        @default(0)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  uses LeadObjection[]
+}
+
+// Objeção que apareceu no lead (para relatório)
+model LeadObjection {
+  id          String             @id @default(cuid())
+  leadId      Int
+  lead        Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  objectionId Int?
+  objection   PlaybookObjection? @relation(fields: [objectionId], references: [id], onDelete: SetNull)
+  title       String
+  stage       LeadStage
+  userId      String?
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt   DateTime           @default(now())
+
+  @@index([leadId])
+  @@index([objectionId])
 }

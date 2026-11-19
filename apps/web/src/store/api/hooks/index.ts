@@ -4,6 +4,7 @@ import { dashboardApi } from "../endpoints/dashboard.endpoints";
 import { googleApi } from "../endpoints/google.endpoints";
 import { leadsApi } from "../endpoints/leads.endpoints";
 import { notificationsApi } from "../endpoints/notifications.endpoints";
+import { playbookApi } from "../endpoints/playbook.endpoints";
 import { postsaleApi } from "../endpoints/postsale.endpoints";
 import { termsApi } from "../endpoints/terms.endpoints";
 import { trialsApi } from "../endpoints/trials.endpoints";
@@ -59,6 +60,9 @@ export const {
 } = trialsApi;
 export const {
 	useGetDashboardQuery,
+	useGetDashboardGoalsQuery,
+	useUpdateDashboardGoalsMutation,
+	useUpdateStageProbabilitiesMutation,
 	useGetRdIntegrationQuery,
 	useUpdateAssignmentModeMutation,
 	useSendRdTestLeadMutation,
@@ -83,3 +87,14 @@ export const {
 	useUpdateCommercialTermsMutation,
 	useUpdateCampaignPricesMutation,
 } = termsApi;
+export const {
+	useGetPlaybookQuery,
+	useUpdatePlaybookCadenceMutation,
+	useUpdatePlaybookScriptMutation,
+	useSavePlaybookObjectionMutation,
+	useDeletePlaybookObjectionMutation,
+	useGetLeadPlaybookQuery,
+	useToggleLeadScriptItemMutation,
+	useLogLeadObjectionMutation,
+	useCompleteCadenceTouchMutation,
+} = playbookApi;

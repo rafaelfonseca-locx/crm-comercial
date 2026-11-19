@@ -4,13 +4,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StageChip } from "@/components/ui/StageChip";
 import { ActivityComposer } from "@/features/leads/components/details/ActivityComposer";
 import { ActivityTimeline, UpcomingActivities } from "@/features/leads/components/details/ActivityTimeline";
-import { CadencePanel, StartCadenceButton } from "@/features/leads/components/details/CadencePanel";
 import {
 	ContactCard,
 	OpportunityCard,
 	OriginCard,
 	QualificationCard,
 } from "@/features/leads/components/details/InfoCards";
+import { NextStepPanel } from "@/features/leads/components/details/NextStepPanel";
 import { StageHistory } from "@/features/leads/components/details/StageHistory";
 import { StagePath } from "@/features/leads/components/details/StagePath";
 import { TeamCard } from "@/features/leads/components/details/TeamCard";
@@ -243,7 +243,6 @@ export function LeadDetailsPage() {
 											Iniciar trial
 										</Button>
 									)}
-									<StartCadenceButton lead={lead} />
 									<Button
 										variant="outlined"
 										color="info"
@@ -346,7 +345,7 @@ export function LeadDetailsPage() {
 							{lead.resumeAt ? ` · retomar em ${formatShortDate(lead.resumeAt)}` : ""}
 						</Alert>
 					)}
-					{!isPartner && <CadencePanel lead={lead} />}
+					{!isPartner && <NextStepPanel lead={lead} />}
 					{!lead.owner && (isOpen || isPartner) && (
 						<Alert
 							severity="warning"
