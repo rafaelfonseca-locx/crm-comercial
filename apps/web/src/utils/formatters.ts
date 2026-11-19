@@ -19,6 +19,14 @@ const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFracti
 
 export const formatCurrency = (value: number | null | undefined) =>
 	value === null || value === undefined ? "N/A" : currency.format(value);
+const currencyCents = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
+/** Preço de tabela: mostra centavos só quando existem (R$ 490, R$ 313,60). */
+export const formatPrice = (value: number | null | undefined) =>
+	value === null || value === undefined
+		? "N/A"
+		: Number.isInteger(value)
+			? currency.format(value)
+			: currencyCents.format(value);
 export const formatCompactCurrency = (value: number) =>
 	value >= 10000 ? compactCurrency.format(value) : currency.format(value);
 export const formatPercent = (value: number | null | undefined) =>

@@ -1,6 +1,7 @@
 import { RHFSelect, RHFTextField } from "@/components/form/fields";
 import { SectionForm } from "@/components/layout/Form";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { describeQuote, planOptions, priceKey, usePriceAutofill, useTerms } from "@/features/terms/terms";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead, LeadStage } from "@/store/api/@types/lead.types";
@@ -21,7 +22,7 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod/v3";
 import {
@@ -32,13 +33,11 @@ import {
 	CHANNEL_META,
 	FEATURE_SUGGESTIONS,
 	LEAD_SOURCES,
-	PLANS,
 	QUALIFICATION_LABELS,
 	QUALIFICATION_OPTIONS,
 	STAGE_META,
 	STAGE_ORDER,
 	TEMPERATURE_META,
-	planPrice,
 } from "../../constants";
 
 const FORM_ID = "lead-form";
@@ -199,12 +198,23 @@ export function LeadFormDialog({
 		if (open) reset(defaultValues);
 	}, [open, defaultValues, reset]);
 
-	// Escolher plano e ciclo preenche o valor mensal pela tabela de preços (dá para ajustar depois)
-	const [plan, billingCycle] = useWatch({ control, name: ["plan", "billingCycle"] });
-	useEffect(() => {
-		const price = planPrice(plan, billingCycle);
-		if (price !== null && price !== getValues("estimatedValue")) setValue("estimatedValue", price);
-	}, [plan, billingCycle, setValue, getValues]);
+	// Escolher plano, ciclo ou campanha preenche o valor mensal pela tabela (ou pelo preço da campanha).
+	// Dá para ajustar; o valor já negociado do lead é mantido ao abrir.
+	const [plan, billingCycle, campaignIdValue] = useWatch({ control, name: ["plan", "billingCycle", "campaignId"] });
+	const campaignId = campaignIdValue ? Number(campaignIdValue) : null;
+	const { plans, quote } = useTerms();
+	usePriceAutofill({
+		active: open,
+		plan,
+		cycle: billingCycle,
+		campaignId,
+		savedKey:
+			lead?.estimatedValue !== null && lead?.estimatedValue !== undefined
+				? priceKey(lead.plan, lead.billingCycle ?? "MONTHLY", lead.campaignId)
+				: null,
+		onPrice: useCallback((price: number) => setValue("estimatedValue", price), [setValue]),
+	});
+	const planQuote = quote(plan, billingCycle, campaignId);
 
 	const userOptions = (users?.data ?? []).map((u) => ({ label: u.name, value: u.id }));
 	const partnerOptions = (partners?.data ?? [])
@@ -400,7 +410,7 @@ export function LeadFormDialog({
 							control={control}
 							name="plan"
 							label="Plano de interesse"
-							options={PLANS.map((p) => ({ label: p.name, value: p.name }))}
+							options={planOptions(plans, lead?.plan)}
 							disabled={isSaving}
 						/>
 						<div className="col-span-12 md:col-span-4">
@@ -435,7 +445,11 @@ export function LeadFormDialog({
 							disabled={isSaving}
 							error={!!errors.estimatedValue}
 							helperText={
-								errors.estimatedValue?.message ?? (plan === "Enterprise" ? "Enterprise: valor sob consulta" : " ")
+								errors.estimatedValue?.message ??
+								(planQuote && planQuote.price === null
+									? `${planQuote.plan.name}: valor sob consulta`
+									: describeQuote(planQuote)) ??
+								" "
 							}
 							slotProps={{
 								input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },

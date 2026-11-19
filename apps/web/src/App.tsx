@@ -15,6 +15,7 @@ import { PipelinePage } from "./pages/PipelinePage";
 import { PlaybookPage } from "./pages/PlaybookPage";
 import { PostSalePage } from "./pages/PostSalePage";
 import { TeamPage } from "./pages/TeamPage";
+import { TermsPage } from "./pages/TermsPage";
 import { TrialsPage } from "./pages/TrialsPage";
 
 function ProtectedRoutes() {
@@ -41,6 +42,7 @@ export function App() {
 						<Route path="parceiros" element={<PartnersPage />} />
 						<Route path="playbook" element={<PlaybookPage />} />
 						<Route path="equipe" element={<TeamPage />} />
+						<Route path="termos" element={<TermsPage />} />
 						<Route path="integracoes" element={<IntegrationsPage />} />
 						<Route path="*" element={<Navigate to="/" replace />} />
 					</Route>

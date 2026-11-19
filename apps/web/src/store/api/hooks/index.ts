@@ -6,6 +6,7 @@ import { leadsApi } from "../endpoints/leads.endpoints";
 import { notificationsApi } from "../endpoints/notifications.endpoints";
 import { playbookApi } from "../endpoints/playbook.endpoints";
 import { postsaleApi } from "../endpoints/postsale.endpoints";
+import { termsApi } from "../endpoints/terms.endpoints";
 import { trialsApi } from "../endpoints/trials.endpoints";
 import { usersApi } from "../endpoints/users.endpoints";
 
@@ -78,6 +79,14 @@ export const {
 	useSyncTranscriptMutation,
 } = googleApi;
 export const { useGetPostSaleQuery, useUpdateCustomerHealthMutation } = postsaleApi;
+export const {
+	useGetTermsQuery,
+	usePublishTermsVersionMutation,
+	useDeleteTermsVersionMutation,
+	useUpdatePlanTermsMutation,
+	useUpdateCommercialTermsMutation,
+	useUpdateCampaignPricesMutation,
+} = termsApi;
 export const {
 	useGetPlaybookQuery,
 	useUpdatePlaybookCadenceMutation,
