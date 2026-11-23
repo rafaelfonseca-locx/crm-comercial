@@ -1,0 +1,109 @@
+name: Version and Release
+
+# Fluxo develop -> main (sem staging). Ao mergear o PR em main, gera a versao (standard-version,
+# Conventional Commits), abre/mergeia o PR do CHANGELOG, cria a tag vX.Y.Z e publica a Release.
+# A Release publicada dispara o deploy_prod.yml.
+# Obs.: o workflow compartilhado Locx-Pipelines/version_and_release_node so versiona PRs vindos de
+# "staging" ou "hotfix/"; como este projeto nao tem staging, a mesma logica vive aqui.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+    paths-ignore:
+      - 'iac/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  PR_BRANCH: release-ci-${{ github.sha }}
+
+jobs:
+  version:
+    if: >-
+      github.event.pull_request.merged == true &&
+      (github.head_ref == 'develop' || startsWith(github.head_ref, 'hotfix/'))
+    runs-on: ubuntu-22.04
+    outputs:
+      new_version: ${{ steps.new_version.outputs.new_version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Create branch
+        run: git checkout -b ${{ env.PR_BRANCH }}
+
+      - name: Get token
+        id: get_workflow_token
+        uses: peter-murray/workflow-application-token-action@v5
+        with:
+          application_id: ${{ secrets.LOCX_FLOW_APP_ID }}
+          application_private_key: ${{ secrets.LOCX_FLOW_APP_PRIVATE_KEY }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: fregante/setup-git-user@v2
+
+      - name: Run standard-version
+        run: |
+          npm i -g standard-version
+          standard-version --no-verify --releaseCommitMessageFormat "chore(release): {{currentTag}} [skip ci]"
+          git push --all
+
+      - name: Get new version
+        id: new_version
+        run: |
+          NEWVERSION=$(npm pkg get version | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+')
+          echo "new_version=$NEWVERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create changelog PR
+        run: gh pr create --base main --head ${{ env.PR_BRANCH }} --fill
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Approve changelog PR
+        run: gh pr review --approve ${{ env.PR_BRANCH }}
+        env:
+          GH_TOKEN: ${{ steps.get_workflow_token.outputs.token }}
+
+      - name: Merge changelog PR
+        run: gh pr merge --squash --auto --delete-branch ${{ env.PR_BRANCH }}
+        env:
+          GH_TOKEN: ${{ steps.get_workflow_token.outputs.token }}
+
+  release:
+    needs: version
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Get token
+        id: get_workflow_token
+        uses: peter-murray/workflow-application-token-action@v5
+        with:
+          application_id: ${{ secrets.LOCX_FLOW_APP_ID }}
+          application_private_key: ${{ secrets.LOCX_FLOW_APP_PRIVATE_KEY }}
+
+      - name: Tag
+        id: tag_version
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ steps.get_workflow_token.outputs.token }}
+          custom_tag: ${{ needs.version.outputs.new_version }}
+          tag_prefix: v
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ steps.tag_version.outputs.new_tag }}
+          tag_name: ${{ steps.tag_version.outputs.new_tag }}
+          body: ${{ steps.tag_version.outputs.changelog }}
+          token: ${{ steps.get_workflow_token.outputs.token }}

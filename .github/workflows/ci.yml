@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths-ignore:
+      - 'iac/**'
+      - 'docs/**'
+      - '**/*.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: |
+          npx --workspace apps/api prisma generate
+          npm run typecheck --workspace apps/api
+          npm run typecheck --workspace apps/web
+
+      - name: Test
+        run: npm test
+        env:
+          JWT_SECRET: ci-secret-for-tests
+          RD_WEBHOOK_TOKEN: ci-token-for-tests
+          DATABASE_URL: postgresql://crm:crm@localhost:5432/crm
+
+      - name: Build
+        run: npm run build

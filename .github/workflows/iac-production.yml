@@ -1,0 +1,113 @@
+name: IaC Production
+
+# Backend S3 + OIDC (role crm-locx-terraform-role, criada por iac/bootstrap).
+# iac/bootstrap nunca roda aqui: ele cria a role e o bucket usados por este workflow
+# e e aplicado manualmente por um admin (ver iac/production/README.md).
+
+on:
+  pull_request:
+    paths:
+      - 'iac/**'
+  push:
+    branches: [main]
+    paths:
+      - 'iac/production/**'
+
+env:
+  TF_VERSION: '1.14.9'
+  TF_WORKING_DIR: iac/production
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::201966102763:role/crm-locx-terraform-role
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: iac-production
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Git credentials (modulos privados da org)
+        run: git config --global url."https://x-access-token:${{ secrets.LOCX_DEVS_PAT }}@github.com/".insteadOf "https://github.com/"
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform Format
+        run: terraform fmt -check -recursive -diff iac
+
+      # Sem credenciais: valida o bootstrap sem tocar no backend dele.
+      - name: Validate bootstrap
+        working-directory: iac/bootstrap
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        run: terraform -chdir=${{ env.TF_WORKING_DIR }} init
+
+      - name: Terraform Validate
+        run: terraform -chdir=${{ env.TF_WORKING_DIR }} validate -no-color
+
+      - name: Terraform Plan
+        run: terraform -chdir=${{ env.TF_WORKING_DIR }} plan -no-color -lock-timeout=5m
+
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Git credentials (modulos privados da org)
+        run: git config --global url."https://x-access-token:${{ secrets.LOCX_DEVS_PAT }}@github.com/".insteadOf "https://github.com/"
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ${{ env.AWS_REGION }}
+
+      - run: terraform -chdir=${{ env.TF_WORKING_DIR }} init
+
+      - run: terraform -chdir=${{ env.TF_WORKING_DIR }} validate -no-color
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          set +e
+          terraform -chdir=${{ env.TF_WORKING_DIR }} plan -no-color -out=tfplan -detailed-exitcode -lock-timeout=5m
+          echo "exitcode=$?" >> "$GITHUB_OUTPUT"
+          set -e
+
+      - name: Plan failed
+        if: steps.plan.outputs.exitcode == '1'
+        run: exit 1
+
+      - name: Terraform Apply
+        if: steps.plan.outputs.exitcode == '2'
+        run: terraform -chdir=${{ env.TF_WORKING_DIR }} apply -no-color -auto-approve tfplan

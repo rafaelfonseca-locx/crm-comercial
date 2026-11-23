@@ -1,0 +1,116 @@
+name: CRM LocX Production Deploy
+
+# Dispara quando uma Release e publicada (criada pelo release.yml) ou manualmente.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::201966102763:role/crm-locx-production-github-actions
+  ARTIFACTS_BUCKET: crm-locx-production-artifacts
+  WEB_BUCKET: crm-locx-production-web
+  DOMAIN: crm.locxre.com
+  EB_APPLICATION: crm-locx
+  EB_ENVIRONMENT: crm-locx-production
+  PACKAGE_NAME: crm-locx-${{ github.sha }}.zip
+  VERSION_LABEL: version-${{ github.sha }}-${{ github.run_id }}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    environment: production # aprovacao do deploy
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Test
+        run: npm test
+        env:
+          JWT_SECRET: ci-secret-for-tests
+          RD_WEBHOOK_TOKEN: ci-token-for-tests
+          DATABASE_URL: postgresql://crm:crm@localhost:5432/crm
+
+      - name: Build
+        run: npm run build
+
+      - name: Package API (bundle do Elastic Beanstalk)
+        run: |
+          # node_modules so com dependencias de producao da API: o EB nao roda npm install quando a pasta ja vem no bundle.
+          # O Prisma Client e gerado na instancia (hooks/predeploy), para a plataforma certa.
+          rm -rf node_modules && npm ci --omit=dev --workspace apps/api --ignore-scripts --no-audit --no-fund
+          rm -rf node_modules/@crm-locx
+          mkdir -p pkg/apps/api
+          cp package.json Procfile pkg/
+          cp -r .platform pkg/
+          cp -r node_modules pkg/
+          cp apps/api/package.json pkg/apps/api/
+          cp -r apps/api/dist apps/api/prisma pkg/apps/api/
+          (cd pkg && zip -qr "../${{ env.PACKAGE_NAME }}" . -x '*.git*')
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload API package
+        run: aws s3 cp "${{ env.PACKAGE_NAME }}" "s3://${{ env.ARTIFACTS_BUCKET }}/api/${{ env.PACKAGE_NAME }}"
+
+      - name: Publish web
+        run: |
+          aws s3 sync apps/web/dist "s3://${{ env.WEB_BUCKET }}" --delete --only-show-errors
+          DIST_ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Aliases.Items!=null && contains(Aliases.Items, '${{ env.DOMAIN }}')].Id | [0]" --output text)
+          aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*"
+
+  deploy-api:
+    needs: build
+    uses: Locx-Dev-s/Locx-Pipelines/.github/workflows/elasticbeanstalk_deploy.yml@v7.3
+    with:
+      application_name: crm-locx
+      application_version_label: version-${{ github.sha }}-${{ github.run_id }}
+      environment_name: crm-locx-production
+      artifact_s3_bucket: crm-locx-production-artifacts
+      artifact_file_name: api/crm-locx-${{ github.sha }}.zip
+      aws_oidc_role_to_assume: arn:aws:iam::201966102763:role/crm-locx-production-github-actions
+      aws_region: us-east-1
+
+  verify:
+    needs: deploy-api
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-session-name: GitHub_to_AWS_via_FederatedOIDC
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Wait for the environment update
+        run: |
+          # O workflow compartilhado dispara o update e nao espera terminar.
+          sleep 30
+          aws elasticbeanstalk wait environment-updated --application-name "${{ env.EB_APPLICATION }}" --environment-names "${{ env.EB_ENVIRONMENT }}"
+          CURRENT=$(aws elasticbeanstalk describe-environments --environment-names "${{ env.EB_ENVIRONMENT }}" --query 'Environments[0].VersionLabel' --output text)
+          echo "Versao no ar: $CURRENT"
+          [ "$CURRENT" = "${{ env.VERSION_LABEL }}" ] || { echo "Deploy falhou (o EB manteve/voltou a versao anterior). Veja os eventos do ambiente."; exit 1; }
+
+      - name: Smoke test
+        run: curl -fsS "https://${{ env.DOMAIN }}/api/health"
