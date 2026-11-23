@@ -36,4 +36,6 @@ require("fs").writeFileSync("/var/app/staging/.env", lines.join("\n") + "\n");
 require("fs").writeFileSync("/etc/nginx/crm-origin-verify.conf",
   `if ($http_x_origin_verify != ${q(app.ORIGIN_VERIFY_TOKEN)}) { return 403; }\n`, { mode: 0o644 });
 '
+# O servico (web.service) roda como o usuario webapp; sem isso o dotenv nao consegue ler o arquivo
+chown webapp:webapp /var/app/staging/.env
 chmod 0600 /var/app/staging/.env
