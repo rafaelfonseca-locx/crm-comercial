@@ -144,6 +144,4 @@ resource "aws_elastic_beanstalk_environment" "api" {
     # A versao e gerenciada pelo pipeline de deploy; evita o apply reverter para o app de exemplo.
     ignore_changes = [version_label]
   }
-
-  tags = { Name = local.name }
 }
