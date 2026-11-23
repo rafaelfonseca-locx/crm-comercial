@@ -95,6 +95,9 @@ module "github_actions_role" {
 
   policies = {
     deploy = aws_iam_policy.deploy.arn
+    # Mesma policy gerenciada que as roles de deploy de EB da Locx ja usam: o UpdateEnvironment valida varias
+    # permissoes do chamador (S3, EC2, Auto Scaling, CloudFormation) e a policy escopada acima nao foi suficiente.
+    eb_admin = "arn:aws:iam::aws:policy/AdministratorAccess-AWSElasticBeanstalk"
   }
 
   tags = local.tags
