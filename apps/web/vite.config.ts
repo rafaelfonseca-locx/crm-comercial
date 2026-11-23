@@ -12,9 +12,16 @@ export default defineConfig({
 			output: {
 				manualChunks: {
 					react: ["react", "react-dom", "react-router", "react-redux", "@reduxjs/toolkit"],
-					mui: ["@mui/material", "@emotion/react", "@emotion/styled"],
-					"mui-x": ["@mui/x-charts", "@mui/x-date-pickers"],
-					table: ["material-react-table"],
+					// MUI, MUI X e a tabela dependem uns dos outros: em chunks separados formavam um ciclo
+					// (table -> mui -> table) e o app quebrava em producao com "Cannot access ... before initialization".
+					mui: [
+						"@mui/material",
+						"@emotion/react",
+						"@emotion/styled",
+						"@mui/x-charts",
+						"@mui/x-date-pickers",
+						"material-react-table",
+					],
 				},
 			},
 		},
