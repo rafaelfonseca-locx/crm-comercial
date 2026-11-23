@@ -42,7 +42,7 @@ data "aws_iam_policy_document" "eb_ec2" {
 
   statement {
     sid       = "ReadReleases"
-    actions   = ["s3:GetObject"]
+    actions   = ["s3:GetObject", "s3:GetObjectAcl", "s3:GetObjectVersion"]
     resources = ["${module.artifacts_bucket.s3_bucket_arn}/api/*"]
   }
 }
