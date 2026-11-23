@@ -4,3 +4,9 @@ dist
 *.log
 .DS_Store
 coverage
+
+# Terraform
+.terraform/
+*.tfstate*
+tfplan
+crash.log
