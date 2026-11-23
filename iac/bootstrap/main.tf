@@ -134,6 +134,7 @@ data "aws_iam_policy_document" "terraform" {
     sid = "Network"
     actions = [
       "ec2:Describe*",
+      "ec2:GetManagedPrefixListEntries",
       "ec2:CreateSecurityGroup",
       "ec2:DeleteSecurityGroup",
       "ec2:AuthorizeSecurityGroupIngress",
@@ -204,7 +205,7 @@ data "aws_iam_policy_document" "terraform" {
 
   statement {
     sid       = "AcmRead"
-    actions   = ["acm:DescribeCertificate", "acm:ListCertificates", "acm:ListTagsForCertificate"]
+    actions   = ["acm:DescribeCertificate", "acm:GetCertificate", "acm:ListCertificates", "acm:ListTagsForCertificate"]
     resources = ["*"]
   }
 
