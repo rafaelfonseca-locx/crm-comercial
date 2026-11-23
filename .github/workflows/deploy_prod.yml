@@ -41,6 +41,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Prisma generate
+        run: npx --workspace apps/api prisma generate
+
       - name: Test
         run: npm test
         env:
