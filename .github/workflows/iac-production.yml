@@ -37,8 +37,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Token do GitHub App da Locx (nao expira como PAT) para baixar os modulos privados da org
+      - name: Get token (modulos privados da org)
+        id: app_token
+        uses: peter-murray/workflow-application-token-action@v5
+        with:
+          application_id: ${{ secrets.LOCX_FLOW_APP_ID }}
+          application_private_key: ${{ secrets.LOCX_FLOW_APP_PRIVATE_KEY }}
+          organization: ${{ github.repository_owner }}
+
       - name: Setup Git credentials (modulos privados da org)
-        run: git config --global url."https://x-access-token:${{ secrets.LOCX_DEVS_PAT }}@github.com/".insteadOf "https://github.com/"
+        run: git config --global url."https://x-access-token:${{ steps.app_token.outputs.token }}@github.com/".insteadOf "https://github.com/"
 
       - uses: hashicorp/setup-terraform@v4
         with:
@@ -78,8 +87,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Token do GitHub App da Locx (nao expira como PAT) para baixar os modulos privados da org
+      - name: Get token (modulos privados da org)
+        id: app_token
+        uses: peter-murray/workflow-application-token-action@v5
+        with:
+          application_id: ${{ secrets.LOCX_FLOW_APP_ID }}
+          application_private_key: ${{ secrets.LOCX_FLOW_APP_PRIVATE_KEY }}
+          organization: ${{ github.repository_owner }}
+
       - name: Setup Git credentials (modulos privados da org)
-        run: git config --global url."https://x-access-token:${{ secrets.LOCX_DEVS_PAT }}@github.com/".insteadOf "https://github.com/"
+        run: git config --global url."https://x-access-token:${{ steps.app_token.outputs.token }}@github.com/".insteadOf "https://github.com/"
 
       - uses: hashicorp/setup-terraform@v4
         with:
