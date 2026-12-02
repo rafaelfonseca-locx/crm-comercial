@@ -16,10 +16,15 @@ variable "route53_zone_id" {
   default     = "Z05571741C93O0G1G5NW2"
 }
 
-variable "acm_certificate_domain" {
-  description = "Dominio do certificado ACM ja emitido em us-east-1 que cobre domain_name."
+variable "acm_certificate_arn" {
+  description = "ARN do certificado ACM (us-east-1) que cobre domain_name. Fixo de proposito: buscar o mais recente por dominio trocava o certificado do CloudFront sozinho quando alguem emitia outro *.locxre.com. O ACM renova no mesmo ARN; so mude este valor ao migrar para um certificado novo."
   type        = string
-  default     = "*.locxre.com"
+  default     = "arn:aws:acm:us-east-1:201966102763:certificate/8e86d616-768b-42e1-8445-31c20dd81588"
+
+  validation {
+    condition     = can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/", var.acm_certificate_arn))
+    error_message = "O certificado do CloudFront precisa estar em us-east-1 (arn:aws:acm:us-east-1:...)."
+  }
 }
 
 variable "instance_type" {
