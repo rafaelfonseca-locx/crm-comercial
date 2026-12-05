@@ -72,6 +72,7 @@ export function WelcomeTour() {
 			onClose={finish}
 			maxWidth="xs"
 			hideBackdrop
+			fullScreen={false}
 			sx={{ "& .MuiDialog-container": { alignItems: "flex-end" } }}
 		>
 			<DialogTitle onClose={finish}>{current.title}</DialogTitle>

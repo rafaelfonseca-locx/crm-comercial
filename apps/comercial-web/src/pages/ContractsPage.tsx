@@ -46,10 +46,10 @@ function ContractCardView({ contract, overlay, dimmed }: { contract: Contract; o
 		>
 			<div className="flex items-start justify-between gap-2">
 				<div className="min-w-0">
-					<Typography variant="body2" className="font-semibold leading-snug truncate">
+					<Typography variant="body2" className="font-semibold leading-snug line-clamp-2 break-words">
 						{contract.company.name}
 					</Typography>
-					<Typography variant="caption" color="text.secondary" component="div" className="truncate">
+					<Typography variant="caption" color="text.secondary" component="div" className="line-clamp-2 break-words">
 						{contract.documentType}
 						{contract.solution ? ` · ${contract.solution}` : ""}
 					</Typography>
@@ -57,7 +57,7 @@ function ContractCardView({ contract, overlay, dimmed }: { contract: Contract; o
 				<UserAvatar user={contract.owner} size={22} />
 			</div>
 			{contract.statusDetail && (
-				<Typography variant="caption" component="div" className="truncate">
+				<Typography variant="caption" component="div" className="line-clamp-2 break-words">
 					{contract.statusDetail}
 				</Typography>
 			)}
@@ -98,7 +98,7 @@ function Column({
 		>
 			<div className="flex items-center justify-between px-1 pt-1 gap-2">
 				<div className="flex items-center gap-1.5 min-w-0">
-					<Typography variant="subtitle2" className="font-bold truncate">
+					<Typography variant="subtitle2" className="font-bold leading-tight break-words">
 						{meta.label}
 					</Typography>
 					<InfoTip title={meta.hint} />

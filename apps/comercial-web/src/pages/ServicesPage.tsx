@@ -241,7 +241,12 @@ export function ServicesPage() {
 															<Typography variant="body2" className="font-semibold">
 																{s.name}
 															</Typography>
-															<Chip size="small" variant="outlined" label={model?.label ?? s.pricingModel} />
+															<Chip
+																size="small"
+																variant="outlined"
+																label={model?.label ?? s.pricingModel}
+																sx={{ height: "auto", "& .MuiChip-label": { whiteSpace: "normal", py: 0.25 } }}
+															/>
 															{!s.active && <Chip size="small" label="Inativo" />}
 														</div>
 														<Typography variant="caption" color="text.secondary" component="div">

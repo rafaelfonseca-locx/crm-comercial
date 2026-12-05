@@ -58,7 +58,7 @@ export function WeeklyReportPage() {
 										return (
 											<div key={`${item.label}-${i}`} className="py-1.5 text-sm flex justify-between gap-3">
 												{path ? (
-													<Link to={path} className="hover:underline font-medium truncate">
+													<Link to={path} className="hover:underline font-medium break-words min-w-0">
 														{item.label}
 													</Link>
 												) : (

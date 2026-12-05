@@ -30,11 +30,11 @@ export function PageTitle({ title, icon, subInfo, className }: PageTitleProps) {
 				</Box>
 			)}
 			<div className="min-w-0">
-				<Typography component="h1" className="text-xl font-bold truncate leading-tight">
+				<Typography component="h1" className="text-xl font-bold leading-tight break-words sm:truncate">
 					{title}
 				</Typography>
 				{subInfo && (
-					<Typography variant="caption" color="text.secondary" component="div" className="truncate">
+					<Typography variant="caption" color="text.secondary" component="div" className="break-words sm:truncate">
 						{subInfo}
 					</Typography>
 				)}

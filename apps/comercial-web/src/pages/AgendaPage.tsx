@@ -40,7 +40,7 @@ function AgendaRow({ item, showOwner }: { item: AgendaItem; showOwner: boolean }
 			/>
 			<Icon size={16} />
 			<div className="min-w-0 flex-1">
-				<Typography variant="body2" className="font-semibold truncate">
+				<Typography variant="body2" className="font-semibold line-clamp-2 break-words">
 					{item.title ?? ACTIVITY_LABELS[item.type]}
 				</Typography>
 				<Link to={`/negocios/${item.deal.id}`} className="text-xs underline opacity-70">

@@ -3,11 +3,16 @@ import MuiDialogActions from "@mui/material/DialogActions";
 import MuiDialogContent, { type DialogContentProps } from "@mui/material/DialogContent";
 import MuiDialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
+/** No celular o diálogo ocupa a tela inteira, para os campos não ficarem espremidos. */
 export function Dialog(props: DialogProps) {
-	return <MuiDialog fullWidth {...props} />;
+	const theme = useTheme();
+	const phone = useMediaQuery(theme.breakpoints.down("sm"));
+	return <MuiDialog fullWidth fullScreen={phone} {...props} />;
 }
 
 export function DialogTitle({

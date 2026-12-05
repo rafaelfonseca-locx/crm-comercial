@@ -274,7 +274,7 @@ export function PortfolioPage() {
 															variant="caption"
 															color="text.secondary"
 															component="div"
-															className="max-w-56 truncate"
+															className="max-w-64 line-clamp-2 break-words"
 														>
 															{c.healthAction}
 														</Typography>

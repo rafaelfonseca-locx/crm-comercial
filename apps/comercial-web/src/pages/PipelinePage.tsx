@@ -61,10 +61,10 @@ function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boo
 		>
 			<div className="flex items-start justify-between gap-2">
 				<div className="min-w-0">
-					<Typography variant="body2" className="font-semibold leading-snug truncate">
+					<Typography variant="body2" className="font-semibold leading-snug line-clamp-2 break-words">
 						{deal.company.name}
 					</Typography>
-					<Typography variant="caption" color="text.secondary" component="div" className="truncate">
+					<Typography variant="caption" color="text.secondary" component="div" className="line-clamp-2 break-words">
 						{deal.service.name}
 					</Typography>
 				</div>

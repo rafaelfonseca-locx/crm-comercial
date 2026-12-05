@@ -20,12 +20,12 @@ export function useDealFilters(key: string) {
 
 const STATUS_OPTIONS = {
 	active: [
-		{ value: "OPEN,STAND_BY", label: "Em andamento e stand by" },
+		{ value: "OPEN,STAND_BY", label: "Ativos" },
 		{ value: "OPEN", label: "Só em andamento" },
 		{ value: "STAND_BY", label: "Só stand by" },
 	],
 	all: [
-		{ value: "OPEN,STAND_BY", label: "Ativos (em andamento e stand by)" },
+		{ value: "OPEN,STAND_BY", label: "Ativos" },
 		{ value: "OPEN", label: "Em andamento" },
 		{ value: "STAND_BY", label: "Stand by" },
 		{ value: "WON", label: "Ganhos" },

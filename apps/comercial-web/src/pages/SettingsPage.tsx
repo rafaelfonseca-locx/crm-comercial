@@ -116,7 +116,7 @@ export function SettingsPage() {
 							<TextField
 								size="small"
 								type="number"
-								label="Proposta sem resposta (dias)"
+								label="Sem resposta (dias)"
 								value={form.proposalNoResponseDays}
 								onChange={(e) => set("proposalNoResponseDays", Number(e.target.value))}
 							/>
