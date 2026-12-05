@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { endOfLocalDay, localMonthKey, localMonthRange, localWeekKey, startOfLocalDay, zonedParts } from "./time.js";
+import {
+	closingMoment,
+	endOfLocalDay,
+	localMonthKey,
+	localMonthRange,
+	localWeekKey,
+	startOfLocalDay,
+	zonedParts,
+} from "./time.js";
 
 describe("datas no fuso de São Paulo", () => {
 	it("22h de Brasília ainda é o mesmo dia e o mesmo mês", () => {
@@ -19,5 +27,22 @@ describe("datas no fuso de São Paulo", () => {
 	it("semana começa na segunda-feira local", () => {
 		expect(localWeekKey(new Date("2026-12-07T02:00:00Z"))).toBe("2026-11-30"); // domingo 06/12 23h
 		expect(localWeekKey(new Date("2026-12-07T04:00:00Z"))).toBe("2026-12-07"); // segunda 01h
+	});
+});
+
+describe("closingMoment", () => {
+	const now = new Date("2026-12-05T21:30:00Z"); // 18h30 em São Paulo
+
+	it("hoje usa o momento atual", () => {
+		expect(closingMoment("2026-12-05", now)?.toISOString()).toBe(now.toISOString());
+	});
+
+	it("dia anterior vira meio-dia local", () => {
+		expect(closingMoment("2026-11-30", now)?.toISOString()).toBe("2026-11-30T15:00:00.000Z");
+	});
+
+	it("não aceita data futura nem formato inválido", () => {
+		expect(closingMoment("2026-12-06", now)).toBeNull();
+		expect(closingMoment("05/12/2026", now)).toBeNull();
 	});
 });

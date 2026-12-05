@@ -3,6 +3,8 @@ import { z } from "zod";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager } from "../../middlewares/auth.js";
+import type { Pricing } from "../catalog/pricing.js";
+import { renderProposalHtml } from "./proposal-document.js";
 
 export const proposalsRouter = Router();
 
@@ -169,4 +171,28 @@ proposalsRouter.delete("/proposals/:id", async (req, res) => {
 		throw new HttpError(403, "Só quem anexou ou a gestão exclui a proposta");
 	await prisma.proposal.delete({ where: { id: current.id } });
 	return ok(res, { ok: true });
+});
+
+/** Proposta gerada a partir do modelo do serviço (HTML para imprimir ou salvar em PDF). */
+proposalsRouter.get("/deals/:id/proposal-document", async (req, res) => {
+	const deal = await prisma.deal.findUnique({
+		where: { id: Number(req.params.id) },
+		select: {
+			pricing: true,
+			amount: true,
+			assumptions: true,
+			company: { select: { name: true, cnpj: true } },
+			contact: { select: { name: true } },
+			service: { select: { name: true, pricingModel: true, proposalTemplate: true } },
+			owner: { select: { name: true } },
+		},
+	});
+	if (!deal) throw notFound("Negócio");
+	const html = renderProposalHtml({
+		...deal,
+		pricing: (deal.pricing ?? {}) as Pricing,
+		amount: Number(deal.amount),
+	});
+	res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'");
+	res.type("html").send(html);
 });

@@ -13,6 +13,7 @@ import {
 	moveStage,
 	requirementsFor,
 	restoreDeal,
+	setClosingDate,
 	updateDeal,
 } from "./deals.service.js";
 
@@ -63,6 +64,9 @@ const updateSchema = z
 		...dealFields,
 		baseReceivedAt: z.coerce.date().nullish(),
 		kickoffAt: z.coerce.date().nullish(),
+		eventId: z.coerce.number().int().positive().nullish(),
+		partnerId: z.coerce.number().int().positive().nullish(),
+		commissionPercent: z.coerce.number().min(0).max(100).nullish(),
 	})
 	.partial();
 
@@ -147,10 +151,23 @@ dealsRouter.post("/:id/status", async (req, res) => {
 			reason: z.enum(REASONS).optional(),
 			note: nullableText(2000),
 			until: z.coerce.date().nullish(),
+			closedOn: z
+				.string()
+				.regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
+				.nullish(),
 		}),
 		req.body,
 	);
 	return ok(res, await changeStatus(Number(req.params.id), body, req.user));
+});
+
+/** Gestores corrigem a data de fechamento depois (metas e painéis usam essa data). */
+dealsRouter.patch("/:id/closing-date", requireManager, async (req, res) => {
+	const { closedOn } = parse(
+		z.object({ closedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida") }),
+		req.body,
+	);
+	return ok(res, await setClosingDate(Number(req.params.id), closedOn, req.user));
 });
 
 const bulkSchema = z.object({

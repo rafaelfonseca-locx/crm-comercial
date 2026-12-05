@@ -14,6 +14,7 @@ import {
 import { isManager } from "../../middlewares/auth.js";
 import { STAGE_ORDER } from "../deals/stage-rules.js";
 import { getStageProbabilities } from "../goals/goals.routes.js";
+import { objectionRanking } from "../playbook/playbook.routes.js";
 import {
 	averageDaysInStage,
 	daysSince,
@@ -235,6 +236,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 			})
 			.filter((r) => r.total > 0)
 			.sort((a, b) => b.total - a.total),
+		objections: await objectionRanking(since, ownerId),
 		bySource: sourceNames
 			.map((source) => {
 				const rows = sources.filter((r) => (r.source ?? "Não informado") === source);

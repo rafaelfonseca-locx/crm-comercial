@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { HttpError, ok, parse } from "../../lib/http.js";
+import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireManager } from "../../middlewares/auth.js";
+import { PROPOSAL_FIELDS, defaultProposalTemplate } from "../proposals/proposal-document.js";
 import { SERVICE_LINES } from "./catalog.defaults.js";
 import { parseServiceDefaults, pricingModelsCatalog } from "./pricing.js";
 
@@ -32,6 +33,11 @@ const serviceSchema = z.object({
 		.transform((v) => v || null),
 	active: z.boolean().optional(),
 	sortOrder: z.coerce.number().int().optional(),
+	proposalTemplate: z
+		.string()
+		.max(60_000)
+		.nullish()
+		.transform((v) => (v?.trim() ? v : null)),
 });
 
 function cleanDefaults(model: (typeof MODELS)[number], raw: unknown) {
@@ -41,6 +47,17 @@ function cleanDefaults(model: (typeof MODELS)[number], raw: unknown) {
 		throw new HttpError(400, error instanceof Error ? error.message : "Valores padrão inválidos");
 	}
 }
+
+/** Modelo de proposta do serviço: o editado pelo gestor ou, se vazio, o modelo padrão (dos .docx). */
+catalogRouter.get("/services/:id/proposal-template", async (req, res) => {
+	const service = await prisma.service.findUnique({ where: { id: Number(req.params.id) } });
+	if (!service) throw notFound("Serviço");
+	return ok(res, {
+		template: service.proposalTemplate ?? defaultProposalTemplate(service.name),
+		custom: !!service.proposalTemplate,
+		fields: PROPOSAL_FIELDS,
+	});
+});
 
 catalogRouter.get("/pricing-models", (_req, res) => ok(res, pricingModelsCatalog()));
 

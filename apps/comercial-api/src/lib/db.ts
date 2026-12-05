@@ -10,6 +10,7 @@ export type {
 	DocumentKind,
 	MeetingChannel,
 	MeetingKind,
+	PlaybookKind,
 	PricingModel,
 	ProposalStatus,
 	Role,

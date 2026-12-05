@@ -2,6 +2,8 @@ import type { AuthUser } from "../../lib/auth.js";
 import type { DealStage, DealStatus, DeclineReason, Prisma } from "../../lib/db.js";
 import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
+import { closingMoment } from "../../lib/time.js";
+import { onDealEvent } from "../cadences/cadence.service.js";
 import { type Pricing, computeAmount, parsePricing } from "../catalog/pricing.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { STAGE_LABELS, STAGE_ORDER, missingFor } from "./stage-rules.js";
@@ -128,6 +130,9 @@ export async function createDeal(input: CreateDealInput, user: AuthUser) {
 export type UpdateDealInput = Partial<Omit<CreateDealInput, "companyId" | "stage">> & {
 	baseReceivedAt?: Date | null;
 	kickoffAt?: Date | null;
+	eventId?: number | null;
+	partnerId?: number | null;
+	commissionPercent?: number | null;
 };
 
 export async function updateDeal(dealId: number, input: UpdateDealInput, user: AuthUser) {
@@ -176,6 +181,8 @@ export async function updateDeal(dealId: number, input: UpdateDealInput, user: A
 		data,
 		include: { company: { select: { name: true } }, service: { select: { name: true } } },
 	});
+	if (input.partnerId !== undefined || input.commissionPercent !== undefined || data.amount !== undefined)
+		await syncCommission(dealId, user);
 	if (input.ownerId && input.ownerId !== current.ownerId)
 		await registerHandoff(dealId, input.ownerId, user, current.owner?.name);
 	return deal;
@@ -363,6 +370,7 @@ export async function moveStage(dealId: number, toStage: DealStage, user: AuthUs
 		},
 	});
 	if (forward) await onEnterStage(dealId, toStage, deal.ownerId, user.id);
+	await onDealEvent(dealId, { stage: toStage }, user.id);
 	return updated;
 }
 
@@ -371,6 +379,8 @@ export type StatusInput = {
 	reason?: DeclineReason;
 	note?: string | null;
 	until?: Date | null;
+	/** Dia do fechamento (AAAA-MM-DD). Padrão: hoje. Não aceita data futura. */
+	closedOn?: string | null;
 };
 
 export async function changeStatus(dealId: number, input: StatusInput, user: AuthUser) {
@@ -383,7 +393,9 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 		const missing = missingFor("WON", snapshot);
 		if (missing.length)
 			throw new HttpError(422, `Para marcar como ganho, preencha: ${missing.join(", ")}`, { missing });
-		Object.assign(data, { wonAt: now, closedAt: now, declineReason: null, declineNote: null });
+		const closed = input.closedOn ? closingMoment(input.closedOn) : now;
+		if (!closed) throw new HttpError(400, "A data de fechamento não pode ser futura");
+		Object.assign(data, { wonAt: closed, closedAt: closed, declineReason: null, declineNote: null });
 		title = "Negócio ganho";
 		// Primeiro ganho: a empresa entra na carteira de clientes
 		await prisma.company.updateMany({
@@ -393,7 +405,9 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 	} else if (input.status === "DECLINED") {
 		if (!input.reason) throw new HttpError(400, "Escolha o motivo");
 		if (input.reason === "OTHER" && !input.note?.trim()) throw new HttpError(400, "Descreva o motivo");
-		Object.assign(data, { closedAt: now, declineReason: input.reason, declineNote: input.note ?? null });
+		const closed = input.closedOn ? closingMoment(input.closedOn) : now;
+		if (!closed) throw new HttpError(400, "A data de fechamento não pode ser futura");
+		Object.assign(data, { closedAt: closed, declineReason: input.reason, declineNote: input.note ?? null });
 		title = `Declinado: ${DECLINE_LABELS[input.reason]}`;
 	} else if (input.status === "STAND_BY") {
 		Object.assign(data, { standByUntil: input.until ?? null });
@@ -402,7 +416,7 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 		Object.assign(data, { closedAt: null, wonAt: null, declineReason: null, declineNote: null, standByUntil: null });
 		title = "Negócio reaberto";
 	}
-	return prisma.deal.update({
+	const updated = await prisma.deal.update({
 		where: { id: dealId },
 		data: {
 			...data,
@@ -420,6 +434,93 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 			},
 		},
 	});
+	await syncCommission(dealId, user);
+	await onDealEvent(dealId, { status: input.status }, user.id);
+	return updated;
+}
+
+/** Gestores corrigem a data de fechamento de um negócio já ganho ou declinado. */
+export async function setClosingDate(dealId: number, closedOn: string, user: AuthUser) {
+	const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { status: true } });
+	if (!deal) throw notFound("Negócio");
+	if (deal.status !== "WON" && deal.status !== "DECLINED") throw new HttpError(409, "O negócio ainda não foi fechado");
+	const closed = closingMoment(closedOn);
+	if (!closed) throw new HttpError(400, "A data de fechamento não pode ser futura");
+	const updated = await prisma.deal.update({
+		where: { id: dealId },
+		data: {
+			closedAt: closed,
+			...(deal.status === "WON" ? { wonAt: closed } : {}),
+			activities: {
+				create: {
+					type: "SYSTEM",
+					title: `Data de fechamento alterada para ${closedOn.split("-").reverse().join("/")}`,
+					authorId: user.id,
+					completedAt: new Date(),
+				},
+			},
+		},
+	});
+	if (deal.status === "WON") await syncCommission(dealId, user);
+	return updated;
+}
+
+/**
+ * Comissão do parceiro: nasce "a pagar" quando o negócio com parceiro é ganho,
+ * acompanha valor e percentual enquanto não for liberada e é cancelada se o negócio for reaberto.
+ */
+export async function syncCommission(dealId: number, user: AuthUser | null) {
+	const deal = await prisma.deal.findUnique({
+		where: { id: dealId },
+		select: {
+			status: true,
+			amount: true,
+			partnerId: true,
+			commissionPercent: true,
+			partner: { select: { name: true, commissionPercent: true } },
+			company: { select: { name: true } },
+			commission: true,
+		},
+	});
+	if (!deal) return;
+	const current = deal.commission;
+	if (deal.status !== "WON" || !deal.partnerId || !deal.partner) {
+		if (current && current.status === "PENDING")
+			await prisma.commission.update({ where: { id: current.id }, data: { status: "CANCELED" } });
+		return;
+	}
+	// Liberada ou paga: não mexe mais
+	if (current && (current.status === "APPROVED" || current.status === "PAID")) return;
+	const percent = Number(deal.commissionPercent ?? deal.partner.commissionPercent ?? 0);
+	if (percent <= 0) return;
+	const base = Number(deal.amount);
+	const data = {
+		partnerId: deal.partnerId,
+		baseAmount: base,
+		percent,
+		amount: Math.round(base * percent) / 100,
+		status: "PENDING" as const,
+	};
+	if (current) {
+		await prisma.commission.update({ where: { id: current.id }, data });
+		return;
+	}
+	await prisma.commission.create({ data: { ...data, dealId } });
+	const managers = await prisma.user.findMany({
+		where: { active: true, role: { in: ["ADMIN", "DIRECTOR", "MANAGER"] } },
+		select: { id: true },
+	});
+	notifySafely(
+		managers.map((m) => m.id),
+		{
+			type: "COMMISSION_CREATED",
+			title: `Comissão a pagar: ${deal.partner.name} (${deal.company.name})`,
+			body: `${percent}% sobre o valor ganho`,
+			dealId,
+			link: "/parceiros",
+			actorId: user?.id,
+		},
+	);
 }
 
 /** O que falta para a próxima etapa (e para ganhar), mostrado no card do negócio. */

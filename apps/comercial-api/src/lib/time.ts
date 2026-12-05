@@ -104,3 +104,19 @@ export function localWeekKey(date: Date, timeZone = DEFAULT_TIMEZONE) {
 	const monday = new Date(Date.UTC(p.year, p.month - 1, p.day - ((p.weekday + 6) % 7)));
 	return monday.toISOString().slice(0, 10);
 }
+
+/**
+ * Data de fechamento escolhida pelo vendedor ("AAAA-MM-DD", dia local). Hoje vira o momento atual;
+ * dias anteriores viram meio-dia local daquele dia. Data futura não é aceita (retorna null).
+ */
+export function closingMoment(day: string, now = new Date(), timeZone = DEFAULT_TIMEZONE) {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+	if (!match) return null;
+	const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
+	const today = zonedParts(now, timeZone);
+	const key = year * 10000 + month * 100 + date;
+	const todayKey = today.year * 10000 + today.month * 100 + today.day;
+	if (key > todayKey) return null;
+	if (key === todayKey) return now;
+	return zonedTime(year, month, date, 12, 0, timeZone);
+}

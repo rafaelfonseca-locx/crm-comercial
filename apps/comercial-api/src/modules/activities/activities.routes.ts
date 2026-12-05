@@ -4,6 +4,7 @@ import type { ActivityType, Prisma } from "../../lib/db.js";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager } from "../../middlewares/auth.js";
+import { onTouchCompleted } from "../cadences/cadence.service.js";
 import { dealTitle } from "../deals/deals.service.js";
 import { createCalendarEvent, deleteCalendarEvent, hasGoogle, updateCalendarEvent } from "../google/google.service.js";
 import { notifySafely } from "../notifications/notifications.service.js";
@@ -158,6 +159,7 @@ activitiesRouter.patch("/activities/:id", async (req, res) => {
 		}).catch((error) => console.error("Falha ao atualizar o evento no Google:", error));
 	}
 	await applyDealDates(activity);
+	if (completed && !current.completedAt && current.cadenceId) await onTouchCompleted(current.id, req.user);
 	return ok(res, activity);
 });
 

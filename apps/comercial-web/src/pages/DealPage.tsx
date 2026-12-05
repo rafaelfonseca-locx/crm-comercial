@@ -3,9 +3,11 @@ import { PageSimple } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ContractCard } from "@/features/contracts/ContractCard";
 import { ActivityPanel } from "@/features/deals/ActivityPanel";
+import { EditClosingDateDialog, WinDialog } from "@/features/deals/ClosingDateDialog";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { PricingFields } from "@/features/deals/PricingFields";
 import { ProposalsCard } from "@/features/deals/ProposalsCard";
+import { CadenceCard, OriginCard, PlaybookCard, TrialCard } from "@/features/deals/SalesCards";
 import {
 	SimpleSelect,
 	StatusChip,
@@ -376,6 +378,8 @@ export function DealPage() {
 	const { isManager } = useAuth();
 	const { ask } = useAskDialog();
 	const [restoreDeal] = useRestoreDealMutation();
+	const [winning, setWinning] = useState(false);
+	const [editingClose, setEditingClose] = useState(false);
 	const { openDecline, openStandBy } = useDealDialogs();
 	const { data, isLoading, isError } = useGetDealQuery(Number(id));
 	const [setStatus] = useSetDealStatusMutation();
@@ -386,20 +390,7 @@ export function DealPage() {
 	if (isError || !deal) return <EmptyState title="Negócio não encontrado" />;
 
 	const { requirements } = deal;
-	const win = () =>
-		ask({
-			title: "Marcar como ganho?",
-			subtitle: `${deal.company.name} · ${deal.service.name} · ${formatCurrency(toNumber(deal.amount))}`,
-			confirmText: "Ganhamos",
-			onConfirm: async () => {
-				try {
-					await setStatus({ id: deal.id, status: "WON" }).unwrap();
-					notify.success("Negócio ganho!");
-				} catch (err) {
-					notify.apiError(err);
-				}
-			},
-		});
+	const win = () => setWinning(true);
 	const reopen = async () => {
 		try {
 			await setStatus({ id: deal.id, status: "OPEN" }).unwrap();
@@ -494,6 +485,30 @@ export function DealPage() {
 							)}
 						</div>
 					</div>
+					{winning && (
+						<WinDialog
+							dealId={deal.id}
+							subtitle={`${deal.company.name} · ${deal.service.name} · ${formatCurrency(toNumber(deal.amount))}`}
+							onClose={() => setWinning(false)}
+						/>
+					)}
+					{editingClose && (
+						<EditClosingDateDialog
+							dealId={deal.id}
+							current={deal.wonAt ?? deal.closedAt}
+							onClose={() => setEditingClose(false)}
+						/>
+					)}
+					{(deal.status === "WON" || deal.status === "DECLINED") && (deal.wonAt || deal.closedAt) && (
+						<Typography variant="body2" color="text.secondary" className="flex items-center gap-1 flex-wrap">
+							{deal.status === "WON" ? "Ganho" : "Declinado"} em <b>{formatShortDate(deal.wonAt ?? deal.closedAt)}</b>
+							{isManager && (
+								<Button size="small" onClick={() => setEditingClose(true)}>
+									Corrigir data
+								</Button>
+							)}
+						</Typography>
+					)}
 					{deal.archivedAt && (
 						<Alert
 							severity="warning"
@@ -524,8 +539,12 @@ export function DealPage() {
 					</div>
 					<div className="space-y-4">
 						<ValueCard deal={deal} />
+						<CadenceCard deal={deal} />
+						<TrialCard deal={deal} />
 						<ProposalsCard deal={deal} />
+						<OriginCard deal={deal} />
 						<ContractCard deal={deal} />
+						<PlaybookCard deal={deal} />
 						<CompanyCard deal={deal} />
 						<InfoCard deal={deal} />
 						<DatesCard deal={deal} />

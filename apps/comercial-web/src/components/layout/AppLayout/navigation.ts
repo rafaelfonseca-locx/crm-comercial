@@ -1,10 +1,13 @@
 import {
+	BookOpen,
 	Building2,
 	CalendarClock,
+	CalendarDays,
 	ChartColumn,
 	ClipboardList,
 	FileSignature,
 	Gauge,
+	Handshake,
 	HeartPulse,
 	KanbanSquare,
 	type LucideIcon,
@@ -30,11 +33,16 @@ export const NAVIGATION: NavSection[] = [
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
 			{ id: "prospects", label: "Prospecção", to: "/prospeccao", icon: Telescope },
 			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
+			{ id: "playbook", label: "Playbook", to: "/playbook", icon: BookOpen },
 		],
 	},
 	{
 		title: "Clientes",
-		items: [{ id: "portfolio", label: "Carteira", to: "/carteira", icon: HeartPulse }],
+		items: [
+			{ id: "portfolio", label: "Carteira", to: "/carteira", icon: HeartPulse },
+			{ id: "partners", label: "Parceiros", to: "/parceiros", icon: Handshake },
+			{ id: "events", label: "Feiras e eventos", to: "/eventos", icon: CalendarDays },
+		],
 	},
 	{
 		title: "Contratos",

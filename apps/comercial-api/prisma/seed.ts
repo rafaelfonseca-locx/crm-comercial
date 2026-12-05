@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { type DealStage, PrismaClient } from "../generated/prisma/index.js";
 import { DEFAULT_SERVICES } from "../src/modules/catalog/catalog.defaults.js";
 import { computeAmount, parsePricing } from "../src/modules/catalog/pricing.js";
+import { DEFAULT_PLAYBOOK } from "../src/modules/playbook/playbook.defaults.js";
 
 /**
  * Seed do CRM comercial.
@@ -170,8 +171,29 @@ async function seedExamples() {
 	console.info(`Exemplos: ${examples.length} empresas fictícias criadas.`);
 }
 
+async function seedPlaybook() {
+	let created = 0;
+	for (const [index, item] of DEFAULT_PLAYBOOK.entries()) {
+		const exists = await prisma.playbookItem.findFirst({ where: { title: item.title } });
+		if (exists) continue;
+		await prisma.playbookItem.create({
+			data: {
+				kind: item.kind,
+				title: item.title,
+				body: item.body,
+				line: item.line ?? null,
+				stage: item.stage ?? null,
+				sortOrder: index,
+			},
+		});
+		created++;
+	}
+	console.info(`Playbook: ${created} item(ns) criado(s).`);
+}
+
 async function main() {
 	await seedCatalog();
+	await seedPlaybook();
 	await seedAdmin();
 	await seedExamples();
 }

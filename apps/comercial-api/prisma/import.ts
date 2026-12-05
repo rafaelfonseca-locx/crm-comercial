@@ -27,7 +27,7 @@ import {
  *   --partes empresas,negocios,contratos,prospeccao,carteira,eventos → escolhe o que importar (padrão: tudo)
  *
  * Abas lidas: LEADS, CLIENTES e SDR (empresas e contatos; SDR também vira a fila de prospecção e
- * CLIENTES marca a carteira); RENEGOCIAÇÃO, RECOVERY, LAUDOS E BROKER, SISTEMA,
+ * CLIENTES marca a carteira); FEIRAS E EVENTOS (agenda de eventos); RENEGOCIAÇÃO, RECOVERY, LAUDOS E BROKER, SISTEMA,
  * EXPANSÃO, B.I. + CUSTOMIZAÇÃO, GFI e OUTROS (negócios); ASSINATURA DE CONTRATOS (esteira de contratos).
  * A aba RE PATRIMONIAL fica de fora. Reimportar não duplica: cada linha ganha uma chave.
  * A planilha tem dados pessoais: guarde-a fora do repositório.
@@ -521,6 +521,59 @@ async function importCustomers(wb: ExcelJS.Workbook) {
 	}
 }
 
+/** Aba FEIRAS E EVENTOS: agenda de eventos com custos (passagem e hotel). */
+async function importEvents(wb: ExcelJS.Workbook) {
+	const ws = tab(wb, "FEIRAS E EVENTOS");
+	if (!ws) return;
+	const raw = sheetRows(ws);
+	const rows = raw.map((r) => r.map(cellText));
+	const h = findHeader(rows, ["Data", "Estado"]);
+	if (h < 0) return;
+	const header = rows[h];
+	const col = {
+		date: columnIndex(header, "Data"),
+		visit: columnIndex(header, "Visita"),
+		name: columnIndex(header, "Feiras e eventos", "Evento"),
+		state: columnIndex(header, "Estado"),
+		kind: columnIndex(header, "Tipo"),
+		segment: columnIndex(header, "Segmento"),
+		site: columnIndex(header, "Site"),
+		value: columnIndex(header, "Valor"),
+		schedule: columnIndex(header, "Horário"),
+		team: columnIndex(header, "Equipe"),
+		travel: columnIndex(header, "Passagem"),
+		hotel: columnIndex(header, "Hotel"),
+		notes: columnIndex(header, "Observação"),
+	};
+	for (const [i, row] of rows.slice(h + 1).entries()) {
+		const name = row[col.name];
+		if (!name) continue;
+		const startsAt = cellDate(raw[h + 1 + i][col.date]);
+		const importRef = `evento:${hash(name, startsAt?.toISOString().slice(0, 10) ?? "")}`;
+		const exists = await prisma.event.findUnique({ where: { importRef }, select: { id: true } });
+		if (exists) report.eventsUpdated++;
+		else report.eventsCreated++;
+		if (!apply) continue;
+		const data = {
+			name: name.slice(0, 200),
+			startsAt,
+			state: row[col.state]?.slice(0, 2) || null,
+			kind: row[col.kind] || null,
+			segment: row[col.segment] || null,
+			site: row[col.site] || null,
+			ticketInfo: row[col.value] || null,
+			schedule: row[col.schedule] || null,
+			team: row[col.team] || null,
+			attending: normalize(row[col.visit] ?? "").startsWith("sim"),
+			travelCost: cellNumber(row[col.travel]) ?? 0,
+			hotelCost: cellNumber(row[col.hotel]) ?? 0,
+			ticketCost: cellNumber(row[col.value]) ?? 0,
+			notes: row[col.notes] || null,
+		};
+		await prisma.event.upsert({ where: { importRef }, create: { ...data, importRef }, update: data });
+	}
+}
+
 async function main() {
 	if (!file) {
 		console.error("Informe o arquivo: npm run comercial:db:import -- planilha.xlsx [--aplicar] [--ano 2026]");
@@ -534,6 +587,7 @@ async function main() {
 	if (parts.has("contratos")) await importContracts(wb);
 	if (parts.has("prospeccao")) await importProspects(wb);
 	if (parts.has("carteira")) await importCustomers(wb);
+	if (parts.has("eventos")) await importEvents(wb);
 
 	console.info(apply ? "\nImportação gravada:" : "\nSimulação (nada foi gravado; use --aplicar para gravar):");
 	console.info(`  Empresas novas: ${report.companiesCreated}`);
@@ -542,6 +596,7 @@ async function main() {
 	console.info(`  Contratos: ${report.contractsCreated} novos, ${report.contractsUpdated} atualizados`);
 	console.info(`  Prospecção (SDR): ${report.prospectsCreated} novos, ${report.prospectsUpdated} atualizados`);
 	console.info(`  Clientes da carteira marcados: ${report.customersMarked}`);
+	console.info(`  Feiras e eventos: ${report.eventsCreated} novos, ${report.eventsUpdated} atualizados`);
 	if (report.skipped) console.info(`  Linhas ignoradas: ${report.skipped}`);
 	if (report.otherServices.size)
 		console.info(

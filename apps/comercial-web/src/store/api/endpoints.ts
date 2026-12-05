@@ -202,7 +202,14 @@ export const api = apiService.injectEndpoints({
 		}),
 		setDealStatus: build.mutation<
 			ApiResponse<unknown>,
-			{ id: number; status: DealStatus; reason?: DeclineReason; note?: string | null; until?: string | null }
+			{
+				id: number;
+				status: DealStatus;
+				reason?: DeclineReason;
+				note?: string | null;
+				until?: string | null;
+				closedOn?: string | null;
+			}
 		>({
 			query: ({ id, ...body }) => ({ url: `/deals/${id}/status`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => [...dealTags(id), "Deal", "Activity", "Company"],

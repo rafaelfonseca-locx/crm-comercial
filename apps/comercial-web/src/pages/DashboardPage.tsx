@@ -372,6 +372,20 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</TableBody>
 					</Table>
 				</Card>
+				<Card title="Objeções mais ouvidas">
+					<SimpleList
+						items={d.objections}
+						empty="Nenhuma objeção registrada no período"
+						render={(o) => (
+							<div key={o.label} className="py-2 text-sm flex justify-between items-center gap-2">
+								<span className="min-w-0 break-words">{o.label}</span>
+								<span className="whitespace-nowrap text-xs">
+									<b>{o.count}x</b> · {o.resolved} contornada(s) · {o.lost} perdido(s)
+								</span>
+							</div>
+						)}
+					/>
+				</Card>
 				<Card title="Conversão por origem do lead">
 					<Table size="small">
 						<TableHead>

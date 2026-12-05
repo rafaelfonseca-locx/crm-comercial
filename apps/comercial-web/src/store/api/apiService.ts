@@ -42,6 +42,11 @@ export const TAGS = [
 	"Portfolio",
 	"Prospect",
 	"View",
+	"Cadence",
+	"Trial",
+	"Event",
+	"Partner",
+	"Playbook",
 ] as const;
 
 export const apiService = createApi({

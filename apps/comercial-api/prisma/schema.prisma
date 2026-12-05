@@ -138,6 +138,8 @@ model User {
   healthEvents      CompanyHealthEvent[]
   forecastChanges   DealForecastChange[]
   savedViews        SavedView[]
+  objections        DealObjection[]
+  cadencesStarted   DealCadence[]
 }
 
 model Company {
@@ -198,20 +200,23 @@ model Contact {
 
 // Catálogo de serviços (M2). Linha de serviço agrupa metas e painéis.
 model Service {
-  id             Int          @id @default(autoincrement())
-  name           String       @unique
-  line           String
-  pricingModel   PricingModel
+  id               Int          @id @default(autoincrement())
+  name             String       @unique
+  line             String
+  pricingModel     PricingModel
   // Valores sugeridos (mesmos campos do modelo de cobrança); o executivo ajusta no negócio
-  defaultPricing Json         @default("{}")
-  description    String?
-  active         Boolean      @default(true)
-  sortOrder      Int          @default(0)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  defaultPricing   Json         @default("{}")
+  description      String?
+  // Modelo de proposta (texto com campos {{empresa}}, {{valor}}...); vazio usa o modelo padrão do serviço
+  proposalTemplate String?      @db.Text
+  active           Boolean      @default(true)
+  sortOrder        Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   deals     Deal[]
   prospects Prospect[]
+  playbook  PlaybookItem[]
 }
 
 model Deal {
@@ -244,20 +249,26 @@ model Deal {
   standByUntil         DateTime?
 
   // Datas automáticas (T12)
-  meetingAt      DateTime?
-  proposalSentAt DateTime?
-  lastFollowUpAt DateTime?
-  baseReceivedAt DateTime?
-  kickoffAt      DateTime?
-  wonAt          DateTime?
-  closedAt       DateTime?
-  stageChangedAt DateTime  @default(now())
-  lastStatusAt   DateTime  @default(now())
-  lastContactAt  DateTime?
+  meetingAt         DateTime?
+  proposalSentAt    DateTime?
+  lastFollowUpAt    DateTime?
+  baseReceivedAt    DateTime?
+  kickoffAt         DateTime?
+  wonAt             DateTime?
+  closedAt          DateTime?
+  stageChangedAt    DateTime  @default(now())
+  lastStatusAt      DateTime  @default(now())
+  lastContactAt     DateTime?
   // Chave da linha importada da planilha (evita duplicar ao reimportar)
-  importRef      String?   @unique
+  importRef         String?   @unique
   // Negócio arquivado (some das listas, pode ser restaurado)
-  archivedAt     DateTime?
+  archivedAt        DateTime?
+  // Origem: evento/feira e parceiro (com comissão própria, se diferente da padrão do parceiro)
+  eventId           Int?
+  event             Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  partnerId         Int?
+  partner           Partner?  @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  commissionPercent Decimal?  @db.Decimal(5, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -268,6 +279,10 @@ model Deal {
   contract        Contract?
   prospect        Prospect?
   forecastChanges DealForecastChange[]
+  trial           DealTrial?
+  commission      Commission?
+  objections      DealObjection[]
+  cadences        DealCadence[]
 
   @@index([status, stage])
   @@index([ownerId, status])
@@ -317,6 +332,10 @@ model Activity {
   transcript          String?         @db.Text
   aiSummary           String?         @db.Text
   transcriptCheckedAt DateTime?
+  // Toque de cadência (um por vez: ao concluir, o próximo é criado contando dali)
+  cadenceId           String?
+  cadence             DealCadence?    @relation(fields: [cadenceId], references: [id], onDelete: SetNull)
+  cadenceStep         Int?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
@@ -567,6 +586,8 @@ model Prospect {
   dealId        Int?           @unique
   deal          Deal?          @relation(fields: [dealId], references: [id], onDelete: SetNull)
   importRef     String?        @unique
+  eventId       Int?
+  event         Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -619,4 +640,189 @@ model SavedView {
   updatedAt DateTime @updatedAt
 
   @@index([ownerId])
+}
+
+// ---------------------------------------------------------------- Fase 4
+
+enum TrialStatus {
+  ACTIVE // Em andamento
+  CONVERTED // Virou venda
+  NOT_CONVERTED // Não converteu
+  CANCELED
+}
+
+/// Trial do Sistema LocX RE (T30): 7 a 10 dias com roteiro D0/D1/D2 e conversa de fechamento.
+model DealTrial {
+  id         Int         @id @default(autoincrement())
+  dealId     Int         @unique
+  deal       Deal        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  startsAt   DateTime
+  endsAt     DateTime
+  status     TrialStatus @default(ACTIVE)
+  accessed   Boolean     @default(false)
+  accessedAt DateTime?
+  usersCount Int?
+  notes      String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([status, endsAt])
+}
+
+/// Feiras e eventos (T31): agenda, custos e leads gerados.
+model Event {
+  id         Int       @id @default(autoincrement())
+  name       String
+  startsAt   DateTime?
+  endsAt     DateTime?
+  state      String?
+  city       String?
+  kind       String?
+  segment    String?
+  site       String?
+  ticketInfo String?
+  schedule   String?
+  team       String?
+  // A LocX vai participar/visitar
+  attending  Boolean   @default(false)
+  ticketCost Decimal   @default(0) @db.Decimal(12, 2)
+  travelCost Decimal   @default(0) @db.Decimal(12, 2)
+  hotelCost  Decimal   @default(0) @db.Decimal(12, 2)
+  otherCost  Decimal   @default(0) @db.Decimal(12, 2)
+  notes      String?
+  importRef  String?   @unique
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  deals     Deal[]
+  prospects Prospect[]
+
+  @@index([startsAt])
+}
+
+enum PartnerKind {
+  INDICATOR // Indicação
+  RESELLER // Revenda
+  ALLIANCE // Aliança/consultoria
+  OTHER
+}
+
+/// Parceiros (T32): quem indica ou revende, com comissão padrão.
+model Partner {
+  id                Int         @id @default(autoincrement())
+  name              String
+  kind              PartnerKind @default(INDICATOR)
+  document          String?
+  contactName       String?
+  email             String?
+  phone             String?
+  commissionPercent Decimal     @default(0) @db.Decimal(5, 2)
+  notes             String?
+  active            Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  deals       Deal[]
+  commissions Commission[]
+}
+
+enum CommissionStatus {
+  PENDING // A pagar (aguardando o cliente pagar)
+  APPROVED // Liberada para pagamento
+  PAID
+  CANCELED
+}
+
+/// Comissão do parceiro, gerada quando o negócio é ganho.
+model Commission {
+  id         Int              @id @default(autoincrement())
+  partnerId  Int
+  partner    Partner          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  dealId     Int              @unique
+  deal       Deal             @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  baseAmount Decimal          @db.Decimal(14, 2)
+  percent    Decimal          @db.Decimal(5, 2)
+  amount     Decimal          @db.Decimal(14, 2)
+  status     CommissionStatus @default(PENDING)
+  dueAt      DateTime?
+  paidAt     DateTime?
+  notes      String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([status])
+}
+
+enum PlaybookKind {
+  SCRIPT // Roteiro
+  OBJECTION // Objeção e resposta
+  TIP // Dica
+  CHECKLIST // O que levar/perguntar
+}
+
+/// Playbook por serviço/linha e etapa (T33).
+model PlaybookItem {
+  id        Int          @id @default(autoincrement())
+  kind      PlaybookKind
+  title     String
+  body      String       @db.Text
+  // Vazio = vale para todos
+  serviceId Int?
+  service   Service?     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  line      String?
+  stage     DealStage?
+  sortOrder Int          @default(0)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  objections DealObjection[]
+
+  @@index([kind, active])
+}
+
+/// Objeção ouvida num negócio (alimenta o ranking do painel do gestor).
+model DealObjection {
+  id             String        @id @default(cuid())
+  dealId         Int
+  deal           Deal          @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  playbookItemId Int?
+  playbookItem   PlaybookItem? @relation(fields: [playbookItemId], references: [id], onDelete: SetNull)
+  text           String
+  resolved       Boolean       @default(false)
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+
+  @@index([dealId])
+  @@index([playbookItemId])
+}
+
+enum CadenceStatus {
+  ACTIVE
+  RESPONDED // Cliente respondeu (com próximo passo registrado)
+  DONE // Todos os toques feitos
+  SWITCHED // Trocada por outra cadência
+  CANCELED
+}
+
+/// Cadência de follow-up do negócio: um toque por vez, contando a partir do toque anterior.
+model DealCadence {
+  id          String        @id @default(cuid())
+  dealId      Int
+  deal        Deal          @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  key         String
+  status      CadenceStatus @default(ACTIVE)
+  // Toques concluídos ou pulados
+  doneSteps   Int           @default(0)
+  totalSteps  Int
+  startedById String?
+  startedBy   User?         @relation(fields: [startedById], references: [id], onDelete: SetNull)
+  endedReason String?
+  startedAt   DateTime      @default(now())
+  endedAt     DateTime?
+
+  activities Activity[]
+
+  @@index([dealId, status])
 }

@@ -2,6 +2,7 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { PricingFields } from "@/features/deals/PricingFields";
+import { ProposalTemplateDialog } from "@/features/deals/ProposalTemplateDialog";
 import { SimpleSelect } from "@/features/deals/components";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -37,6 +38,7 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 	const [pricing, setPricing] = useState<Pricing>(service?.defaultPricing ?? {});
 	const [description, setDescription] = useState(service?.description ?? "");
 	const [active, setActive] = useState(service?.active ?? true);
+	const [templateOpen, setTemplateOpen] = useState(false);
 	const scenarios = pricing.scenarios ?? [];
 	const locked = !!service?._count?.deals;
 
@@ -160,6 +162,11 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 				/>
 			</DialogContent>
 			<DialogActions>
+				{service && (
+					<Button color="inherit" className="mr-auto" onClick={() => setTemplateOpen(true)}>
+						Modelo de proposta
+					</Button>
+				)}
 				<Button variant="outlined" color="inherit" onClick={onClose}>
 					Cancelar
 				</Button>
@@ -167,6 +174,13 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 					Salvar
 				</Button>
 			</DialogActions>
+			{templateOpen && service && (
+				<ProposalTemplateDialog
+					serviceId={service.id}
+					serviceName={service.name}
+					onClose={() => setTemplateOpen(false)}
+				/>
+			)}
 		</Dialog>
 	);
 }
