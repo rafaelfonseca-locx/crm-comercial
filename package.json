@@ -5,14 +5,19 @@
 	"description": "CRM comercial da LocX: do lead do RD Station à venda, com acompanhamento de trial",
 	"workspaces": [
 		"apps/api",
-		"apps/web"
+		"apps/web",
+		"apps/comercial-api",
+		"apps/comercial-web"
 	],
 	"scripts": {
 		"dev": "concurrently -n api,web -c yellow,cyan \"npm:dev:api\" \"npm:dev:web\"",
 		"dev:api": "npm run dev --workspace apps/api",
 		"dev:web": "npm run dev --workspace apps/web",
-		"build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
-		"test": "npm run test --workspace apps/api",
+		"dev:comercial": "concurrently -n comercial-api,comercial-web -c magenta,green \"npm:dev:comercial-api\" \"npm:dev:comercial-web\"",
+		"dev:comercial-api": "npm run dev --workspace apps/comercial-api",
+		"dev:comercial-web": "npm run dev --workspace apps/comercial-web",
+		"build": "npm run build --workspace apps/api && npm run build --workspace apps/web && npm run build --workspace apps/comercial-api && npm run build --workspace apps/comercial-web",
+		"test": "npm run test --workspace apps/api && npm run test --workspace apps/comercial-api",
 		"db:migrate": "npm run db:migrate --workspace apps/api",
 		"db:deploy": "npm run db:deploy --workspace apps/api",
 		"db:seed": "npm run db:seed --workspace apps/api",
@@ -21,7 +26,9 @@
 		"db:import": "npm run db:import --workspace apps/api --",
 		"db:reset-password": "npm run db:reset-password --workspace apps/api --",
 		"db:apply-plan": "npm run db:apply-plan --workspace apps/api --",
-		"db:migrate-tags": "npm run db:migrate-tags --workspace apps/api --"
+		"db:migrate-tags": "npm run db:migrate-tags --workspace apps/api --",
+		"comercial:db:deploy": "npm run db:deploy --workspace apps/comercial-api",
+		"comercial:db:seed": "npm run db:seed --workspace apps/comercial-api --"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",

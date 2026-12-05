@@ -24,6 +24,16 @@ Regras para os dois:
 - Tarefas agendadas (lembretes, resumo diário, transcrições, cadências) rodam **dentro do processo da API**: produção precisa ser instância única.
 - Migrações versionadas em `apps/api/prisma/migrations`. Toda mudança de schema gera uma migração nova com timestamp posterior às existentes. Nunca edite migração já publicada.
 
+## CRM do time comercial LocX (segundo app, Fase 1)
+Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX usa para vender serviços B2B (Renegociação, Recovery, Expansão, Laudos e Broker, Sistema, BI, GFI, Professional Services). Escopo e tarefas no Claude Doc "CRM do time comercial LocX: escopo e tarefas".
+- `apps/comercial-api` (porta 3334) e `apps/comercial-web` (porta 5174). Mesma stack do CRM RE Patrimonial, mas **banco, usuários e JWT_SECRET separados**. Endereço previsto: `comercial.locxre.com`.
+- O Prisma deste app gera o client em `apps/comercial-api/generated/prisma` (ignorado pelo Git) para não colidir com o `@prisma/client` do `apps/api`. Importe tipos por `src/lib/db.ts`.
+- Um card por negócio (empresa/CNPJ + serviço). Etapas: Novo lead → Pré-atendimento → Apresentação → Envio de proposta → Contrato; situações Em andamento, Stand by, Ganho, Declinado. Regras de campos obrigatórios em `src/modules/deals/stage-rules.ts`.
+- Modelos de preço do catálogo em `src/modules/catalog/pricing.ts`; catálogo inicial em `catalog.defaults.ts` (o seed só cria o que ainda não existe).
+- Mudanças no CRM RE Patrimonial (`apps/api`, `apps/web`) não devem afetar este app e vice-versa.
+- Rodar localmente: `npm run dev:comercial`. Banco: `npm run comercial:db:deploy` (aplica migrações) e `npm run comercial:db:seed -- --admin email@locx.com.br "Nome"` (cria o primeiro administrador com senha temporária mostrada no terminal; `--exemplos` cria negócios fictícios para teste). Variáveis em `apps/comercial-api/.env` (modelo em `.env.example`).
+- Pendente para produção (TI): nova instância da API, novo banco no mesmo RDS, subdomínio `comercial.locxre.com` e URI de callback do Google `https://comercial.locxre.com/api/integrations/google/callback`. A importação da planilha atual de negócios fica para depois.
+
 ## Produção (mantida pelo TI)
 - AWS us-east-1: Elastic Beanstalk single instance (API) + RDS PostgreSQL + S3/CloudFront (front) em **`crm.locxre.com`**. Detalhes em `iac/production/README.md`.
 - Variáveis de ambiente ficam no AWS Secrets Manager (`Production/crm-locx/app`), lidas a cada deploy. Modelo comentado em `apps/api/.env.example`.

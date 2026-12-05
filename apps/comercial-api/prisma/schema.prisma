@@ -1,0 +1,368 @@
+// Modelo de dados do CRM do time comercial LocX (serviços B2B).
+// Cliente é empresa (CNPJ) com vários contatos; cada negócio é empresa + serviço.
+// Funil: Novo lead → Pré-atendimento → Apresentação → Envio de proposta → Contrato → Ganho ou Declinado.
+// Banco próprio: não compartilha tabelas com o CRM do RE Patrimonial.
+
+generator client {
+  provider = "prisma-client-js"
+  // Saída própria para não colidir com o cliente do CRM RE Patrimonial (apps/api) no mesmo node_modules
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN // Administrador do sistema
+  DIRECTOR // Diretoria comercial
+  MANAGER // Gestor
+  EXECUTIVE // Executivo de vendas
+  SDR
+  ASSISTANT // Assistente comercial / PMO
+  LEGAL // Jurídico
+}
+
+enum DealStage {
+  NEW_LEAD // Novo lead
+  PRE_SERVICE // Pré-atendimento
+  PRESENTATION // Apresentação
+  PROPOSAL // Envio de proposta
+  CONTRACT // Contrato
+}
+
+enum DealStatus {
+  OPEN
+  STAND_BY // Pausado: fora do funil ativo, volta depois
+  WON
+  DECLINED // Declinado (perdido), com motivo
+}
+
+// Farol
+enum Temperature {
+  COLD
+  WARM
+  HOT
+}
+
+enum CustomerType {
+  NEW // Cliente novo
+  RETURNING // Retomada
+}
+
+// Formas de cobrança dos modelos de proposta. O card do negócio mostra os campos da forma escolhida.
+enum PricingModel {
+  SUCCESS_FEE // % sobre o recuperado ou o benefício
+  MINIMUM_PLUS_FEE // Mínimo + success fee
+  MONTHLY_PLUS_FEE // Mensalidade + success fee
+  SETUP_MONTHLY_TERM // Setup + mensalidade + vigência
+  MONTHLY_BY_SCENARIO // Mensalidade por cenário
+  UNIT_PRICE // Preço por unidade ou tabela
+  TIERED_PERCENT // % por faixa
+  FIXED_FEE // Fee fixo (serviços ainda sem modelo de proposta)
+}
+
+enum DeclineReason {
+  PRICE // Preço
+  NO_BUDGET // Sem orçamento
+  COMPETITOR // Fechou com concorrente
+  NO_RESPONSE // Sem retorno
+  TIMING // Momento errado
+  NOT_FIT // Sem fit com o serviço
+  INTERNAL_SOLUTION // Resolveu internamente
+  OTHER // Outro
+}
+
+enum ActivityType {
+  NOTE // Anotação
+  CALL // Ligação
+  EMAIL
+  WHATSAPP
+  MEETING // Reunião
+  FOLLOW_UP // FUP
+  TASK // Tarefa
+  STAGE_CHANGE
+  SYSTEM
+}
+
+enum MeetingChannel {
+  ONLINE
+  IN_PERSON
+}
+
+enum MeetingKind {
+  PRESENTATION // Apresentação
+  ALIGNMENT // Alinhamento
+  NEGOTIATION // Negociação
+  KICKOFF
+  FOLLOW_UP // Acompanhamento
+  OTHER
+}
+
+enum ProposalStatus {
+  DRAFT // Anexada, ainda não enviada
+  SENT // Enviada ao cliente
+  ACCEPTED // Aceita
+  REJECTED // Recusada
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String
+  role               Role     @default(EXECUTIVE)
+  color              String   @default("#FFCC00")
+  mustChangePassword Boolean  @default(false)
+  emailOnAssigned    Boolean  @default(true)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  companies     Company[]
+  deals         Deal[]
+  activities    Activity[]       @relation("ActivityAuthor")
+  assignedTasks Activity[]       @relation("ActivityAssignee")
+  stageEvents   DealStageEvent[]
+  proposals     Proposal[]
+  notifications Notification[]
+  googleAccount GoogleAccount?
+}
+
+model Company {
+  id           Int      @id @default(autoincrement())
+  name         String
+  legalName    String?
+  // Só dígitos (14). Opcional no cadastro, obrigatório para avançar à proposta.
+  cnpj         String?  @unique
+  segment      String?
+  contractsQty Int?
+  isFranchisee Boolean  @default(false)
+  city         String?
+  state        String?
+  website      String?
+  notes        String?
+  // Carteira: executivo responsável pela empresa
+  ownerId      String?
+  owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  contacts Contact[]
+  deals    Deal[]
+
+  @@index([name])
+}
+
+model Contact {
+  id        Int       @id @default(autoincrement())
+  companyId Int
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  jobTitle  String?
+  phone     String?
+  email     String?
+  birthday  DateTime? @db.Date
+  isPrimary Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  deals Deal[]
+
+  @@index([companyId])
+}
+
+// Catálogo de serviços (M2). Linha de serviço agrupa metas e painéis.
+model Service {
+  id             Int          @id @default(autoincrement())
+  name           String       @unique
+  line           String
+  pricingModel   PricingModel
+  // Valores sugeridos (mesmos campos do modelo de cobrança); o executivo ajusta no negócio
+  defaultPricing Json         @default("{}")
+  description    String?
+  active         Boolean      @default(true)
+  sortOrder      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  deals Deal[]
+}
+
+model Deal {
+  id                   Int            @id @default(autoincrement())
+  companyId            Int
+  company              Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  serviceId            Int
+  service              Service        @relation(fields: [serviceId], references: [id])
+  contactId            Int?
+  contact              Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  ownerId              String?
+  owner                User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  stage                DealStage      @default(NEW_LEAD)
+  status               DealStatus     @default(OPEN)
+  temperature          Temperature?
+  customerType         CustomerType   @default(NEW)
+  source               String?
+  // Mês previsto de fechamento (primeiro dia do mês)
+  expectedMonth        DateTime?      @db.Date
+  // Quantas vezes o mês previsto foi adiado
+  expectedMonthChanges Int            @default(0)
+  // Premissas comerciais
+  assumptions          String?
+  // Campos de valor conforme o modelo de cobrança do serviço
+  pricing              Json           @default("{}")
+  // Valor estimado do negócio, calculado a partir de `pricing`
+  amount               Decimal        @default(0) @db.Decimal(14, 2)
+  declineReason        DeclineReason?
+  declineNote          String?
+  standByUntil         DateTime?
+
+  // Datas automáticas (T12)
+  meetingAt      DateTime?
+  proposalSentAt DateTime?
+  lastFollowUpAt DateTime?
+  baseReceivedAt DateTime?
+  kickoffAt      DateTime?
+  wonAt          DateTime?
+  closedAt       DateTime?
+  stageChangedAt DateTime  @default(now())
+  lastStatusAt   DateTime  @default(now())
+  lastContactAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  activities  Activity[]
+  stageEvents DealStageEvent[]
+  proposals   Proposal[]
+
+  @@index([status, stage])
+  @@index([ownerId, status])
+  @@index([companyId])
+}
+
+// Histórico de etapas e situações: base da conversão e do tempo por etapa
+model DealStageEvent {
+  id         String      @id @default(cuid())
+  dealId     Int
+  deal       Deal        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStage  DealStage?
+  toStage    DealStage
+  fromStatus DealStatus?
+  toStatus   DealStatus
+  userId     String?
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime    @default(now())
+
+  @@index([dealId, createdAt])
+  @@index([createdAt])
+}
+
+// Histórico de interações, tarefas e reuniões do negócio
+model Activity {
+  id                  String          @id @default(cuid())
+  dealId              Int
+  deal                Deal            @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  type                ActivityType
+  title               String?
+  body                String?
+  // Tarefas e reuniões têm data; concluída quando completedAt está preenchido
+  dueAt               DateTime?
+  completedAt         DateTime?
+  authorId            String?
+  author              User?           @relation("ActivityAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  assigneeId          String?
+  assignee            User?           @relation("ActivityAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  // Reunião
+  meetingChannel      MeetingChannel?
+  meetingKind         MeetingKind?
+  durationMin         Int?
+  meetingUrl          String?
+  meetingCode         String?
+  googleEventId       String?
+  transcript          String?         @db.Text
+  aiSummary           String?         @db.Text
+  transcriptCheckedAt DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([dealId, createdAt])
+  @@index([assigneeId, completedAt, dueAt])
+}
+
+// Versões da proposta (M7). O arquivo fica no próprio banco (limite de 10 MB).
+model Proposal {
+  id           String         @id @default(cuid())
+  dealId       Int
+  deal         Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  version      Int
+  fileName     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  status       ProposalStatus @default(DRAFT)
+  sentAt       DateTime?
+  // 30 dias a partir do envio
+  validUntil   DateTime?
+  amount       Decimal?       @db.Decimal(14, 2)
+  installments Int            @default(3)
+  conditions   String?
+  uploadedById String?
+  uploadedBy   User?          @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([dealId, version])
+}
+
+// Metas mensais: por linha de serviço (line) e/ou por executivo (userId). Vazio = todos.
+model Goal {
+  id        String   @id @default(cuid())
+  month     DateTime @db.Date
+  line      String   @default("")
+  // Id do executivo, ou vazio para a meta da linha/total
+  userId    String   @default("")
+  amount    Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([month, line, userId])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String?
+  dealId    Int?
+  link      String?
+  dedupeKey String?   @unique
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model GoogleAccount {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email        String
+  accessToken  String   @db.Text
+  refreshToken String   @db.Text
+  expiresAt    DateTime
+  scope        String   @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

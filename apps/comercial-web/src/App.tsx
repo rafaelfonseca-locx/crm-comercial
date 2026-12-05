@@ -1,0 +1,50 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { LoadingContent } from "./components/feedback/LoadingContent";
+import { MessageSnackbar } from "./components/feedback/MessageSnackbar";
+import { AppLayout } from "./components/layout/AppLayout/AppLayout";
+import { AskDialogProvider } from "./hooks/useAskDialog";
+import { useAuth } from "./hooks/useAuth";
+import { AgendaPage } from "./pages/AgendaPage";
+import { CompaniesPage } from "./pages/CompaniesPage";
+import { CompanyPage } from "./pages/CompanyPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { DealPage } from "./pages/DealPage";
+import { DealsPage } from "./pages/DealsPage";
+import { GoalsPage } from "./pages/GoalsPage";
+import { LoginPage } from "./pages/LoginPage";
+import { PipelinePage } from "./pages/PipelinePage";
+import { ServicesPage } from "./pages/ServicesPage";
+import { TeamPage } from "./pages/TeamPage";
+
+function ProtectedRoutes() {
+	const { token, user, isLoading } = useAuth();
+	if (!token) return <Navigate to="/login" replace />;
+	if (isLoading || !user) return <LoadingContent />;
+	return <AppLayout />;
+}
+
+export function App() {
+	return (
+		<BrowserRouter>
+			<AskDialogProvider>
+				<Routes>
+					<Route path="/login" element={<LoginPage />} />
+					<Route element={<ProtectedRoutes />}>
+						<Route index element={<DashboardPage />} />
+						<Route path="funil" element={<PipelinePage />} />
+						<Route path="negocios" element={<DealsPage />} />
+						<Route path="negocios/:id" element={<DealPage />} />
+						<Route path="empresas" element={<CompaniesPage />} />
+						<Route path="empresas/:id" element={<CompanyPage />} />
+						<Route path="agenda" element={<AgendaPage />} />
+						<Route path="servicos" element={<ServicesPage />} />
+						<Route path="metas" element={<GoalsPage />} />
+						<Route path="equipe" element={<TeamPage />} />
+						<Route path="*" element={<Navigate to="/" replace />} />
+					</Route>
+				</Routes>
+				<MessageSnackbar />
+			</AskDialogProvider>
+		</BrowserRouter>
+	);
+}

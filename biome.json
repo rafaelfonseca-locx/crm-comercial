@@ -1,6 +1,6 @@
 {
 	"$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
-	"files": { "ignore": ["**/dist", "**/node_modules", "**/*.css"] },
+	"files": { "ignore": ["**/dist", "**/node_modules", "**/*.css", "**/generated"] },
 	"formatter": { "indentStyle": "tab", "lineWidth": 120 },
 	"javascript": { "formatter": { "quoteStyle": "double" } },
 	"organizeImports": { "enabled": true },
