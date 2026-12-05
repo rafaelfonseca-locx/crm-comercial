@@ -9,12 +9,15 @@ import { activitiesRouter } from "./modules/activities/activities.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { companiesRouter, contactsRouter } from "./modules/companies/companies.routes.js";
+import { contractsRouter } from "./modules/contracts/contracts.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { dealsRouter } from "./modules/deals/deals.routes.js";
 import { goalsRouter } from "./modules/goals/goals.routes.js";
 import { googlePublicRouter, googleRouter } from "./modules/google/google.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { proposalsRouter } from "./modules/proposals/proposals.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
+import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 export function createApp() {
@@ -41,7 +44,10 @@ export function createApp() {
 	protectedApi.use("/goals", goalsRouter);
 	protectedApi.use("/dashboard", dashboardRouter);
 	protectedApi.use("/notifications", notificationsRouter);
+	protectedApi.use("/reports", reportsRouter);
+	protectedApi.use("/settings", settingsRouter);
 	protectedApi.use(activitiesRouter);
+	protectedApi.use(contractsRouter);
 	protectedApi.use(proposalsRouter);
 	app.use("/api", protectedApi);
 

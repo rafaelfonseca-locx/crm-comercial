@@ -2,10 +2,12 @@
 export { Prisma } from "../../generated/prisma/index.js";
 export type {
 	ActivityType,
+	ContractStage,
 	CustomerType,
 	DealStage,
 	DealStatus,
 	DeclineReason,
+	DocumentKind,
 	MeetingChannel,
 	MeetingKind,
 	PricingModel,

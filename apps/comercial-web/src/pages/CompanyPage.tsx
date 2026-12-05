@@ -3,10 +3,12 @@ import { PageSimple } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { CompanyDialog, ContactDialog } from "@/features/companies/CompanyDialogs";
+import { DocumentList } from "@/features/contracts/DocumentList";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { StageChip, StatusChip, formatMonth, toNumber } from "@/features/deals/components";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { useGetCompanyDocumentsQuery, useUploadCompanyDocumentMutation } from "@/store/api/contractsApi";
 import { useDeleteCompanyMutation, useDeleteContactMutation, useGetCompanyQuery } from "@/store/api/endpoints";
 import type { Contact } from "@/store/api/types";
 import { formatCurrency, formatShortDate, whatsappLink } from "@/utils/formatters";
@@ -183,6 +185,7 @@ export function CompanyPage() {
 								</div>
 							))}
 						</Paper>
+						<CompanyDocuments companyId={company.id} />
 					</div>
 					<Paper variant="outlined" className="p-4 space-y-2 lg:col-span-2">
 						<Typography variant="subtitle2" className="font-bold">
@@ -227,5 +230,26 @@ export function CompanyPage() {
 				</div>
 			}
 		/>
+	);
+}
+
+function CompanyDocuments({ companyId }: { companyId: number }) {
+	const { data } = useGetCompanyDocumentsQuery(companyId);
+	const [upload, { isLoading }] = useUploadCompanyDocumentMutation();
+	return (
+		<Paper variant="outlined" className="p-4 space-y-2">
+			<Typography variant="subtitle2" className="font-bold">
+				Documentos da empresa
+			</Typography>
+			<Typography variant="caption" color="text.secondary" component="div">
+				O contrato social vai junto no pedido de minuta ao jurídico.
+			</Typography>
+			<DocumentList
+				documents={data?.data ?? []}
+				uploadKinds={["SOCIAL_CONTRACT", "OTHER"]}
+				uploading={isLoading}
+				onUpload={(file, kind) => upload({ companyId, file, kind }).unwrap()}
+			/>
+		</Paper>
 	);
 }

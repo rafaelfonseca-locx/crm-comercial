@@ -1,6 +1,7 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageSimple } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ContractCard } from "@/features/contracts/ContractCard";
 import { ActivityPanel } from "@/features/deals/ActivityPanel";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { PricingFields } from "@/features/deals/PricingFields";
@@ -505,6 +506,7 @@ export function DealPage() {
 					<div className="space-y-4">
 						<ValueCard deal={deal} />
 						<ProposalsCard deal={deal} />
+						<ContractCard deal={deal} />
 						<CompanyCard deal={deal} />
 						<InfoCard deal={deal} />
 						<DatesCard deal={deal} />

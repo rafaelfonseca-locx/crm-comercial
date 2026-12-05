@@ -1,9 +1,17 @@
 import { Router } from "express";
+import { env } from "../../config/env.js";
 import type { Prisma } from "../../lib/db.js";
 import { HttpError, ok } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
+import {
+	endOfLocalDay,
+	localMonthKey,
+	localMonthRange,
+	localMonthStart,
+	localYearRange,
+	zonedParts,
+} from "../../lib/time.js";
 import { isManager } from "../../middlewares/auth.js";
-import { monthStart } from "../deals/deals.service.js";
 import { STAGE_ORDER } from "../deals/stage-rules.js";
 import { getStageProbabilities } from "../goals/goals.routes.js";
 import {
@@ -52,17 +60,17 @@ function requireManagerView(user: Express.Request["user"]) {
 dashboardRouter.get("/seller", async (req, res) => {
 	const userId = req.query.userId && isManager(req.user) ? String(req.query.userId) : req.user.id;
 	const now = new Date();
-	const month = monthStart(now);
-	const nextMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1));
-	const endOfToday = new Date(now);
-	endOfToday.setHours(23, 59, 59, 999);
+	const tz = env.APP_TIMEZONE;
+	const month = localMonthStart(now, tz);
+	const range = localMonthRange(month.getUTCFullYear(), month.getUTCMonth() + 1, tz);
+	const endOfToday = endOfLocalDay(now, tz);
 
 	const [probabilities, goal, open, wonThisMonth, tasks, proposals] = await Promise.all([
 		getStageProbabilities(),
 		prisma.goal.aggregate({ where: { month, userId }, _sum: { amount: true } }),
 		prisma.deal.findMany({ where: { ownerId: userId, status: "OPEN" }, select: dealSummary }),
 		prisma.deal.findMany({
-			where: { ownerId: userId, status: "WON", wonAt: { gte: month, lt: nextMonth } },
+			where: { ownerId: userId, status: "WON", wonAt: { gte: range.start, lt: range.end } },
 			select: dealSummary,
 		}),
 		prisma.activity.findMany({
@@ -198,22 +206,26 @@ dashboardRouter.get("/manager", async (req, res) => {
 dashboardRouter.get("/director", async (req, res) => {
 	requireManagerView(req.user);
 	const now = new Date();
-	const year = Number(req.query.year) || now.getUTCFullYear();
+	const tz = env.APP_TIMEZONE;
+	const thisYear = zonedParts(now, tz).year;
+	const year = Number(req.query.year) || thisYear;
+	// Metas usam datas "só data" (UTC); ganhos e declínios são instantes, contados no fuso local
 	const yearStart = new Date(Date.UTC(year, 0, 1));
 	const yearEnd = new Date(Date.UTC(year + 1, 0, 1));
-	const currentMonth = monthKey(year === now.getUTCFullYear() ? now : new Date(Date.UTC(year, 11, 1)));
+	const localYear = localYearRange(year, tz);
+	const currentMonth = year === thisYear ? localMonthKey(now, tz) : `${year}-12`;
 
 	const [probabilities, goals, won, open, declined, services] = await Promise.all([
 		getStageProbabilities(),
 		prisma.goal.findMany({ where: { month: { gte: yearStart, lt: yearEnd }, userId: "" } }),
 		prisma.deal.findMany({
-			where: { status: "WON", wonAt: { gte: yearStart, lt: yearEnd } },
+			where: { status: "WON", wonAt: { gte: localYear.start, lt: localYear.end } },
 			select: { ...dealSummary, wonAt: true },
 		}),
 		prisma.deal.findMany({ where: { status: "OPEN" }, select: dealSummary }),
 		prisma.deal.groupBy({
 			by: ["declineReason"],
-			where: { status: "DECLINED", closedAt: { gte: yearStart, lt: yearEnd } },
+			where: { status: "DECLINED", closedAt: { gte: localYear.start, lt: localYear.end } },
 			_count: { _all: true },
 			_sum: { amount: true },
 		}),
@@ -243,7 +255,7 @@ dashboardRouter.get("/director", async (req, res) => {
 		months: months.map((m) => ({
 			month: m,
 			goal: totalGoal(m),
-			won: sum(wonDeals.filter((d) => d.wonAt && monthKey(d.wonAt) === m).map((d) => d.amount)),
+			won: sum(wonDeals.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === m).map((d) => d.amount)),
 			forecast: sum(
 				openDeals
 					.filter((d) => d.expectedMonth && monthKey(d.expectedMonth) === m)
@@ -257,7 +269,9 @@ dashboardRouter.get("/director", async (req, res) => {
 				return {
 					line,
 					goalMonth: goalFor(line, currentMonth),
-					wonMonth: sum(lineWon.filter((d) => d.wonAt && monthKey(d.wonAt) === currentMonth).map((d) => d.amount)),
+					wonMonth: sum(
+						lineWon.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === currentMonth).map((d) => d.amount),
+					),
 					goalYear: goalFor(line),
 					wonYear: sum(lineWon.map((d) => d.amount)),
 					forecastMonth: sum(
@@ -273,7 +287,9 @@ dashboardRouter.get("/director", async (req, res) => {
 			goalYear: totalGoal(),
 			wonYear: sum(wonDeals.map((d) => d.amount)),
 			goalMonth: totalGoal(currentMonth),
-			wonMonth: sum(wonDeals.filter((d) => d.wonAt && monthKey(d.wonAt) === currentMonth).map((d) => d.amount)),
+			wonMonth: sum(
+				wonDeals.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === currentMonth).map((d) => d.amount),
+			),
 			pipeline: sum(openDeals.map((d) => d.amount)),
 			weightedPipeline: sum(openDeals.map((d) => weightedAmount(d, probabilities))),
 		},

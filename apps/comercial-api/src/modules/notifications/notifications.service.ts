@@ -11,16 +11,24 @@ export type NotificationType =
 	| "PROPOSAL_EXPIRING"
 	| "DEAL_IDLE"
 	| "CALENDAR"
-	| "TRANSCRIPT";
+	| "TRANSCRIPT"
+	| "DRAFT_REQUESTED"
+	| "CONTRACT_STAGE"
+	| "CONTRACT_SIGNED"
+	| "CONTRACT_STALLED"
+	| "PROPOSAL_NO_RESPONSE"
+	| "WEEKLY_REPORT";
 
 /** Tipos que também vão por e-mail (se a pessoa quiser e o SMTP estiver configurado). */
-const EMAIL_TYPES: NotificationType[] = ["DEAL_ASSIGNED", "TASK_ASSIGNED"];
+const EMAIL_TYPES: NotificationType[] = ["DEAL_ASSIGNED", "TASK_ASSIGNED", "DRAFT_REQUESTED", "CONTRACT_SIGNED"];
 
 type NotifyInput = {
 	type: NotificationType;
 	title: string;
 	body?: string | null;
 	dealId?: number | null;
+	/** Caminho na tela, quando não é um negócio (ex.: /contratos?id=3) */
+	link?: string | null;
 	/** Mesma chave para o mesmo usuário não gera aviso repetido */
 	dedupeKey?: string;
 	/** Quem causou o evento não é avisado */
@@ -46,7 +54,7 @@ export async function notify(userIds: (string | null | undefined)[], input: Noti
 				title: input.title,
 				body: input.body ?? null,
 				dealId: input.dealId ?? null,
-				link: input.dealId ? `/negocios/${input.dealId}` : null,
+				link: input.link ?? (input.dealId ? `/negocios/${input.dealId}` : null),
 				dedupeKey,
 			},
 		});

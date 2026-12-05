@@ -315,3 +315,85 @@ export type DirectorDashboard = {
 	ranking: { user: UserSummary | null; amount: number; count: number }[];
 	declineReasons: { reason: DeclineReason | null; count: number; amount: number }[];
 };
+
+// ---------------------------------------------------------------- Fase 2: contratos e jurídico
+
+export type ContractStage =
+	| "INITIAL_REVIEW"
+	| "CLAUSE_REVIEW"
+	| "AWAITING_CLIENT"
+	| "AWAITING_LOCX"
+	| "SIGNED"
+	| "DECLINED";
+export type DocumentKind = "SOCIAL_CONTRACT" | "DRAFT" | "SIGNED_CONTRACT" | "OTHER";
+export type ContractFarol = "ON_TIME" | "ATTENTION" | "LATE" | "CLOSED";
+
+export type DocumentFile = {
+	id: string;
+	kind: DocumentKind;
+	fileName: string;
+	mimeType: string;
+	size: number;
+	createdAt: string;
+};
+
+export type Contract = {
+	id: number;
+	companyId: number;
+	dealId: number | null;
+	ownerId: string | null;
+	legalId: string | null;
+	documentType: string;
+	solution: string | null;
+	stage: ContractStage;
+	statusDetail: string | null;
+	platform: string | null;
+	draftRequestedAt: string | null;
+	stageChangedAt: string;
+	signedAt: string | null;
+	registeredInLocxRe: boolean;
+	registeredAt: string | null;
+	notes: string | null;
+	createdAt: string;
+	company: { id: number; name: string; cnpj: string | null; segment: string | null };
+	deal: {
+		id: number;
+		stage: DealStage;
+		status: DealStatus;
+		amount: number;
+		service: { id: number; name: string; line: string };
+	} | null;
+	owner: UserSummary | null;
+	legal: UserSummary | null;
+	documents: DocumentFile[];
+	daysInStage: number;
+	farol: ContractFarol;
+};
+
+export type ContractEvent = {
+	id: string;
+	fromStage: ContractStage | null;
+	toStage: ContractStage;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ContractDetail = Contract & { events: ContractEvent[] };
+
+export type DraftRequestInfo = { missing: string[]; contract: Contract | null };
+
+export type AppSettings = {
+	legalEmails: string[];
+	contractAttentionDays: number;
+	contractLateDays: number;
+	proposalNoResponseDays: number;
+	weeklyReportEnabled: boolean;
+};
+
+export type WeeklyReport = {
+	userId: string;
+	name: string;
+	title: string;
+	sections: { title: string; empty: string; items: { label: string; detail?: string; href?: string }[] }[];
+};

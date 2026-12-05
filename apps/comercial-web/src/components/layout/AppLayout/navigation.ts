@@ -1,17 +1,20 @@
 import {
 	Building2,
 	CalendarClock,
+	ClipboardList,
+	FileSignature,
 	Gauge,
 	KanbanSquare,
 	type LucideIcon,
 	Package,
 	Rows3,
+	Settings,
 	Target,
 	Users,
 } from "lucide-react";
 
 export type NavItem = { id: string; label: string; to: string; icon: LucideIcon };
-export type NavSection = { title: string; items: NavItem[] };
+export type NavSection = { title: string; items: NavItem[]; managerOnly?: boolean };
 
 export const NAVIGATION: NavSection[] = [
 	{
@@ -25,11 +28,20 @@ export const NAVIGATION: NavSection[] = [
 		],
 	},
 	{
+		title: "Contratos",
+		items: [
+			{ id: "contracts", label: "Contratos", to: "/contratos", icon: FileSignature },
+			{ id: "report", label: "Relatório semanal", to: "/relatorio", icon: ClipboardList },
+		],
+	},
+	{
 		title: "Gestão",
+		managerOnly: true,
 		items: [
 			{ id: "services", label: "Serviços", to: "/servicos", icon: Package },
 			{ id: "goals", label: "Metas", to: "/metas", icon: Target },
 			{ id: "team", label: "Equipe", to: "/equipe", icon: Users },
+			{ id: "settings", label: "Configurações", to: "/configuracoes", icon: Settings },
 		],
 	},
 ];

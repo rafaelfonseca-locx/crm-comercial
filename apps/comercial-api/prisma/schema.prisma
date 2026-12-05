@@ -120,14 +120,18 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  companies     Company[]
-  deals         Deal[]
-  activities    Activity[]       @relation("ActivityAuthor")
-  assignedTasks Activity[]       @relation("ActivityAssignee")
-  stageEvents   DealStageEvent[]
-  proposals     Proposal[]
-  notifications Notification[]
-  googleAccount GoogleAccount?
+  companies      Company[]
+  deals          Deal[]
+  activities     Activity[]       @relation("ActivityAuthor")
+  assignedTasks  Activity[]       @relation("ActivityAssignee")
+  stageEvents    DealStageEvent[]
+  proposals      Proposal[]
+  notifications  Notification[]
+  googleAccount  GoogleAccount?
+  contractsOwned Contract[]       @relation("ContractOwner")
+  contractsLegal Contract[]       @relation("ContractLegal")
+  contractEvents ContractEvent[]
+  documents      Document[]
 }
 
 model Company {
@@ -149,8 +153,10 @@ model Company {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  contacts Contact[]
-  deals    Deal[]
+  contacts  Contact[]
+  deals     Deal[]
+  contracts Contract[]
+  documents Document[]
 
   @@index([name])
 }
@@ -230,6 +236,8 @@ model Deal {
   stageChangedAt DateTime  @default(now())
   lastStatusAt   DateTime  @default(now())
   lastContactAt  DateTime?
+  // Chave da linha importada da planilha (evita duplicar ao reimportar)
+  importRef      String?   @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -237,6 +245,7 @@ model Deal {
   activities  Activity[]
   stageEvents DealStageEvent[]
   proposals   Proposal[]
+  contract    Contract?
 
   @@index([status, stage])
   @@index([ownerId, status])
@@ -365,4 +374,93 @@ model GoogleAccount {
   scope        String   @db.Text
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Fase 2: contrato e jurídico
+
+// Esteira de contratos e assinaturas (M9)
+enum ContractStage {
+  INITIAL_REVIEW // Revisão inicial (minuta pedida ao jurídico)
+  CLAUSE_REVIEW // Revisão de cláusulas com o cliente
+  AWAITING_CLIENT // Aguardando assinatura do cliente
+  AWAITING_LOCX // Aguardando assinatura da LocX
+  SIGNED // Assinado
+  DECLINED // Declinou / encerrado sem assinatura
+}
+
+enum DocumentKind {
+  SOCIAL_CONTRACT // Contrato social da empresa
+  DRAFT // Minuta
+  SIGNED_CONTRACT // Contrato assinado
+  OTHER
+}
+
+model Contract {
+  id                 Int           @id @default(autoincrement())
+  companyId          Int
+  company            Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // Negócio de origem (opcional: o histórico importado pode não ter negócio)
+  dealId             Int?          @unique
+  deal               Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  // Contato comercial (executivo) e responsável no jurídico
+  ownerId            String?
+  owner              User?         @relation("ContractOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  legalId            String?
+  legal              User?         @relation("ContractLegal", fields: [legalId], references: [id], onDelete: SetNull)
+  documentType       String        @default("Contrato")
+  // Tipo da solução (normalmente o serviço do negócio)
+  solution           String?
+  stage              ContractStage @default(INITIAL_REVIEW)
+  statusDetail       String?
+  platform           String?
+  draftRequestedAt   DateTime?
+  stageChangedAt     DateTime      @default(now())
+  signedAt           DateTime?
+  registeredInLocxRe Boolean       @default(false)
+  registeredAt       DateTime?
+  notes              String?
+  // Chave da linha importada da planilha (evita duplicar ao reimportar)
+  externalRef        String?       @unique
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  events    ContractEvent[]
+  documents Document[]
+
+  @@index([stage, stageChangedAt])
+  @@index([ownerId])
+}
+
+model ContractEvent {
+  id         String         @id @default(cuid())
+  contractId Int
+  contract   Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  fromStage  ContractStage?
+  toStage    ContractStage
+  note       String?
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+
+  @@index([contractId, createdAt])
+}
+
+// Arquivos da empresa (contrato social) e do contrato (minuta, assinado)
+model Document {
+  id           String       @id @default(cuid())
+  kind         DocumentKind
+  companyId    Int?
+  company      Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contractId   Int?
+  contract     Contract?    @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  fileName     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  uploadedById String?
+  uploadedBy   User?        @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+
+  @@index([companyId, kind])
+  @@index([contractId, kind])
 }

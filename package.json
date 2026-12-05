@@ -28,7 +28,8 @@
 		"db:apply-plan": "npm run db:apply-plan --workspace apps/api --",
 		"db:migrate-tags": "npm run db:migrate-tags --workspace apps/api --",
 		"comercial:db:deploy": "npm run db:deploy --workspace apps/comercial-api",
-		"comercial:db:seed": "npm run db:seed --workspace apps/comercial-api --"
+		"comercial:db:seed": "npm run db:seed --workspace apps/comercial-api --",
+		"comercial:db:import": "npm run db:import --workspace apps/comercial-api --"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "1.9.4",

@@ -154,4 +154,12 @@ export const DEFAULT_SERVICES: DefaultService[] = [
 		description: "Ainda sem modelo de proposta: % de fee ou fee fixo.",
 	},
 	{ name: "Averbação", line: "Outros", pricingModel: "FIXED_FEE", defaultPricing: {} },
+	{
+		name: "Outros serviços",
+		line: "Outros",
+		pricingModel: "FIXED_FEE",
+		defaultPricing: {},
+		description:
+			"Pedidos pontuais sem serviço próprio no catálogo (ex.: troca de fiador, sublocação). Descreva nas premissas.",
+	},
 ];

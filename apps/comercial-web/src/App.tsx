@@ -7,6 +7,7 @@ import { useAuth } from "./hooks/useAuth";
 import { AgendaPage } from "./pages/AgendaPage";
 import { CompaniesPage } from "./pages/CompaniesPage";
 import { CompanyPage } from "./pages/CompanyPage";
+import { ContractsPage } from "./pages/ContractsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DealPage } from "./pages/DealPage";
 import { DealsPage } from "./pages/DealsPage";
@@ -14,7 +15,9 @@ import { GoalsPage } from "./pages/GoalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { ServicesPage } from "./pages/ServicesPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { TeamPage } from "./pages/TeamPage";
+import { WeeklyReportPage } from "./pages/WeeklyReportPage";
 
 function ProtectedRoutes() {
 	const { token, user, isLoading } = useAuth();
@@ -40,6 +43,9 @@ export function App() {
 						<Route path="servicos" element={<ServicesPage />} />
 						<Route path="metas" element={<GoalsPage />} />
 						<Route path="equipe" element={<TeamPage />} />
+						<Route path="contratos" element={<ContractsPage />} />
+						<Route path="relatorio" element={<WeeklyReportPage />} />
+						<Route path="configuracoes" element={<SettingsPage />} />
 						<Route path="*" element={<Navigate to="/" replace />} />
 					</Route>
 				</Routes>

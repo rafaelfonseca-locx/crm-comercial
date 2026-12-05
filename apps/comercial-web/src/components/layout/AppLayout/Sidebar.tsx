@@ -51,7 +51,7 @@ function WithTooltip({
 }
 
 export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarProps) {
-	const { user } = useAuth();
+	const { user, isManager } = useAuth();
 	const dispatch = useAppDispatch();
 	const { setMode } = useColorScheme();
 	const isDark = useIsDarkMode();
@@ -117,7 +117,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarPro
 			</div>
 
 			<div className="flex-1 space-y-5 overflow-y-auto scrollbar-none">
-				{NAVIGATION.map((section) => (
+				{NAVIGATION.filter((section) => !section.managerOnly || isManager).map((section) => (
 					<div key={section.title}>
 						{!collapsed && (
 							<Typography

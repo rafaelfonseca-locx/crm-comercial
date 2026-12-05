@@ -1,6 +1,7 @@
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { NO_CONTACT_DAYS, monthKey } from "../dashboard/metrics.js";
+import { localWeekKey } from "../../lib/time.js";
+import { NO_CONTACT_DAYS } from "../dashboard/metrics.js";
 import { notify } from "./notifications.service.js";
 
 /**
@@ -104,7 +105,7 @@ export async function notifyIdleDeals(now = new Date()) {
 		},
 		select: { ...dealSelect, lastContactAt: true, createdAt: true },
 	});
-	const week = `${monthKey(now)}-w${Math.ceil(now.getUTCDate() / 7)}`;
+	const week = localWeekKey(now, env.APP_TIMEZONE);
 	for (const deal of deals) {
 		const since = deal.lastContactAt ?? deal.createdAt;
 		await notify([deal.ownerId], {

@@ -51,7 +51,14 @@ ${options.cta ? `<a href="${options.cta.href}" style="display:inline-block;backg
 </td></tr></table></td></tr></table></body></html>`;
 }
 
-export async function sendEmail(to: string, subject: string, html: string) {
+export type EmailAttachment = { filename: string; content: Buffer; contentType?: string };
+
+export async function sendEmail(
+	to: string | string[],
+	subject: string,
+	html: string,
+	options: { attachments?: EmailAttachment[]; replyTo?: string; cc?: string[] } = {},
+) {
 	const transport = getTransporter();
 	if (!transport) {
 		if (!warned) console.info("E-mail não configurado (SMTP_HOST vazio): avisos ficam só no sistema.");
@@ -59,7 +66,7 @@ export async function sendEmail(to: string, subject: string, html: string) {
 		return false;
 	}
 	try {
-		await transport.sendMail({ from: env.SMTP_FROM, to, subject, html });
+		await transport.sendMail({ from: env.SMTP_FROM, to, subject, html, ...options });
 		return true;
 	} catch (error) {
 		console.error("Falha ao enviar e-mail:", error instanceof Error ? error.message : error);

@@ -1,9 +1,16 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
+import { notifyProposalsWithoutResponse, notifyStalledContracts } from "./modules/contracts/contracts.jobs.js";
 import { syncPendingTranscripts } from "./modules/google/transcripts.js";
 import { registerJob, startScheduler } from "./modules/notifications/scheduler.js";
+import { weeklyReportJob } from "./modules/reports/weekly.js";
 
-registerJob({ name: "transcrições do Meet", everyMs: 10 * 60 * 1000, run: () => syncPendingTranscripts() });
+const MINUTE = 60 * 1000;
+
+registerJob({ name: "transcrições do Meet", everyMs: 10 * MINUTE, run: () => syncPendingTranscripts() });
+registerJob({ name: "contratos parados", everyMs: 60 * MINUTE, run: () => notifyStalledContracts() });
+registerJob({ name: "propostas sem resposta", everyMs: 60 * MINUTE, run: () => notifyProposalsWithoutResponse() });
+registerJob({ name: "relatório semanal", everyMs: MINUTE, run: () => weeklyReportJob() });
 
 createApp().listen(env.PORT, () => {
 	startScheduler();
