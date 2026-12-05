@@ -35,6 +35,7 @@ import {
 	useUpdateCompanyMutation,
 	useUpdateDealMutation,
 } from "@/store/api/endpoints";
+import { useRestoreDealMutation } from "@/store/api/growthApi";
 import type { DealDetail, DealStage, Pricing } from "@/store/api/types";
 import { formatCurrency, formatDateTime, formatShortDate, whatsappLink } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
@@ -373,7 +374,8 @@ export function DealPage() {
 	const navigate = useNavigate();
 	const notify = useNotify();
 	const { isManager } = useAuth();
-	const { ask, askBeforeDelete } = useAskDialog();
+	const { ask } = useAskDialog();
+	const [restoreDeal] = useRestoreDealMutation();
 	const { openDecline, openStandBy } = useDealDialogs();
 	const { data, isLoading, isError } = useGetDealQuery(Number(id));
 	const [setStatus] = useSetDealStatusMutation();
@@ -474,21 +476,38 @@ export function DealPage() {
 									color="error"
 									startIcon={<Trash2 size={16} />}
 									onClick={() =>
-										askBeforeDelete({
-											title: "Excluir negócio?",
-											subtitle: "Histórico, tarefas e propostas deste negócio serão apagados.",
-											onRemove: async () => {
+										ask({
+											title: "Arquivar negócio?",
+											subtitle:
+												"Ele some do funil, das listas e dos painéis. Dá para restaurar em Negócios › Ver arquivados.",
+											confirmText: "Arquivar",
+											destructive: true,
+											onConfirm: async () => {
 												await remove(deal.id).unwrap();
 												navigate("/funil");
 											},
 										})
 									}
 								>
-									Excluir
+									Arquivar
 								</Button>
 							)}
 						</div>
 					</div>
+					{deal.archivedAt && (
+						<Alert
+							severity="warning"
+							action={
+								isManager && (
+									<Button color="inherit" size="small" onClick={() => restoreDeal(deal.id)}>
+										Restaurar
+									</Button>
+								)
+							}
+						>
+							Negócio arquivado em {formatShortDate(deal.archivedAt)}. Ele não aparece no funil nem nos painéis.
+						</Alert>
+					)}
 					<StagePath deal={deal} />
 					{deal.status === "OPEN" && requirements.nextStage && requirements.missingForNext.length > 0 && (
 						<Alert severity="info">

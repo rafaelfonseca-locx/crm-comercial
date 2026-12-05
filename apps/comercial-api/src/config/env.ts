@@ -21,6 +21,8 @@ const envSchema = z.object({
 	GOOGLE_CLIENT_SECRET: z.string().optional(),
 	// IA para resumir transcrições, opcional
 	ANTHROPIC_API_KEY: z.string().optional(),
+	// Token do webhook de entrada de leads (site, RD Station). Vazio = entrada desligada
+	INBOUND_LEADS_TOKEN: z.string().optional(),
 	APP_TIMEZONE: z.string().default("America/Sao_Paulo"),
 });
 

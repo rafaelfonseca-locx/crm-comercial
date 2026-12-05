@@ -125,6 +125,7 @@ export type Service = {
 export type NextActivity = { id: string; type: ActivityType; title: string | null; dueAt: string };
 
 export type DealListItem = {
+	archivedAt?: string | null;
 	id: number;
 	stage: DealStage;
 	status: DealStatus;
@@ -273,6 +274,29 @@ export type AgendaTask = Activity & { deal: { id: number; company: { name: strin
 
 export type ManagerDashboard = {
 	days: number;
+	meetingsByUser: {
+		user: UserSummary;
+		total: number;
+		online: number;
+		inPerson: number;
+		byKind: Record<string, number>;
+	}[];
+	bySource: {
+		source: string;
+		created: number;
+		won: number;
+		declined: number;
+		wonAmount: number;
+		rate: number | null;
+	}[];
+	contractsPending: {
+		id: number;
+		stage: ContractStage;
+		stageChangedAt: string;
+		daysInStage: number;
+		company: { name: string };
+		owner: UserSummary | null;
+	}[];
 	funnel: { stage: DealStage; count: number; amount: number; weighted: number; probability: number }[];
 	conversion: { stage: DealStage; reached: number; advanced: number; rate: number | null }[];
 	avgDaysInStage: { stage: DealStage; days: number | null; samples: number }[];
@@ -396,4 +420,126 @@ export type WeeklyReport = {
 	name: string;
 	title: string;
 	sections: { title: string; empty: string; items: { label: string; detail?: string; href?: string }[] }[];
+};
+
+// ---------- Fase 3: carteira, prospecção e visões ----------
+export type CustomerHealth = "HEALTHY" | "ADEQUATE_USE" | "ATTENTION" | "AT_RISK" | "CANCELED";
+
+export type PortfolioCompany = {
+	id: number;
+	name: string;
+	segment: string | null;
+	cnpj: string | null;
+	customerSince: string | null;
+	health: CustomerHealth | null;
+	healthAction: string | null;
+	nextStep: string | null;
+	nextStepAt: string | null;
+	healthUpdatedAt: string | null;
+	owner: UserSummary | null;
+	primaryContact: { name: string; phone: string | null; email: string | null; birthday: string | null } | null;
+	services: string[];
+	wonAmount: number;
+	openDeals: number;
+	lastSignedAt: string | null;
+	pendingContracts: number;
+};
+
+export type HealthEvent = {
+	id: string;
+	health: CustomerHealth;
+	action: string | null;
+	nextStep: string | null;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ProspectStatus = "NEW" | "CONTACTING" | "QUALIFIED" | "HANDED_OFF" | "DISCARDED";
+export type AttemptChannel = "CALL" | "WHATSAPP" | "EMAIL" | "LINKEDIN" | "VISIT" | "EVENT" | "OTHER";
+export type AttemptOutcome =
+	| "NO_ANSWER"
+	| "CALL_BACK"
+	| "INTERESTED"
+	| "NOT_INTERESTED"
+	| "WRONG_CONTACT"
+	| "MEETING_SET";
+
+export type Prospect = {
+	id: number;
+	status: ProspectStatus;
+	category: string | null;
+	source: string | null;
+	notes: string | null;
+	lastAttemptAt: string | null;
+	nextAttemptAt: string | null;
+	handedOffAt: string | null;
+	discardReason: string | null;
+	company: { id: number; name: string; segment: string | null; cnpj: string | null; contractsQty: number | null };
+	contact: { id: number; name: string; phone: string | null; email: string | null; jobTitle: string | null } | null;
+	owner: UserSummary | null;
+	executive: UserSummary | null;
+	service: { id: number; name: string } | null;
+	deal: { id: number; stage: DealStage; status: DealStatus } | null;
+	_count: { attempts: number };
+};
+
+export type ProspectAttempt = {
+	id: string;
+	channel: AttemptChannel;
+	outcome: AttemptOutcome;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ProspectDetail = Prospect & { attempts: ProspectAttempt[] };
+
+export type ViewSubject = "deals" | "meetings" | "tasks" | "contracts" | "companies";
+export type ViewMeasure = "count" | "amount" | "weighted" | "avgDays" | "conversion";
+export type ViewChart = "number" | "bars" | "line" | "funnel" | "table";
+export type ViewConfig = {
+	subject: ViewSubject;
+	measure: ViewMeasure;
+	groupBy: string;
+	chart: ViewChart;
+	dateField: "createdAt" | "wonAt" | "closedAt" | "expectedMonth";
+	period: { from?: string; to?: string; lastDays?: number };
+	filters: {
+		serviceIds?: number[];
+		lines?: string[];
+		ownerIds?: string[];
+		statuses?: string[];
+		customerType?: CustomerType;
+		franchisee?: boolean;
+	};
+};
+export type ViewGroup = { key: string; label: string; value: number; count: number };
+export type ViewResult = {
+	groups: ViewGroup[];
+	total: number;
+	count: number;
+	drill?: { id: number | string; label: string; link: string; amount: number | null }[];
+};
+export type SavedView = {
+	id: string;
+	name: string;
+	shared: boolean;
+	pinned: boolean;
+	config: ViewConfig;
+	owner: UserSummary;
+	updatedAt: string;
+};
+
+export type CascadeBucket = { count: number; amount: number };
+export type Cascade = {
+	month: string;
+	start: CascadeBucket;
+	entered: CascadeBucket;
+	won: CascadeBucket;
+	lost: CascadeBucket;
+	postponed: CascadeBucket;
+	end: CascadeBucket;
+	postponementRate: number;
+	expectedInMonth: number;
 };

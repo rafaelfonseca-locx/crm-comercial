@@ -17,7 +17,12 @@ export type NotificationType =
 	| "CONTRACT_SIGNED"
 	| "CONTRACT_STALLED"
 	| "PROPOSAL_NO_RESPONSE"
-	| "WEEKLY_REPORT";
+	| "WEEKLY_REPORT"
+	| "BIRTHDAY"
+	| "PARTNERSHIP_ANNIVERSARY"
+	| "PORTFOLIO_NEXT_STEP"
+	| "PROSPECT_HANDOFF"
+	| "INBOUND_LEAD";
 
 /** Tipos que também vão por e-mail (se a pessoa quiser e o SMTP estiver configurado). */
 const EMAIL_TYPES: NotificationType[] = ["DEAL_ASSIGNED", "TASK_ASSIGNED", "DRAFT_REQUESTED", "CONTRACT_SIGNED"];

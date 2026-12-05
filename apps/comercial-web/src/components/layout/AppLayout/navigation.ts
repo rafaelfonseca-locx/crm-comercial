@@ -1,15 +1,18 @@
 import {
 	Building2,
 	CalendarClock,
+	ChartColumn,
 	ClipboardList,
 	FileSignature,
 	Gauge,
+	HeartPulse,
 	KanbanSquare,
 	type LucideIcon,
 	Package,
 	Rows3,
 	Settings,
 	Target,
+	Telescope,
 	Users,
 } from "lucide-react";
 
@@ -25,7 +28,13 @@ export const NAVIGATION: NavSection[] = [
 			{ id: "deals", label: "Negócios", to: "/negocios", icon: Rows3 },
 			{ id: "companies", label: "Empresas", to: "/empresas", icon: Building2 },
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
+			{ id: "prospects", label: "Prospecção", to: "/prospeccao", icon: Telescope },
+			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
 		],
+	},
+	{
+		title: "Clientes",
+		items: [{ id: "portfolio", label: "Carteira", to: "/carteira", icon: HeartPulse }],
 	},
 	{
 		title: "Contratos",

@@ -14,9 +14,12 @@ import { DealsPage } from "./pages/DealsPage";
 import { GoalsPage } from "./pages/GoalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PipelinePage } from "./pages/PipelinePage";
+import { PortfolioPage } from "./pages/PortfolioPage";
+import { ProspectsPage } from "./pages/ProspectsPage";
 import { ServicesPage } from "./pages/ServicesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TeamPage } from "./pages/TeamPage";
+import { ViewsPage } from "./pages/ViewsPage";
 import { WeeklyReportPage } from "./pages/WeeklyReportPage";
 
 function ProtectedRoutes() {
@@ -46,6 +49,9 @@ export function App() {
 						<Route path="contratos" element={<ContractsPage />} />
 						<Route path="relatorio" element={<WeeklyReportPage />} />
 						<Route path="configuracoes" element={<SettingsPage />} />
+						<Route path="carteira" element={<PortfolioPage />} />
+						<Route path="prospeccao" element={<ProspectsPage />} />
+						<Route path="visoes" element={<ViewsPage />} />
 						<Route path="*" element={<Navigate to="/" replace />} />
 					</Route>
 				</Routes>

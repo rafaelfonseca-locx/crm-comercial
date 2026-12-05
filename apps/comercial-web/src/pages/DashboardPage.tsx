@@ -2,8 +2,10 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { StageChip, formatMonth } from "@/features/deals/components";
 import { DECLINE_LABELS, STAGE_META } from "@/features/deals/constants";
+import { MEETING_KIND_LABELS } from "@/features/deals/constants";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import {
@@ -12,6 +14,8 @@ import {
 	useGetSellerDashboardQuery,
 	useGetUsersQuery,
 } from "@/store/api/endpoints";
+import { useGetCascadeQuery } from "@/store/api/growthApi";
+import type { MeetingKind } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate } from "@/utils/formatters";
 import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -30,6 +34,16 @@ import { ChevronLeft, ChevronRight, LayoutDashboard } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link } from "react-router";
+
+/** Link de drill-down: abre a lista de negócios já filtrada. */
+function Drill({ to, children }: { to: Record<string, string | undefined>; children: ReactNode }) {
+	const params = new URLSearchParams(Object.entries(to).filter((e): e is [string, string] => !!e[1]));
+	return (
+		<Link to={`/negocios?${params}`} className="hover:underline" title="Ver os negócios">
+			{children}
+		</Link>
+	);
+}
 
 type View = "seller" | "manager" | "director";
 
@@ -212,14 +226,19 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
 				<Stat label="Negócios criados no período" value={d.cohort.created} />
-				<Stat label="Ganhos" value={d.cohort.won} />
-				<Stat label="Declinados" value={d.cohort.declined} />
+				<Stat label="Ganhos" value={<Drill to={{ status: "WON", ownerId, label: "Ganhos" }}>{d.cohort.won}</Drill>} />
+				<Stat
+					label="Declinados"
+					value={<Drill to={{ status: "DECLINED", ownerId, label: "Declinados" }}>{d.cohort.declined}</Drill>}
+				/>
 			</div>
 			<Card title="Funil (negócios em andamento)">
 				<div className="flex flex-col gap-2">
 					{d.funnel.map((f) => (
 						<div key={f.stage} className="grid grid-cols-[150px_1fr_auto] items-center gap-3 text-sm">
-							<span>{STAGE_META[f.stage].label}</span>
+							<Drill to={{ stage: f.stage, status: "OPEN", ownerId, label: STAGE_META[f.stage].label }}>
+								{STAGE_META[f.stage].label}
+							</Drill>
 							<div className="h-6 rounded bg-gray-500/10 overflow-hidden">
 								<div
 									className="h-full rounded"
@@ -319,6 +338,83 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						)}
 					/>
 				</Card>
+				<Card title="Reuniões por executivo">
+					<Table size="small">
+						<TableHead>
+							<TableRow>
+								<TableCell>Executivo</TableCell>
+								<TableCell align="right">Total</TableCell>
+								<TableCell align="right">Online</TableCell>
+								<TableCell align="right">Presencial</TableCell>
+								<TableCell>Por tipo</TableCell>
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{d.meetingsByUser.map((m) => (
+								<TableRow key={m.user.id}>
+									<TableCell>
+										<div className="flex items-center gap-2">
+											<UserAvatar user={m.user} size={22} />
+											{m.user.name}
+										</div>
+									</TableCell>
+									<TableCell align="right">{m.total}</TableCell>
+									<TableCell align="right">{m.online}</TableCell>
+									<TableCell align="right">{m.inPerson}</TableCell>
+									<TableCell className="text-xs">
+										{Object.entries(m.byKind)
+											.filter(([, n]) => n > 0)
+											.map(([k, n]) => `${MEETING_KIND_LABELS[k as MeetingKind] ?? k}: ${n}`)
+											.join(" · ") || "-"}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</Card>
+				<Card title="Conversão por origem do lead">
+					<Table size="small">
+						<TableHead>
+							<TableRow>
+								<TableCell>Origem</TableCell>
+								<TableCell align="right">Criados</TableCell>
+								<TableCell align="right">Ganhos</TableCell>
+								<TableCell align="right">Declinados</TableCell>
+								<TableCell align="right">Conversão</TableCell>
+								<TableCell align="right">Valor ganho</TableCell>
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{d.bySource.map((s) => (
+								<TableRow key={s.source}>
+									<TableCell>{s.source}</TableCell>
+									<TableCell align="right">{s.created}</TableCell>
+									<TableCell align="right">{s.won}</TableCell>
+									<TableCell align="right">{s.declined}</TableCell>
+									<TableCell align="right">{s.rate === null ? "-" : formatPercent(s.rate)}</TableCell>
+									<TableCell align="right">{formatCompactCurrency(s.wonAmount)}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</Card>
+				<Card title={`Contratos pendentes de assinatura (${d.contractsPending.length})`}>
+					<SimpleList
+						items={d.contractsPending}
+						empty="Nenhum contrato pendente"
+						render={(c) => (
+							<div key={c.id} className="py-2 text-sm flex justify-between items-center gap-2">
+								<Link to={`/contratos?id=${c.id}`} className="hover:underline font-semibold truncate">
+									{c.company.name}
+								</Link>
+								<span className="whitespace-nowrap text-xs">
+									{CONTRACT_STAGE_META[c.stage]?.label ?? c.stage} ·{" "}
+									<span className={c.daysInStage > 10 ? "text-red-600 font-semibold" : ""}>{c.daysInStage} dias</span>
+								</span>
+							</div>
+						)}
+					/>
+				</Card>
 				<Card title="Previsão de fechamento adiada 2 vezes ou mais">
 					<SimpleList
 						items={d.postponed}
@@ -342,6 +438,74 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 }
 
 // ---------------------------------------------------------------- Diretoria
+
+/** Cascata do pipeline no mês: início + entradas - ganhos - perdas - adiamentos = fim. */
+function CascadeCard() {
+	const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+	const { data } = useGetCascadeQuery({ month });
+	const c = data?.data;
+	const steps = c
+		? [
+				{ label: "Início do mês", value: c.start, sign: "", color: "#64748b" },
+				{ label: "Entraram", value: c.entered, sign: "+", color: "#0ea5e9" },
+				{ label: "Ganhos", value: c.won, sign: "−", color: "#16a34a", drill: { status: "WON", label: "Ganhos" } },
+				{
+					label: "Perdidos",
+					value: c.lost,
+					sign: "−",
+					color: "#dc2626",
+					drill: { status: "DECLINED", label: "Declinados" },
+				},
+				{ label: "Adiados", value: c.postponed, sign: "−", color: "#f59e0b" },
+				{ label: "Fim do mês", value: c.end, sign: "=", color: "#334155" },
+			]
+		: [];
+	const max = Math.max(1, ...steps.map((s) => s.value.amount));
+	return (
+		<Card
+			title="Cascata do pipeline no mês"
+			action={
+				<TextField
+					type="month"
+					size="small"
+					value={month}
+					onChange={(e) => setMonth(e.target.value)}
+					className="w-40"
+				/>
+			}
+		>
+			{!c ? (
+				<LoadingContent />
+			) : (
+				<>
+					<div className="flex flex-col gap-2">
+						{steps.map((s) => (
+							<div key={s.label} className="grid grid-cols-[120px_1fr_auto] items-center gap-3 text-sm">
+								<span>
+									{s.sign} {s.label}
+								</span>
+								<div className="h-5 rounded bg-gray-500/10 overflow-hidden">
+									<div
+										className="h-full rounded"
+										style={{ width: `${(s.value.amount / max) * 100}%`, background: s.color }}
+									/>
+								</div>
+								<span className="whitespace-nowrap text-right">
+									{s.drill ? <Drill to={s.drill}>{s.value.count}</Drill> : s.value.count} ·{" "}
+									{formatCompactCurrency(s.value.amount)}
+								</span>
+							</div>
+						))}
+					</div>
+					<Typography variant="body2" color="text.secondary">
+						Taxa de adiamento: <b>{formatPercent(c.postponementRate)}</b> dos {c.expectedInMonth} negócios previstos
+						para o mês tiveram a previsão empurrada para frente.
+					</Typography>
+				</>
+			)}
+		</Card>
+	);
+}
 
 function DirectorView() {
 	const [year, setYear] = useState(new Date().getFullYear());
@@ -374,6 +538,7 @@ function DirectorView() {
 				<Stat label="Pipeline em aberto" value={formatCompactCurrency(d.totals.pipeline)} />
 				<Stat label="Pipeline ponderado" value={formatCompactCurrency(d.totals.weightedPipeline)} />
 			</div>
+			<CascadeCard />
 			<Card
 				title="Meta x realizado por mês"
 				action={

@@ -35,6 +35,8 @@ export type DealFilters = {
 	search?: string;
 	companyId?: number;
 	mine?: boolean;
+	archived?: boolean;
+	stage?: string;
 };
 
 export type DealInput = {

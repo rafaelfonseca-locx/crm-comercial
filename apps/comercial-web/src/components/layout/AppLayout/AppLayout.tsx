@@ -1,3 +1,4 @@
+import { WelcomeTour } from "@/components/ui/WelcomeTour";
 import { DealDialogsProvider } from "@/features/deals/DealDialogsProvider";
 import { ChangePasswordDialog } from "@/features/layout/AccountDialogs";
 import { useAuth } from "@/hooks/useAuth";
@@ -64,6 +65,7 @@ export function AppLayout() {
 				</div>
 			</div>
 			<ChangePasswordDialog open={!!user?.mustChangePassword} />
+			{!user?.mustChangePassword && <WelcomeTour />}
 		</DealDialogsProvider>
 	);
 }

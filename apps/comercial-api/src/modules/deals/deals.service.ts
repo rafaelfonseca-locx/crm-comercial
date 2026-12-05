@@ -131,7 +131,10 @@ export type UpdateDealInput = Partial<Omit<CreateDealInput, "companyId" | "stage
 };
 
 export async function updateDeal(dealId: number, input: UpdateDealInput, user: AuthUser) {
-	const current = await prisma.deal.findUnique({ where: { id: dealId }, include: { service: true } });
+	const current = await prisma.deal.findUnique({
+		where: { id: dealId },
+		include: { service: true, owner: { select: { name: true } } },
+	});
 	if (!current) throw notFound("Negócio");
 	const data: Prisma.DealUncheckedUpdateInput = {};
 	const { pricing: rawPricing, serviceId, expectedMonth, ...rest } = input;
@@ -164,6 +167,8 @@ export async function updateDeal(dealId: number, input: UpdateDealInput, user: A
 		// Conta os adiamentos: mês previsto empurrado para depois
 		if (current.expectedMonth && next && next.getTime() > current.expectedMonth.getTime())
 			data.expectedMonthChanges = { increment: 1 };
+		if ((current.expectedMonth?.getTime() ?? null) !== (next?.getTime() ?? null))
+			data.forecastChanges = { create: { fromMonth: current.expectedMonth, toMonth: next, userId: user.id } };
 	}
 
 	const deal = await prisma.deal.update({
@@ -171,24 +176,160 @@ export async function updateDeal(dealId: number, input: UpdateDealInput, user: A
 		data,
 		include: { company: { select: { name: true } }, service: { select: { name: true } } },
 	});
-	if (input.ownerId && input.ownerId !== current.ownerId) {
-		await prisma.activity.create({
-			data: {
-				dealId,
-				type: "SYSTEM",
-				title: "Responsável alterado",
-				authorId: user.id,
-				completedAt: new Date(),
-			},
-		});
-		notifySafely([input.ownerId], {
-			type: "DEAL_ASSIGNED",
-			title: `Negócio passado para você: ${dealTitle(deal)}`,
-			dealId,
-			actorId: user.id,
-		});
-	}
+	if (input.ownerId && input.ownerId !== current.ownerId)
+		await registerHandoff(dealId, input.ownerId, user, current.owner?.name);
 	return deal;
+}
+
+const fmtDate = (d: Date | null | undefined) =>
+	d ? d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—";
+const fmtMoney = (v: unknown) =>
+	Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+
+/** Monta o resumo de passagem de bastão: situação, contato, tarefas abertas e últimas anotações. */
+export async function buildHandoffNote(dealId: number) {
+	const deal = await prisma.deal.findUnique({
+		where: { id: dealId },
+		include: {
+			company: { select: { name: true } },
+			service: { select: { name: true } },
+			contact: { select: { name: true, phone: true, email: true } },
+			owner: { select: { name: true } },
+			activities: {
+				where: {
+					OR: [
+						{ completedAt: null, dueAt: { not: null } },
+						{ type: { in: ["NOTE", "CALL", "MEETING", "EMAIL", "WHATSAPP"] } },
+					],
+				},
+				orderBy: { createdAt: "desc" },
+				take: 20,
+				select: { type: true, title: true, body: true, dueAt: true, completedAt: true, createdAt: true },
+			},
+		},
+	});
+	if (!deal) throw notFound("Negócio");
+	const open = deal.activities.filter((a) => !a.completedAt && a.dueAt);
+	const notes = deal.activities.filter((a) => a.completedAt || !a.dueAt).slice(0, 3);
+	const lines = [
+		`Etapa: ${STAGE_LABELS[deal.stage]} · Situação: ${STATUS_LABELS[deal.status]}`,
+		`Valor estimado: ${fmtMoney(deal.amount)} · Mês previsto: ${deal.expectedMonth ? deal.expectedMonth.toISOString().slice(0, 7) : "—"}`,
+		`Contato: ${deal.contact ? [deal.contact.name, deal.contact.phone, deal.contact.email].filter(Boolean).join(" · ") : "sem contato principal"}`,
+		`Último contato: ${fmtDate(deal.lastContactAt)} · Reunião: ${fmtDate(deal.meetingAt)} · Proposta enviada: ${fmtDate(deal.proposalSentAt)}`,
+	];
+	if (deal.assumptions) lines.push(`Premissas: ${deal.assumptions.slice(0, 400)}`);
+	lines.push(
+		open.length
+			? `Tarefas abertas: ${open.map((a) => `${a.title ?? a.type} (${fmtDate(a.dueAt)})`).join("; ")}`
+			: "Tarefas abertas: nenhuma",
+	);
+	if (notes.length)
+		lines.push(
+			`Últimos registros: ${notes.map((a) => `${fmtDate(a.createdAt)} ${a.title ?? ""} ${a.body ? `- ${a.body.slice(0, 160)}` : ""}`.trim()).join(" | ")}`,
+		);
+	return { deal, text: lines.join("\n") };
+}
+
+/** Troca de responsável: registra a nota de passagem de bastão, passa as tarefas abertas e avisa o novo dono. */
+export async function registerHandoff(dealId: number, toOwnerId: string, user: AuthUser, fromName?: string | null) {
+	const { deal, text } = await buildHandoffNote(dealId);
+	const to = await prisma.user.findUnique({ where: { id: toOwnerId }, select: { name: true } });
+	await prisma.activity.create({
+		data: {
+			dealId,
+			type: "NOTE",
+			title: `Passagem de bastão: ${fromName ?? "sem responsável"} → ${to?.name ?? "novo responsável"}`,
+			body: text,
+			authorId: user.id,
+			completedAt: new Date(),
+		},
+	});
+	await prisma.activity.updateMany({
+		where: { dealId, completedAt: null, dueAt: { not: null } },
+		data: { assigneeId: toOwnerId },
+	});
+	notifySafely([toOwnerId], {
+		type: "DEAL_ASSIGNED",
+		title: `Negócio passado para você: ${dealTitle(deal)}`,
+		body: text,
+		dealId,
+		actorId: user.id,
+	});
+}
+
+export async function archiveDeal(dealId: number, user: AuthUser) {
+	const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { id: true, archivedAt: true } });
+	if (!deal) throw notFound("Negócio");
+	if (deal.archivedAt) return deal;
+	return prisma.deal.update({
+		where: { id: dealId },
+		data: {
+			archivedAt: new Date(),
+			activities: {
+				create: { type: "SYSTEM", title: "Negócio arquivado", authorId: user.id, completedAt: new Date() },
+			},
+		},
+	});
+}
+
+export async function restoreDeal(dealId: number, user: AuthUser) {
+	const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { id: true } });
+	if (!deal) throw notFound("Negócio");
+	return prisma.deal.update({
+		where: { id: dealId },
+		data: {
+			archivedAt: null,
+			activities: {
+				create: { type: "SYSTEM", title: "Negócio restaurado", authorId: user.id, completedAt: new Date() },
+			},
+		},
+	});
+}
+
+export type BulkInput = {
+	ids: number[];
+	action: "owner" | "standBy" | "expectedMonth" | "archive" | "reopen";
+	ownerId?: string;
+	expectedMonth?: Date | null;
+	until?: Date | null;
+	note?: string | null;
+};
+
+/** Aplica a mesma ação em vários negócios. Erros individuais não param o lote. */
+export async function bulkUpdateDeals(input: BulkInput, user: AuthUser) {
+	if (input.action === "owner" && !input.ownerId) throw new HttpError(400, "Escolha o novo responsável");
+	if (input.action === "expectedMonth" && input.expectedMonth === undefined)
+		throw new HttpError(400, "Escolha o mês previsto");
+	let done = 0;
+	const errors: { id: number; message: string }[] = [];
+	const owners = new Map(
+		(
+			await prisma.deal.findMany({
+				where: { id: { in: input.ids } },
+				select: { id: true, owner: { select: { name: true } } },
+			})
+		).map((d) => [d.id, d.owner?.name ?? null]),
+	);
+	for (const id of input.ids) {
+		try {
+			if (input.action === "owner" && input.ownerId) {
+				await prisma.deal.update({ where: { id }, data: { ownerId: input.ownerId } });
+				await registerHandoff(id, input.ownerId, user, owners.get(id));
+			} else if (input.action === "standBy") {
+				await changeStatus(id, { status: "STAND_BY", until: input.until ?? null, note: input.note ?? null }, user);
+			} else if (input.action === "reopen") {
+				await changeStatus(id, { status: "OPEN", note: input.note ?? null }, user);
+			} else if (input.action === "expectedMonth") {
+				await updateDeal(id, { expectedMonth: input.expectedMonth ?? null }, user);
+			} else if (input.action === "archive") {
+				await archiveDeal(id, user);
+			}
+			done++;
+		} catch (error) {
+			errors.push({ id, message: error instanceof Error ? error.message : "Erro" });
+		}
+	}
+	return { done, errors };
 }
 
 export async function moveStage(dealId: number, toStage: DealStage, user: AuthUser) {
@@ -244,6 +385,11 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 			throw new HttpError(422, `Para marcar como ganho, preencha: ${missing.join(", ")}`, { missing });
 		Object.assign(data, { wonAt: now, closedAt: now, declineReason: null, declineNote: null });
 		title = "Negócio ganho";
+		// Primeiro ganho: a empresa entra na carteira de clientes
+		await prisma.company.updateMany({
+			where: { id: deal.companyId, customerSince: null },
+			data: { customerSince: now, health: "HEALTHY", healthUpdatedAt: now },
+		});
 	} else if (input.status === "DECLINED") {
 		if (!input.reason) throw new HttpError(400, "Escolha o motivo");
 		if (input.reason === "OTHER" && !input.note?.trim()) throw new HttpError(400, "Descreva o motivo");

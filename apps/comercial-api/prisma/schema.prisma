@@ -120,18 +120,24 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  companies      Company[]
-  deals          Deal[]
-  activities     Activity[]       @relation("ActivityAuthor")
-  assignedTasks  Activity[]       @relation("ActivityAssignee")
-  stageEvents    DealStageEvent[]
-  proposals      Proposal[]
-  notifications  Notification[]
-  googleAccount  GoogleAccount?
-  contractsOwned Contract[]       @relation("ContractOwner")
-  contractsLegal Contract[]       @relation("ContractLegal")
-  contractEvents ContractEvent[]
-  documents      Document[]
+  companies         Company[]
+  deals             Deal[]
+  activities        Activity[]           @relation("ActivityAuthor")
+  assignedTasks     Activity[]           @relation("ActivityAssignee")
+  stageEvents       DealStageEvent[]
+  proposals         Proposal[]
+  notifications     Notification[]
+  googleAccount     GoogleAccount?
+  contractsOwned    Contract[]           @relation("ContractOwner")
+  contractsLegal    Contract[]           @relation("ContractLegal")
+  contractEvents    ContractEvent[]
+  documents         Document[]
+  prospectsOwned    Prospect[]           @relation("ProspectOwner")
+  prospectsReceived Prospect[]           @relation("ProspectExecutive")
+  prospectAttempts  ProspectAttempt[]
+  healthEvents      CompanyHealthEvent[]
+  forecastChanges   DealForecastChange[]
+  savedViews        SavedView[]
 }
 
 model Company {
@@ -153,10 +159,20 @@ model Company {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  contacts  Contact[]
-  deals     Deal[]
-  contracts Contract[]
-  documents Document[]
+  // Carteira (M11): cliente desde o primeiro ganho; saúde, ação e próximo passo
+  customerSince   DateTime?
+  health          CustomerHealth?
+  healthAction    String?
+  nextStep        String?
+  nextStepAt      DateTime?
+  healthUpdatedAt DateTime?
+
+  contacts     Contact[]
+  deals        Deal[]
+  contracts    Contract[]
+  documents    Document[]
+  healthEvents CompanyHealthEvent[]
+  prospects    Prospect[]
 
   @@index([name])
 }
@@ -174,7 +190,8 @@ model Contact {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  deals Deal[]
+  deals     Deal[]
+  prospects Prospect[]
 
   @@index([companyId])
 }
@@ -193,7 +210,8 @@ model Service {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  deals Deal[]
+  deals     Deal[]
+  prospects Prospect[]
 }
 
 model Deal {
@@ -238,18 +256,23 @@ model Deal {
   lastContactAt  DateTime?
   // Chave da linha importada da planilha (evita duplicar ao reimportar)
   importRef      String?   @unique
+  // Negócio arquivado (some das listas, pode ser restaurado)
+  archivedAt     DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  activities  Activity[]
-  stageEvents DealStageEvent[]
-  proposals   Proposal[]
-  contract    Contract?
+  activities      Activity[]
+  stageEvents     DealStageEvent[]
+  proposals       Proposal[]
+  contract        Contract?
+  prospect        Prospect?
+  forecastChanges DealForecastChange[]
 
   @@index([status, stage])
   @@index([ownerId, status])
   @@index([companyId])
+  @@index([archivedAt])
 }
 
 // Histórico de etapas e situações: base da conversão e do tempo por etapa
@@ -463,4 +486,137 @@ model Document {
 
   @@index([companyId, kind])
   @@index([contractId, kind])
+}
+
+// ---------------------------------------------------------------- Fase 3: carteira, prospecção e painéis
+
+// Saúde do cliente na carteira (M11)
+enum CustomerHealth {
+  HEALTHY // Saudável
+  ADEQUATE_USE // Uso adequado
+  ATTENTION // Atenção
+  AT_RISK // Em risco
+  CANCELED // Cancelado
+}
+
+model CompanyHealthEvent {
+  id        String         @id @default(cuid())
+  companyId Int
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  health    CustomerHealth
+  action    String?
+  nextStep  String?
+  note      String?
+  userId    String?
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+// Prospecção do SDR (M5)
+enum ProspectStatus {
+  NEW // Na lista
+  CONTACTING // Em tentativa de contato
+  QUALIFIED // Qualificado, pronto para passar
+  HANDED_OFF // Passado ao executivo (vira negócio)
+  DISCARDED // Descartado
+}
+
+enum AttemptChannel {
+  CALL
+  WHATSAPP
+  EMAIL
+  LINKEDIN
+  VISIT
+  EVENT
+  OTHER
+}
+
+enum AttemptOutcome {
+  NO_ANSWER // Não atendeu
+  CALL_BACK // Pediu retorno
+  INTERESTED // Interessado
+  NOT_INTERESTED // Sem interesse
+  WRONG_CONTACT // Contato errado
+  MEETING_SET // Reunião marcada
+}
+
+model Prospect {
+  id            Int            @id @default(autoincrement())
+  companyId     Int
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId     Int?
+  contact       Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  // SDR responsável e executivo que recebe na passagem de bastão
+  ownerId       String?
+  owner         User?          @relation("ProspectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  executiveId   String?
+  executive     User?          @relation("ProspectExecutive", fields: [executiveId], references: [id], onDelete: SetNull)
+  serviceId     Int?
+  service       Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  // Ex.: "Clientes em expansão 2026", "Base fria", "Feira APAS"
+  category      String?
+  source        String?
+  status        ProspectStatus @default(NEW)
+  notes         String?
+  lastAttemptAt DateTime?
+  nextAttemptAt DateTime?
+  handedOffAt   DateTime?
+  discardReason String?
+  dealId        Int?           @unique
+  deal          Deal?          @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  importRef     String?        @unique
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  attempts ProspectAttempt[]
+
+  @@index([status, ownerId])
+  @@index([category])
+}
+
+model ProspectAttempt {
+  id         String         @id @default(cuid())
+  prospectId Int
+  prospect   Prospect       @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  channel    AttemptChannel
+  outcome    AttemptOutcome
+  note       String?
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+
+  @@index([prospectId, createdAt])
+}
+
+// Cada mudança do mês previsto: base da taxa de adiamento e da cascata do pipeline (T38)
+model DealForecastChange {
+  id        String    @id @default(cuid())
+  dealId    Int
+  deal      Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromMonth DateTime? @db.Date
+  toMonth   DateTime? @db.Date
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime  @default(now())
+
+  @@index([dealId])
+  @@index([createdAt])
+}
+
+// Construtor de visões (T37): assunto, medida, agrupamento, filtros e forma, salvos por pessoa
+model SavedView {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // Compartilhada com a equipe; "padrão" aparece para todos no início (publicada pela diretoria)
+  shared    Boolean  @default(false)
+  pinned    Boolean  @default(false)
+  config    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
 }

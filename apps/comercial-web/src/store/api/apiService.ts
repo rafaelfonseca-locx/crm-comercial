@@ -39,6 +39,9 @@ export const TAGS = [
 	"Document",
 	"Settings",
 	"Report",
+	"Portfolio",
+	"Prospect",
+	"View",
 ] as const;
 
 export const apiService = createApi({

@@ -3,9 +3,18 @@ import { z } from "zod";
 import type { Prisma } from "../../lib/db.js";
 import { notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireManager } from "../../middlewares/auth.js";
+import { isManager, requireManager } from "../../middlewares/auth.js";
 import { dealDetailInclude, dealListInclude } from "./deals.include.js";
-import { changeStatus, createDeal, moveStage, requirementsFor, updateDeal } from "./deals.service.js";
+import {
+	archiveDeal,
+	bulkUpdateDeals,
+	changeStatus,
+	createDeal,
+	moveStage,
+	requirementsFor,
+	restoreDeal,
+	updateDeal,
+} from "./deals.service.js";
 
 export const dealsRouter = Router();
 
@@ -70,6 +79,10 @@ dealsRouter.get("/", async (req, res) => {
 		(STATUSES as readonly string[]).includes(s),
 	);
 	where.status = { in: statuses.length ? statuses : ["OPEN", "STAND_BY"] };
+	if (q.archived === "true") {
+		where.archivedAt = { not: null };
+		if (!statuses.length) where.status = undefined;
+	}
 	if (q.ownerId) where.ownerId = q.ownerId === "none" ? null : String(q.ownerId);
 	if (q.mine === "true") where.ownerId = req.user.id;
 	if (q.serviceId) where.serviceId = Number(q.serviceId);
@@ -140,7 +153,36 @@ dealsRouter.post("/:id/status", async (req, res) => {
 	return ok(res, await changeStatus(Number(req.params.id), body, req.user));
 });
 
+const bulkSchema = z.object({
+	ids: z.array(z.coerce.number().int()).min(1, "Selecione ao menos um negócio").max(500),
+	action: z.enum(["owner", "standBy", "expectedMonth", "archive", "reopen"]),
+	ownerId: z.string().optional(),
+	expectedMonth: z.coerce.date().nullish(),
+	until: z.coerce.date().nullish(),
+	note: nullableText(2000),
+});
+
+/** Ações em lote na lista de negócios: transferir, stand by, mês previsto, arquivar, reabrir. */
+dealsRouter.post("/bulk", async (req, res) => {
+	const body = parse(bulkSchema, req.body);
+	if ((body.action === "owner" || body.action === "archive") && !isManager(req.user))
+		return res.status(403).json({ success: false, message: "Apenas gestores podem fazer esta ação em lote" });
+	return ok(res, await bulkUpdateDeals(body, req.user));
+});
+
+/** Arquiva o negócio (não apaga). Ele some das listas e pode ser restaurado. */
 dealsRouter.delete("/:id", requireManager, async (req, res) => {
-	await prisma.deal.delete({ where: { id: Number(req.params.id) } });
-	return ok(res, { ok: true });
+	const id = Number(req.params.id);
+	if (req.query.definitivo === "true") {
+		const deal = await prisma.deal.findFirst({ where: { id, archivedAt: { not: null } }, select: { id: true } });
+		if (!deal) return res.status(409).json({ success: false, message: "Arquive o negócio antes de excluir de vez" });
+		await prisma.deal.delete({ where: { id } });
+		return ok(res, { ok: true, deleted: true });
+	}
+	await archiveDeal(id, req.user);
+	return ok(res, { ok: true, archived: true });
+});
+
+dealsRouter.post("/:id/restore", requireManager, async (req, res) => {
+	return ok(res, await restoreDeal(Number(req.params.id), req.user));
 });

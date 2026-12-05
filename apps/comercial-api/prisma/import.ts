@@ -24,9 +24,10 @@ import {
  *   npm run comercial:db:import -- planilha.xlsx                 → só mostra o que faria (nada é gravado)
  *   npm run comercial:db:import -- planilha.xlsx --aplicar       → grava
  *   --ano 2026                                                  → ano do "mês previsto" escrito por extenso (padrão: ano atual)
- *   --partes empresas,negocios,contratos                        → escolhe o que importar (padrão: tudo)
+ *   --partes empresas,negocios,contratos,prospeccao,carteira,eventos → escolhe o que importar (padrão: tudo)
  *
- * Abas lidas: LEADS, CLIENTES e SDR (empresas e contatos); RENEGOCIAÇÃO, RECOVERY, LAUDOS E BROKER, SISTEMA,
+ * Abas lidas: LEADS, CLIENTES e SDR (empresas e contatos; SDR também vira a fila de prospecção e
+ * CLIENTES marca a carteira); RENEGOCIAÇÃO, RECOVERY, LAUDOS E BROKER, SISTEMA,
  * EXPANSÃO, B.I. + CUSTOMIZAÇÃO, GFI e OUTROS (negócios); ASSINATURA DE CONTRATOS (esteira de contratos).
  * A aba RE PATRIMONIAL fica de fora. Reimportar não duplica: cada linha ganha uma chave.
  * A planilha tem dados pessoais: guarde-a fora do repositório.
@@ -39,7 +40,11 @@ const apply = args.includes("--aplicar");
 const yearArg = args.indexOf("--ano");
 const defaultYear = yearArg >= 0 ? Number(args[yearArg + 1]) : new Date().getFullYear();
 const partsArg = args.indexOf("--partes");
-const parts = new Set(partsArg >= 0 ? args[partsArg + 1].split(",") : ["empresas", "negocios", "contratos"]);
+const parts = new Set(
+	partsArg >= 0
+		? args[partsArg + 1].split(",")
+		: ["empresas", "negocios", "contratos", "prospeccao", "carteira", "eventos"],
+);
 
 const COMPANY_TABS = ["LEADS", "CLIENTES", "SDR"];
 const DEAL_TABS = [
@@ -61,6 +66,11 @@ const report = {
 	dealsUpdated: 0,
 	contractsCreated: 0,
 	contractsUpdated: 0,
+	prospectsCreated: 0,
+	prospectsUpdated: 0,
+	customersMarked: 0,
+	eventsCreated: 0,
+	eventsUpdated: 0,
 	skipped: 0,
 	unknownUsers: new Map<string, number>(),
 	otherServices: new Map<string, number>(),
@@ -405,6 +415,112 @@ async function importContracts(wb: ExcelJS.Workbook) {
 	}
 }
 
+/** Aba SDR: cada linha vira um prospect da fila de prospecção. */
+async function importProspects(wb: ExcelJS.Workbook) {
+	const ws = tab(wb, "SDR");
+	if (!ws) return;
+	const rows = sheetRows(ws).map((r) => r.map(cellText));
+	const h = findHeader(rows, ["Responsável", "Cliente"]);
+	if (h < 0) return;
+	const header = rows[h];
+	const col = {
+		owner: columnIndex(header, "Responsável"),
+		executive: columnIndex(header, "Executivo responsável"),
+		company: columnIndex(header, "Cliente", "Empresa"),
+		segment: columnIndex(header, "Segmento"),
+		qty: columnIndex(header, "Qtde"),
+		contact: columnIndex(header, "Nome"),
+		status: columnIndex(header, "Status"),
+		category: columnIndex(header, "Categoria"),
+		notes: columnIndex(header, "Obs"),
+	};
+	const seen = new Map<string, number>();
+	for (const row of rows.slice(h + 1)) {
+		const companyName = row[col.company];
+		if (!companyName) continue;
+		const base = hash("sdr", companyName, row[col.contact] ?? "");
+		const n = (seen.get(base) ?? 0) + 1;
+		seen.set(base, n);
+		const importRef = `sdr:${base}:${n}`;
+		const cid = await companyId(companyName, {
+			segment: row[col.segment],
+			contractsQty: cellNumber(row[col.qty]),
+		});
+		const statusText = normalize(row[col.status] ?? "");
+		const status = statusText.includes("negocia")
+			? "QUALIFIED"
+			: statusText.includes("contato")
+				? "CONTACTING"
+				: statusText.includes("descart") || statusText.includes("sem interesse")
+					? "DISCARDED"
+					: "NEW";
+		// A coluna "Categoria" da planilha costuma trazer o histórico de contatos: vai para as observações
+		const category = row[col.category] && row[col.category].length <= 40 ? row[col.category] : null;
+		const notes = [category ? "" : row[col.category], row[col.notes]].filter(Boolean).join("\n\n") || null;
+		const exists = await prisma.prospect.findUnique({ where: { importRef }, select: { id: true } });
+		if (exists) report.prospectsUpdated++;
+		else report.prospectsCreated++;
+		if (!apply || cid < 0) continue;
+		const contact = row[col.contact]
+			? await prisma.contact.findFirst({
+					where: { companyId: cid, name: { equals: row[col.contact], mode: "insensitive" } },
+					select: { id: true },
+				})
+			: null;
+		const data = {
+			companyId: cid,
+			contactId: contact?.id ?? null,
+			ownerId: owner(row[col.owner]),
+			executiveId: owner(row[col.executive]),
+			category,
+			source: "Planilha SDR",
+			status: status as "NEW" | "CONTACTING" | "QUALIFIED" | "DISCARDED",
+			notes,
+		};
+		await prisma.prospect.upsert({ where: { importRef }, create: { ...data, importRef }, update: data });
+	}
+}
+
+/** Aba CLIENTES: marca as empresas como clientes da carteira (Inativo vira "Cancelado"). */
+async function importCustomers(wb: ExcelJS.Workbook) {
+	const ws = tab(wb, "CLIENTES");
+	if (!ws) return;
+	const rows = sheetRows(ws).map((r) => r.map(cellText));
+	const h = findHeader(rows, ["Responsável", "Empresa"]);
+	if (h < 0) return;
+	const header = rows[h];
+	const col = {
+		owner: columnIndex(header, "Responsável"),
+		company: columnIndex(header, "Empresa", "Cliente"),
+		segment: columnIndex(header, "Segmento"),
+		status: columnIndex(header, "Status"),
+		notes: columnIndex(header, "Observações", "Obs"),
+	};
+	const now = new Date();
+	for (const row of rows.slice(h + 1)) {
+		const companyName = row[col.company];
+		if (!companyName) continue;
+		const cid = await companyId(companyName, { segment: row[col.segment], ownerId: owner(row[col.owner]) });
+		report.customersMarked++;
+		if (!apply || cid < 0) continue;
+		const company = await prisma.company.findUnique({
+			where: { id: cid },
+			select: { customerSince: true, health: true, healthAction: true, ownerId: true },
+		});
+		const inactive = normalize(row[col.status] ?? "").startsWith("inativ");
+		await prisma.company.update({
+			where: { id: cid },
+			data: {
+				customerSince: company?.customerSince ?? now,
+				health: inactive ? "CANCELED" : (company?.health ?? "HEALTHY"),
+				healthUpdatedAt: company?.health ? undefined : now,
+				healthAction: company?.healthAction ?? (row[col.notes] || null),
+				ownerId: company?.ownerId ?? owner(row[col.owner]),
+			},
+		});
+	}
+}
+
 async function main() {
 	if (!file) {
 		console.error("Informe o arquivo: npm run comercial:db:import -- planilha.xlsx [--aplicar] [--ano 2026]");
@@ -416,12 +532,16 @@ async function main() {
 	if (parts.has("empresas")) await importCompanies(wb);
 	if (parts.has("negocios")) await importDeals(wb);
 	if (parts.has("contratos")) await importContracts(wb);
+	if (parts.has("prospeccao")) await importProspects(wb);
+	if (parts.has("carteira")) await importCustomers(wb);
 
 	console.info(apply ? "\nImportação gravada:" : "\nSimulação (nada foi gravado; use --aplicar para gravar):");
 	console.info(`  Empresas novas: ${report.companiesCreated}`);
 	console.info(`  Contatos novos: ${report.contactsCreated}`);
 	console.info(`  Negócios: ${report.dealsCreated} novos, ${report.dealsUpdated} atualizados`);
 	console.info(`  Contratos: ${report.contractsCreated} novos, ${report.contractsUpdated} atualizados`);
+	console.info(`  Prospecção (SDR): ${report.prospectsCreated} novos, ${report.prospectsUpdated} atualizados`);
+	console.info(`  Clientes da carteira marcados: ${report.customersMarked}`);
 	if (report.skipped) console.info(`  Linhas ignoradas: ${report.skipped}`);
 	if (report.otherServices.size)
 		console.info(

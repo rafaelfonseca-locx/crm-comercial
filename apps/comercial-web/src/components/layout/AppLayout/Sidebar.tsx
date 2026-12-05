@@ -1,4 +1,5 @@
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { resetWelcomeTour } from "@/components/ui/WelcomeTour";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { ROLE_LABELS } from "@/features/deals/constants";
 import { PreferencesDialog } from "@/features/layout/AccountDialogs";
@@ -20,7 +21,7 @@ import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useColorScheme } from "@mui/material/styles";
-import { ChevronsLeft, ChevronsRight, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Compass, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router";
 import { LocxLogo } from "./Brand";
@@ -255,6 +256,12 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarPro
 							<Settings size={18} strokeWidth={1.5} />
 						</ListItemIcon>
 						Preferências
+					</MenuItem>
+					<MenuItem onClick={resetWelcomeTour} dense>
+						<ListItemIcon>
+							<Compass size={18} strokeWidth={1.5} />
+						</ListItemIcon>
+						Ver o tour de novo
 					</MenuItem>
 					<MenuItem onClick={handleLogout} dense data-cy="logout">
 						<ListItemIcon>

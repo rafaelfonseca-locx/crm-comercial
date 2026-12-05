@@ -150,6 +150,38 @@ dashboardRouter.get("/manager", async (req, res) => {
 	]);
 	const deals = open.map(toPlain);
 	const events = cohort.flatMap((d) => d.stageEvents);
+	const [meetings, sources, signature] = await Promise.all([
+		prisma.activity.groupBy({
+			by: ["assigneeId", "meetingChannel", "meetingKind"],
+			where: {
+				type: "MEETING",
+				dueAt: { gte: since, lte: now },
+				...(ownerId ? { assigneeId: ownerId } : {}),
+			},
+			_count: { _all: true },
+		}),
+		prisma.deal.groupBy({
+			by: ["source", "status"],
+			where: { ...scope, createdAt: { gte: since } },
+			_count: { _all: true },
+			_sum: { amount: true },
+		}),
+		prisma.contract.findMany({
+			where: {
+				stage: { in: ["AWAITING_CLIENT", "AWAITING_LOCX", "CLAUSE_REVIEW", "INITIAL_REVIEW"] },
+				...(ownerId ? { ownerId } : {}),
+			},
+			select: {
+				id: true,
+				stage: true,
+				stageChangedAt: true,
+				company: { select: { name: true } },
+				owner: { select: { id: true, name: true, color: true } },
+			},
+			orderBy: { stageChangedAt: "asc" },
+		}),
+	]);
+	const sourceNames = [...new Set(sources.map((r) => r.source ?? "Não informado"))];
 	const overdue = await prisma.activity.groupBy({
 		by: ["assigneeId"],
 		where: { completedAt: null, dueAt: { lt: now }, deal: { status: "OPEN" } },
@@ -183,6 +215,43 @@ dashboardRouter.get("/manager", async (req, res) => {
 		postponed: deals
 			.filter((d) => d.expectedMonthChanges >= 2)
 			.sort((a, b) => b.expectedMonthChanges - a.expectedMonthChanges),
+		meetingsByUser: users
+			.map((user) => {
+				const rows = meetings.filter((m) => m.assigneeId === user.id);
+				const count = (filter: (m: (typeof rows)[number]) => boolean) =>
+					sum(rows.filter(filter).map((m) => m._count._all));
+				return {
+					user,
+					total: count(() => true),
+					online: count((m) => m.meetingChannel === "ONLINE"),
+					inPerson: count((m) => m.meetingChannel === "IN_PERSON"),
+					byKind: Object.fromEntries(
+						["PRESENTATION", "ALIGNMENT", "NEGOTIATION", "KICKOFF", "FOLLOW_UP", "OTHER"].map((k) => [
+							k,
+							count((m) => m.meetingKind === k),
+						]),
+					),
+				};
+			})
+			.filter((r) => r.total > 0)
+			.sort((a, b) => b.total - a.total),
+		bySource: sourceNames
+			.map((source) => {
+				const rows = sources.filter((r) => (r.source ?? "Não informado") === source);
+				const of = (status: string) => rows.find((r) => r.status === status);
+				const won = of("WON")?._count._all ?? 0;
+				const declined = of("DECLINED")?._count._all ?? 0;
+				return {
+					source,
+					created: sum(rows.map((r) => r._count._all)),
+					won,
+					declined,
+					wonAmount: Number(of("WON")?._sum.amount ?? 0),
+					rate: won + declined ? won / (won + declined) : null,
+				};
+			})
+			.sort((a, b) => b.created - a.created),
+		contractsPending: signature.map((c) => ({ ...c, daysInStage: daysSince(c.stageChangedAt, now) ?? 0 })),
 		activitiesByUser: users
 			.map((user) => {
 				const rows = activities.filter((a) => a.authorId === user.id);
@@ -305,5 +374,62 @@ dashboardRouter.get("/director", async (req, res) => {
 		declineReasons: declined
 			.map((r) => ({ reason: r.declineReason, count: r._count._all, amount: Number(r._sum.amount ?? 0) }))
 			.sort((a, b) => b.count - a.count),
+	});
+});
+
+/**
+ * Cascata do pipeline no mês (T38): começou com, entrou, ganhou, perdeu, adiou para depois e terminou com.
+ * Valores atuais dos negócios (o valor no início do mês não é guardado).
+ */
+dashboardRouter.get("/cascade", async (req, res) => {
+	requireManagerView(req.user);
+	const tz = env.APP_TIMEZONE;
+	const now = new Date();
+	const [y, m] = String(req.query.month ?? localMonthKey(now, tz))
+		.split("-")
+		.map(Number);
+	const { start, end } = localMonthRange(y, m, tz);
+	const monthDate = new Date(Date.UTC(y, m - 1, 1));
+	const ownerId = req.query.ownerId ? String(req.query.ownerId) : undefined;
+	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
+	const select = { id: true, amount: true } as const;
+	const [atStart, entered, won, lost, changes, expected] = await Promise.all([
+		prisma.deal.findMany({
+			where: { ...scope, createdAt: { lt: start }, OR: [{ closedAt: null }, { closedAt: { gte: start } }] },
+			select,
+		}),
+		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: start, lt: end } }, select }),
+		prisma.deal.findMany({ where: { ...scope, status: "WON", wonAt: { gte: start, lt: end } }, select }),
+		prisma.deal.findMany({ where: { ...scope, status: "DECLINED", closedAt: { gte: start, lt: end } }, select }),
+		prisma.dealForecastChange.findMany({
+			where: { createdAt: { gte: start, lt: end }, fromMonth: monthDate, deal: scope },
+			select: { dealId: true, toMonth: true, deal: { select } },
+		}),
+		prisma.deal.findMany({
+			where: { ...scope, OR: [{ expectedMonth: monthDate }, { forecastChanges: { some: { fromMonth: monthDate } } }] },
+			select,
+		}),
+	]);
+	const total = (list: { amount: unknown }[]) => sum(list.map((d) => Number(d.amount)));
+	const postponedDeals = [
+		...new Map(changes.filter((c) => !c.toMonth || c.toMonth > monthDate).map((c) => [c.dealId, c.deal])).values(),
+	];
+	const steps = {
+		start: { count: atStart.length, amount: total(atStart) },
+		entered: { count: entered.length, amount: total(entered) },
+		won: { count: won.length, amount: total(won) },
+		lost: { count: lost.length, amount: total(lost) },
+		postponed: { count: postponedDeals.length, amount: total(postponedDeals) },
+	};
+	return ok(res, {
+		month: `${y}-${String(m).padStart(2, "0")}`,
+		...steps,
+		end: {
+			count: steps.start.count + steps.entered.count - steps.won.count - steps.lost.count,
+			amount: steps.start.amount + steps.entered.amount - steps.won.amount - steps.lost.amount,
+		},
+		// Dos negócios previstos para o mês, quantos foram empurrados para depois
+		postponementRate: expected.length ? postponedDeals.length / expected.length : null,
+		expectedInMonth: expected.length,
 	});
 });
