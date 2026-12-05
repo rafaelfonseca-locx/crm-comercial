@@ -1,0 +1,56 @@
+# Contexto do projeto para agentes de IA
+
+Leia antes de qualquer tarefa. Responda ao Rafael em português simples.
+
+## O que é
+CRM comercial da LocX para o produto **RE Patrimonial** (gestão de imóveis de holdings e famílias). Usado pelo time comercial (cerca de 7 pessoas: gestores Douglas, Rafael e Isabela; vendedores Cristian, Guilherme, Maria Teresa e Pedro).
+
+Funil de 5 etapas: Novo lead → Pré-atendimento → Reunião → Trial (5 a 7 dias) → Venda (ganho/perdido).
+
+## Repositórios e fluxo de trabalho
+Existem dois repositórios:
+- **`github.com/rafaelfonseca-locx/crm-comercial`** (privado, do Rafael): onde o desenvolvimento acontece. Trabalhe em branch própria e abra o PR para o **`main` deste repositório**. O Rafael testa localmente e mescla.
+- **`github.com/Locx-Dev-s/crm-locx`** (privado, do TI da LocX): versão oficial, de onde sai a produção. Só recebe o que o Rafael já testou. A entrega é um branch `feat/...` enviado para lá e um PR para o **`develop`** (o TI promove `develop` → `main`). Não faça push nem abra PR no repositório do TI sem o Rafael pedir.
+
+Regras para os dois:
+- **Títulos de PR e mensagens de commit em Conventional Commits** (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`). O CI do TI recusa títulos fora do padrão.
+- O CI (`.github/workflows/ci.yml`) roda lint, testes e build. Antes de abrir o PR, valide: `npx biome check apps`, `npx tsc --noEmit -p apps/api`, `npx tsc -b apps/web` e `npm test`.
+- Deploy de produção é feito pelo TI ao publicar uma Release no repositório dele (`deploy_prod.yml`). Nunca dispare deploy nem altere `iac/` ou `.github/` sem pedido explícito.
+- Para trazer as mudanças do TI para o repositório do Rafael: fazer merge de `Locx-Dev-s/crm-locx` `develop` no `main` do `crm-comercial`.
+
+## Stack
+- `apps/web`: React 19, Vite 6, MUI 6, Tailwind 4, Redux Toolkit/RTK Query, React Router 7, React Hook Form + Zod.
+- `apps/api`: Node.js 22, Express 5, TypeScript, Zod, JWT, Prisma **6.19** (não atualizar para 7/8) e PostgreSQL.
+- Tarefas agendadas (lembretes, resumo diário, transcrições, cadências) rodam **dentro do processo da API**: produção precisa ser instância única.
+- Migrações versionadas em `apps/api/prisma/migrations`. Toda mudança de schema gera uma migração nova com timestamp posterior às existentes. Nunca edite migração já publicada.
+
+## Produção (mantida pelo TI)
+- AWS us-east-1: Elastic Beanstalk single instance (API) + RDS PostgreSQL + S3/CloudFront (front) em **`crm.locxre.com`**. Detalhes em `iac/production/README.md`.
+- Variáveis de ambiente ficam no AWS Secrets Manager (`Production/crm-locx/app`), lidas a cada deploy. Modelo comentado em `apps/api/.env.example`.
+- Integrações: RD Station (webhook de leads + app OAuth da API, callback `https://crm.locxre.com/api/integrations/rd-station/callback`), Google Agenda/Meet (OAuth por usuário, callback `https://crm.locxre.com/api/integrations/google/callback`), Cal.com (webhook), SMTP e Anthropic (resumo de reuniões, opcional).
+- Documentação técnica e de segurança: `docs/TECNICO-E-SEGURANCA.md`.
+
+## Ambiente local do Rafael
+- Windows + PowerShell, projeto em `C:\Users\Admin\crm-locx`, banco de testes no Neon (`apps\api\.env`).
+- Rodar: `npm run dev` (front em http://localhost:5173, API em http://localhost:3333).
+- No computador do Rafael, o remote `origin` é o `crm-comercial` e o remote `locx` é o do TI.
+- Atualizar: `git pull`, `npm install`, **`npm run db:deploy`**. Não use `npm run db:migrate` no banco de testes: ele detecta diferença e pede para resetar (apaga os dados).
+- Comandos úteis: `npm run db:reset-password -- email@locx.com.br` (volta para a senha inicial e obriga a troca), `npm run db:apply-plan -- plano.json [--aplicar]`, `npm run db:migrate-tags -- [--aplicar]`, `npm run db:seed`, `npm run db:import -- arquivo.html`.
+- Ao passar comandos para ele: um por bloco, explicando o que cada um faz.
+
+## O que já existe
+Leads do RD/Cal.com com rodízio, pipeline Kanban, trials com roteiro, agenda, notificações (sistema e e-mail), Google Agenda/Meet com transcrição e resumo, parceiros (acordo de desconto/remuneração, indicação interna, responsável padrão), campanhas, status "Em nutrição", motivo de perda padronizado e funcionalidades pedidas, cadências por situação e ações em lote, pós-venda (saúde do cliente e cancelamento), Playbook no lead (próximo passo, roteiros, objeções, passagem de bastão), Termos e condições padrão (Gestão › Termos), dashboard com metas, previsão, velocidade e drill-down.
+
+## Pendências conhecidas
+1. **Condições negociadas por lead**: ajustes sobre o termo padrão, aprovação do gestor quando sair da regra (desconto acima da campanha, pagamento fora do cartão, limite extra, módulo de plano superior, isenção), PDF do aditivo ao Anexo III e situação Rascunho → Aguardando aprovação → Aprovado → Enviado → Assinado.
+2. Ranking de objeções no dashboard (o Playbook já registra objeções em `LeadObjection`).
+3. Campo "Acessou o trial?" (hoje o dashboard infere pelo roteiro) e contatos múltiplos por lead.
+4. Relatório por vendedor e entrada de leads da base fria.
+5. Revisar com a gestão o conteúdo inicial do Playbook.
+6. Termos: alinhar a descrição dos módulos do Basic com o Anexo III do site; o Anexo III não cita o Enterprise; a régua de inadimplência não é editável. Renovação anual é automática; pagamento preferencial no cartão, outras formas são negociáveis.
+
+## Regras
+- Nunca peça nem grave senhas, chaves, tokens ou o conteúdo de `.env` em chat, commits ou documentos.
+- Dados pessoais de leads (planilhas de handoff, planos de reunião em JSON) nunca entram no repositório.
+- Seja econômico: sem screenshots ou navegador, a menos que o Rafael peça. Leia só os arquivos que vai alterar.
+- Planos e preços: Basic R$ 490/mês (anual R$ 392), Pro R$ 1.215 (anual R$ 972), Premium R$ 2.400 (anual R$ 1.920), Enterprise sob consulta. Fonte oficial: Gestão › Termos no CRM e https://www.locx.com.br/holding.
