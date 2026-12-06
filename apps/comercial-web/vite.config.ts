@@ -11,10 +11,20 @@ export default defineConfig({
 		rollupOptions: {
 			output: {
 				manualChunks: {
-					react: ["react", "react-dom", "react-router", "react-redux", "@reduxjs/toolkit"],
-					// MUI e MUI X dependem uns dos outros: em chunks separados formavam um ciclo
-					// e o app quebrava em producao com "Cannot access ... before initialization".
-					mui: ["@mui/material", "@emotion/react", "@emotion/styled", "@mui/x-charts", "@mui/x-date-pickers"],
+					// React e MUI no mesmo chunk: separados formavam o ciclo react -> mui -> react e o app
+					// abria em branco em producao com "Cannot set properties of undefined (setting 'Children')".
+					vendor: [
+						"react",
+						"react-dom",
+						"react-router",
+						"react-redux",
+						"@reduxjs/toolkit",
+						"@mui/material",
+						"@emotion/react",
+						"@emotion/styled",
+						"@mui/x-charts",
+						"@mui/x-date-pickers",
+					],
 				},
 			},
 		},

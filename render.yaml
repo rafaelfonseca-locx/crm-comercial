@@ -1,0 +1,57 @@
+# Versão de TESTE online no Render (plano gratuito), com dados fictícios.
+# Não é a produção: a produção é do TI, na AWS (iac/production).
+# Na criação, o Render pede SEED_PASSWORD: a senha de teste dos logins (o e-mail é rafael.fonseca@locx.com.br).
+# Os serviços gratuitos "dormem" após 15 min sem uso; o primeiro acesso depois disso leva cerca de 1 minuto.
+databases:
+  - name: crm-teste-db
+    plan: free
+    region: virginia
+    databaseName: crm_teste
+    user: crm_teste
+
+services:
+  - type: web
+    name: crm-comercial-teste
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --include=dev && npm run build --workspace apps/comercial-api && npm run build --workspace apps/comercial-web
+    startCommand: bash scripts/render-start.sh comercial
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: crm-teste-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_PASSWORD
+        sync: false
+
+  - type: web
+    name: crm-re-teste
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --include=dev && npm run build --workspace apps/api && npm run build --workspace apps/web
+    startCommand: bash scripts/render-start.sh re
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: crm-teste-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: RD_WEBHOOK_TOKEN
+        generateValue: true
+      - key: SEED_PASSWORD
+        sync: false

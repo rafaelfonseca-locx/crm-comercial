@@ -27,6 +27,8 @@ const envSchema = z.object({
 	RD_CLIENT_SECRET: z.string().optional(),
 	// Fuso usado nos e-mails e no resumo diário
 	APP_TIMEZONE: z.string().default("America/Sao_Paulo"),
+	// Pasta do front já compilado (dist). Quando definida, a API também entrega o site (versão de teste num só serviço)
+	WEB_DIST_DIR: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

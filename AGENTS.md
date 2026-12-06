@@ -47,6 +47,9 @@ Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX
 - Integrações: RD Station (webhook de leads + app OAuth da API, callback `https://crm.locxre.com/api/integrations/rd-station/callback`), Google Agenda/Meet (OAuth por usuário, callback `https://crm.locxre.com/api/integrations/google/callback`), Cal.com (webhook), SMTP e Anthropic (resumo de reuniões, opcional).
 - Documentação técnica e de segurança: `docs/TECNICO-E-SEGURANCA.md`.
 
+## Versão de teste online (Render)
+- `render.yaml` + `scripts/render-start.sh`: CRM comercial e RE em dois serviços gratuitos do Render, um banco gratuito (schemas `comercial` e `re`), dados fictícios do seed. Login `rafael.fonseca@locx.com.br` com a senha definida em `SEED_PASSWORD` no Render. Não é produção e nunca deve apontar para o banco de produção.
+
 ## Ambiente local do Rafael
 - Windows + PowerShell, projeto em `C:\Users\Admin\crm-locx`, banco de testes no Neon (`apps\api\.env`).
 - Rodar: `npm run dev` (front em http://localhost:5173, API em http://localhost:3333).
