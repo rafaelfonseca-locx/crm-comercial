@@ -133,7 +133,10 @@ export const growthApi = apiService.injectEndpoints({
 		getViewOptions: build.query<ApiResponse<Record<string, { measures: string[]; groups: string[] }>>, void>({
 			query: () => "/views/options",
 		}),
-		runView: build.query<ApiResponse<ViewResult>, { config: ViewConfig; drillKey?: string }>({
+		runView: build.query<
+			ApiResponse<ViewResult>,
+			{ config: ViewConfig; drillKey?: string; drillSeries?: string; drillLimit?: number }
+		>({
 			query: (body) => ({ url: "/views/run", method: "POST", body }),
 			providesTags: ["View", "Deal"],
 		}),
@@ -192,6 +195,7 @@ export const {
 	useBulkProspectsMutation,
 	useGetViewOptionsQuery,
 	useRunViewQuery,
+	useLazyRunViewQuery,
 	useGetSavedViewsQuery,
 	useSaveViewMutation,
 	useDeleteViewMutation,

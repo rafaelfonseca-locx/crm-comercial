@@ -2,11 +2,18 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
+import { ChartView } from "@/features/charts/ChartView";
+import { ExportMenu } from "@/features/charts/ExportMenu";
+import { SavedViewCard } from "@/features/charts/ViewPanel";
+import type { ExportTable } from "@/features/charts/export";
+import { categoricalColors } from "@/features/charts/palette";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { StageChip, formatMonth } from "@/features/deals/components";
 import { DECLINE_LABELS, STAGE_META } from "@/features/deals/constants";
 import { MEETING_KIND_LABELS } from "@/features/deals/constants";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsDarkMode } from "@/hooks/useIsDarkMode";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import {
 	useGetDirectorDashboardQuery,
@@ -14,10 +21,12 @@ import {
 	useGetSellerDashboardQuery,
 	useGetUsersQuery,
 } from "@/store/api/endpoints";
-import { useGetCascadeQuery } from "@/store/api/growthApi";
-import type { MeetingKind } from "@/store/api/types";
+import { useGetCascadeQuery, useGetSavedViewsQuery } from "@/store/api/growthApi";
+import type { DealStage, DirectorDashboard, ManagerDashboard, MeetingKind, ViewChart } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate } from "@/utils/formatters";
+import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
+import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Tab from "@mui/material/Tab";
@@ -30,9 +39,18 @@ import TableRow from "@mui/material/TableRow";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ChevronLeft, ChevronRight, LayoutDashboard } from "lucide-react";
+import { BarPlot } from "@mui/x-charts/BarChart";
+import { ChartsAxisHighlight } from "@mui/x-charts/ChartsAxisHighlight";
+import { ChartsGrid } from "@mui/x-charts/ChartsGrid";
+import { ChartsLegend } from "@mui/x-charts/ChartsLegend";
+import { ChartsTooltip } from "@mui/x-charts/ChartsTooltip";
+import { ChartsXAxis } from "@mui/x-charts/ChartsXAxis";
+import { ChartsYAxis } from "@mui/x-charts/ChartsYAxis";
+import { LinePlot, MarkPlot } from "@mui/x-charts/LineChart";
+import { ResponsiveChartContainer } from "@mui/x-charts/ResponsiveChartContainer";
+import { AlertTriangle, ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 
 /** Link de drill-down: abre a lista de negócios já filtrada. */
@@ -45,21 +63,66 @@ function Drill({ to, children }: { to: Record<string, string | undefined>; child
 	);
 }
 
-type View = "seller" | "manager" | "director";
+type View = "seller" | "manager" | "director" | "custom";
 
-function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+/**
+ * Cartão do painel. Com `exportRows`, ganha o botão Exportar (Excel, CSV, imagem do gráfico e PDF).
+ * As colunas exportadas são as da tabela/lista do cartão, com os números sem abreviação.
+ */
+function Card({
+	title,
+	children,
+	action,
+	exportRows,
+	className = "",
+}: {
+	title: string;
+	children: ReactNode;
+	action?: ReactNode;
+	exportRows?: () => Omit<ExportTable, "title">;
+	className?: string;
+}) {
+	const ref = useRef<HTMLDivElement>(null);
 	return (
-		<Paper variant="outlined" className="p-4 flex flex-col gap-3">
-			<div className="flex items-center justify-between gap-2">
+		<Paper variant="outlined" className={`p-4 flex flex-col gap-3 min-w-0 ${className}`}>
+			<div className="flex items-center justify-between gap-2 flex-wrap">
 				<Typography variant="subtitle2" className="font-bold">
 					{title}
 				</Typography>
-				{action}
+				<div className="flex items-center gap-1 flex-wrap">
+					{action}
+					{exportRows && <ExportMenu chartRef={ref} getTable={() => ({ title, ...exportRows() })} />}
+				</div>
 			</div>
-			{children}
+			<div ref={ref} className="flex flex-col gap-3 min-w-0">
+				{children}
+			</div>
 		</Paper>
 	);
 }
+
+const dealRow = (d: {
+	id: number;
+	company: { name: string };
+	service: { name: string };
+	owner?: { name: string } | null;
+	stage?: DealStage;
+	amount?: number;
+}) => ({
+	company: d.company.name,
+	service: d.service.name,
+	owner: d.owner?.name ?? "",
+	stage: d.stage ? STAGE_META[d.stage].label : "",
+	amount: d.amount,
+	link: `${window.location.origin}/negocios/${d.id}`,
+});
+const DEAL_COLUMNS = [
+	{ key: "company", label: "Empresa" },
+	{ key: "service", label: "Serviço" },
+	{ key: "owner", label: "Responsável" },
+	{ key: "stage", label: "Etapa" },
+	{ key: "amount", label: "Valor", type: "currency" as const },
+];
 
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
 	return (
@@ -136,7 +199,23 @@ function SellerView({ userId }: { userId?: string }) {
 				<Stat label="Em aberto" value={formatCurrency(d.openAmount)} hint={`${d.openCount} negócio(s)`} />
 			</div>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Card title={`Tarefas atrasadas (${d.tasks.overdue.length})`}>
+				<Card
+					title={`Tarefas atrasadas (${d.tasks.overdue.length})`}
+					exportRows={() => ({
+						columns: [
+							{ key: "title", label: "Tarefa" },
+							{ key: "company", label: "Empresa" },
+							{ key: "service", label: "Serviço" },
+							{ key: "due", label: "Prazo" },
+						],
+						rows: d.tasks.overdue.map((t) => ({
+							title: t.title,
+							company: t.deal.company.name,
+							service: t.deal.service.name,
+							due: t.dueAt ? formatShortDate(t.dueAt) : "",
+						})),
+					})}
+				>
 					<SimpleList
 						items={d.tasks.overdue}
 						empty="Nenhuma tarefa atrasada"
@@ -165,7 +244,17 @@ function SellerView({ userId }: { userId?: string }) {
 						)}
 					/>
 				</Card>
-				<Card title="Negócios sem contato há mais de 7 dias">
+				<Card
+					title="Negócios sem contato há mais de 7 dias"
+					exportRows={() => ({
+						columns: [
+							...DEAL_COLUMNS,
+							{ key: "days", label: "Dias sem contato", type: "number" },
+							{ key: "link", label: "Link" },
+						],
+						rows: d.withoutContact.map((deal) => ({ ...dealRow(deal), days: deal.daysWithoutContact })),
+					})}
+				>
 					<SimpleList
 						items={d.withoutContact}
 						empty="Todos os negócios com contato recente"
@@ -205,7 +294,6 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 	const { data, isLoading } = useGetManagerDashboardQuery({ days, ownerId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
-	const maxAmount = Math.max(1, ...d.funnel.map((f) => f.amount));
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-end">
@@ -232,31 +320,31 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 					value={<Drill to={{ status: "DECLINED", ownerId, label: "Declinados" }}>{d.cohort.declined}</Drill>}
 				/>
 			</div>
-			<Card title="Funil (negócios em andamento)">
-				<div className="flex flex-col gap-2">
-					{d.funnel.map((f) => (
-						<div key={f.stage} className="grid grid-cols-[150px_1fr_auto] items-center gap-3 text-sm">
-							<Drill to={{ stage: f.stage, status: "OPEN", ownerId, label: STAGE_META[f.stage].label }}>
-								{STAGE_META[f.stage].label}
-							</Drill>
-							<div className="h-6 rounded bg-gray-500/10 overflow-hidden">
-								<div
-									className="h-full rounded"
-									style={{ width: `${(f.amount / maxAmount) * 100}%`, background: STAGE_META[f.stage].color }}
-								/>
-							</div>
-							<span className="whitespace-nowrap text-right">
-								{f.count} · {formatCompactCurrency(f.amount)}{" "}
-								<span className="opacity-60">
-									(pond. {f.probability}%: {formatCompactCurrency(f.weighted)})
-								</span>
-							</span>
-						</div>
-					))}
-				</div>
-			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Card title="Conversão entre etapas">
+				<PipelineCard funnel={d.funnel} ownerId={ownerId} />
+				<ConversionFunnelCard conversion={d.conversion} days={d.days} />
+			</div>
+			<BottleneckCard conversion={d.conversion} avgDays={d.avgDaysInStage} funnel={d.funnel} stalled={d.stalled} />
+			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+				<Card
+					title="Conversão entre etapas"
+					exportRows={() => ({
+						columns: [
+							{ key: "stage", label: "Etapa" },
+							{ key: "reached", label: "Chegaram", type: "number" },
+							{ key: "advanced", label: "Avançaram", type: "number" },
+							{ key: "rate", label: "Taxa", type: "percent" },
+							{ key: "days", label: "Dias na etapa (média)", type: "number" },
+						],
+						rows: d.conversion.map((c) => ({
+							stage: STAGE_META[c.stage].label,
+							reached: c.reached,
+							advanced: c.advanced,
+							rate: c.rate,
+							days: d.avgDaysInStage.find((a) => a.stage === c.stage)?.days ?? null,
+						})),
+					})}
+				>
 					<Table size="small">
 						<TableHead>
 							<TableRow>
@@ -285,7 +373,21 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</TableBody>
 					</Table>
 				</Card>
-				<Card title="Atividade por executivo">
+				<Card
+					title="Atividade por executivo"
+					exportRows={() => ({
+						columns: [
+							{ key: "name", label: "Executivo" },
+							{ key: "calls", label: "Ligações, e-mails e WhatsApp", type: "number" },
+							{ key: "meetings", label: "Reuniões", type: "number" },
+							{ key: "followUps", label: "FUPs", type: "number" },
+							{ key: "notes", label: "Anotações", type: "number" },
+							{ key: "overdue", label: "Atrasadas", type: "number" },
+							{ key: "openDeals", label: "Negócios em andamento", type: "number" },
+						],
+						rows: d.activitiesByUser.map((a) => ({ ...a, name: a.user.name })),
+					})}
+				>
 					<Table size="small">
 						<TableHead>
 							<TableRow>
@@ -318,7 +420,17 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</TableBody>
 					</Table>
 				</Card>
-				<Card title="Parados há muito tempo na etapa">
+				<Card
+					title="Parados há muito tempo na etapa"
+					exportRows={() => ({
+						columns: [
+							...DEAL_COLUMNS,
+							{ key: "days", label: "Dias na etapa", type: "number" },
+							{ key: "link", label: "Link" },
+						],
+						rows: d.stalled.map((deal) => ({ ...dealRow(deal), days: deal.daysInStage })),
+					})}
+				>
 					<SimpleList
 						items={d.stalled}
 						empty="Nenhum negócio parado"
@@ -338,7 +450,25 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						)}
 					/>
 				</Card>
-				<Card title="Reuniões por executivo">
+				<Card
+					title="Reuniões por executivo"
+					exportRows={() => ({
+						columns: [
+							{ key: "name", label: "Executivo" },
+							{ key: "total", label: "Total", type: "number" },
+							{ key: "online", label: "Online", type: "number" },
+							{ key: "inPerson", label: "Presencial", type: "number" },
+							...Object.entries(MEETING_KIND_LABELS).map(([k, label]) => ({ key: k, label, type: "number" as const })),
+						],
+						rows: d.meetingsByUser.map((m) => ({
+							...m.byKind,
+							name: m.user.name,
+							total: m.total,
+							online: m.online,
+							inPerson: m.inPerson,
+						})),
+					})}
+				>
 					<Table size="small">
 						<TableHead>
 							<TableRow>
@@ -372,7 +502,18 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</TableBody>
 					</Table>
 				</Card>
-				<Card title="Objeções mais ouvidas">
+				<Card
+					title="Objeções mais ouvidas"
+					exportRows={() => ({
+						columns: [
+							{ key: "label", label: "Objeção" },
+							{ key: "count", label: "Vezes", type: "number" },
+							{ key: "resolved", label: "Contornadas", type: "number" },
+							{ key: "lost", label: "Perdidos", type: "number" },
+						],
+						rows: d.objections,
+					})}
+				>
 					<SimpleList
 						items={d.objections}
 						empty="Nenhuma objeção registrada no período"
@@ -386,7 +527,20 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						)}
 					/>
 				</Card>
-				<Card title="Conversão por origem do lead">
+				<Card
+					title="Conversão por origem do lead"
+					exportRows={() => ({
+						columns: [
+							{ key: "source", label: "Origem" },
+							{ key: "created", label: "Criados", type: "number" },
+							{ key: "won", label: "Ganhos", type: "number" },
+							{ key: "declined", label: "Declinados", type: "number" },
+							{ key: "rate", label: "Conversão", type: "percent" },
+							{ key: "wonAmount", label: "Valor ganho", type: "currency" },
+						],
+						rows: d.bySource,
+					})}
+				>
 					<Table size="small">
 						<TableHead>
 							<TableRow>
@@ -413,7 +567,20 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 					</Table>
 				</Card>
 				{d.byCampaign.some((c) => c.label !== "Sem origem") && (
-					<Card title="Origem por campanha (primeiro e último toque)">
+					<Card
+						title="Origem por campanha (primeiro e último toque)"
+						exportRows={() => ({
+							columns: [
+								{ key: "label", label: "Fonte / mídia · campanha" },
+								{ key: "firstCreated", label: "1º toque", type: "number" },
+								{ key: "firstWon", label: "Ganhos (1º)", type: "number" },
+								{ key: "lastCreated", label: "Último toque", type: "number" },
+								{ key: "lastWon", label: "Ganhos (último)", type: "number" },
+								{ key: "firstWonAmount", label: "Valor ganho (1º)", type: "currency" },
+							],
+							rows: d.byCampaign,
+						})}
+					>
 						<div className="overflow-x-auto">
 							<Table size="small">
 								<TableHead>
@@ -442,7 +609,23 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</div>
 					</Card>
 				)}
-				<Card title={`Contratos pendentes de assinatura (${d.contractsPending.length})`}>
+				<Card
+					title={`Contratos pendentes de assinatura (${d.contractsPending.length})`}
+					exportRows={() => ({
+						columns: [
+							{ key: "company", label: "Empresa" },
+							{ key: "stage", label: "Etapa" },
+							{ key: "owner", label: "Responsável" },
+							{ key: "days", label: "Dias na etapa", type: "number" },
+						],
+						rows: d.contractsPending.map((c) => ({
+							company: c.company.name,
+							stage: CONTRACT_STAGE_META[c.stage]?.label ?? c.stage,
+							owner: c.owner?.name ?? "",
+							days: c.daysInStage,
+						})),
+					})}
+				>
 					<SimpleList
 						items={d.contractsPending}
 						empty="Nenhum contrato pendente"
@@ -459,7 +642,22 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						)}
 					/>
 				</Card>
-				<Card title="Previsão de fechamento adiada 2 vezes ou mais">
+				<Card
+					title="Previsão de fechamento adiada 2 vezes ou mais"
+					exportRows={() => ({
+						columns: [
+							...DEAL_COLUMNS,
+							{ key: "times", label: "Adiamentos", type: "number" },
+							{ key: "month", label: "Mês previsto" },
+							{ key: "link", label: "Link" },
+						],
+						rows: d.postponed.map((deal) => ({
+							...dealRow(deal),
+							times: deal.expectedMonthChanges,
+							month: formatMonth(deal.expectedMonth),
+						})),
+					})}
+				>
 					<SimpleList
 						items={d.postponed}
 						empty="Nenhum negócio com previsão adiada"
@@ -508,6 +706,14 @@ function CascadeCard() {
 	return (
 		<Card
 			title="Cascata do pipeline no mês"
+			exportRows={() => ({
+				columns: [
+					{ key: "label", label: "Passo" },
+					{ key: "count", label: "Negócios", type: "number" },
+					{ key: "amount", label: "Valor", type: "currency" },
+				],
+				rows: steps.map((st) => ({ label: `${st.sign} ${st.label}`.trim(), ...st.value })),
+			})}
 			action={
 				<TextField
 					type="month"
@@ -556,7 +762,6 @@ function DirectorView() {
 	const { data, isLoading } = useGetDirectorDashboardQuery({ year });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
-	const maxMonth = Math.max(1, ...d.months.map((m) => Math.max(m.goal, m.won + m.forecast)));
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-end items-center gap-1">
@@ -583,47 +788,23 @@ function DirectorView() {
 				<Stat label="Pipeline ponderado" value={formatCompactCurrency(d.totals.weightedPipeline)} />
 			</div>
 			<CascadeCard />
+			<GoalChartCard months={d.months} year={d.year} />
 			<Card
-				title="Meta x realizado por mês"
-				action={
-					<div className="flex gap-3 text-xs opacity-80">
-						<span className="flex items-center gap-1">
-							<span className="w-3 h-3 rounded-sm bg-[#2E7D32]" /> Ganho
-						</span>
-						<span className="flex items-center gap-1">
-							<span className="w-3 h-3 rounded-sm bg-[#2E7D32]/35" /> Previsto
-						</span>
-						<span className="flex items-center gap-1">
-							<span className="w-3 h-0.5 bg-current" /> Meta
-						</span>
-					</div>
-				}
+				title="Por linha de serviço"
+				exportRows={() => ({
+					columns: [
+						{ key: "line", label: "Linha" },
+						{ key: "goalMonth", label: "Meta mês", type: "currency" },
+						{ key: "wonMonth", label: "Ganho mês", type: "currency" },
+						{ key: "forecastMonth", label: "Previsto mês", type: "currency" },
+						{ key: "goalYear", label: "Meta ano", type: "currency" },
+						{ key: "wonYear", label: "Ganho ano", type: "currency" },
+						{ key: "reach", label: "Atingimento ano", type: "percent" },
+						{ key: "pipeline", label: "Pipeline", type: "currency" },
+					],
+					rows: d.byLine.map((l) => ({ ...l, reach: l.goalYear ? l.wonYear / l.goalYear : null })),
+				})}
 			>
-				<div className="grid grid-cols-12 gap-2 items-end h-48">
-					{d.months.map((m) => (
-						<div key={m.month} className="flex flex-col items-center gap-1 h-full justify-end">
-							<div
-								className="relative w-full flex flex-col justify-end h-full"
-								title={`Meta ${formatCurrency(m.goal)} · Ganho ${formatCurrency(m.won)} · Previsto ${formatCurrency(m.forecast)}`}
-							>
-								{m.goal > 0 && (
-									<div
-										className="absolute left-0 right-0 border-t-2"
-										style={{ bottom: `${(m.goal / maxMonth) * 100}%` }}
-									/>
-								)}
-								<div
-									className="w-full rounded-t bg-[#2E7D32]/35"
-									style={{ height: `${(m.forecast / maxMonth) * 100}%` }}
-								/>
-								<div className="w-full bg-[#2E7D32]" style={{ height: `${(m.won / maxMonth) * 100}%` }} />
-							</div>
-							<Typography variant="caption">{formatMonth(m.month).slice(0, 3)}</Typography>
-						</div>
-					))}
-				</div>
-			</Card>
-			<Card title="Por linha de serviço">
 				<TableContainer>
 					<Table size="small">
 						<TableHead>
@@ -658,7 +839,17 @@ function DirectorView() {
 				</TableContainer>
 			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Card title="Ranking de vendas no ano">
+				<Card
+					title="Ranking de vendas no ano"
+					exportRows={() => ({
+						columns: [
+							{ key: "name", label: "Executivo" },
+							{ key: "count", label: "Vendas", type: "number" },
+							{ key: "amount", label: "Valor", type: "currency" },
+						],
+						rows: d.ranking.map((r) => ({ name: r.user?.name ?? "Sem responsável", count: r.count, amount: r.amount })),
+					})}
+				>
 					<SimpleList
 						items={d.ranking}
 						empty="Nenhuma venda no ano"
@@ -675,7 +866,21 @@ function DirectorView() {
 						)}
 					/>
 				</Card>
-				<Card title="Motivos de declínio no ano">
+				<Card
+					title="Motivos de declínio no ano"
+					exportRows={() => ({
+						columns: [
+							{ key: "reason", label: "Motivo" },
+							{ key: "count", label: "Negócios", type: "number" },
+							{ key: "amount", label: "Valor", type: "currency" },
+						],
+						rows: d.declineReasons.map((r) => ({
+							reason: r.reason ? DECLINE_LABELS[r.reason] : "Não informado",
+							count: r.count,
+							amount: r.amount,
+						})),
+					})}
+				>
 					<SimpleList
 						items={d.declineReasons}
 						empty="Nenhum negócio declinado"
@@ -694,12 +899,458 @@ function DirectorView() {
 	);
 }
 
+// ---------------------------------------------------------------- Gráficos do gestor
+
+type Measure = "count" | "amount" | "weighted";
+const PIPELINE_MEASURES: { value: Measure; label: string }[] = [
+	{ value: "amount", label: "Valor" },
+	{ value: "weighted", label: "Ponderado" },
+	{ value: "count", label: "Quantidade" },
+];
+
+/** Pipeline em andamento por etapa, com a medida e o tipo de gráfico à escolha. */
+function PipelineCard({ funnel, ownerId }: { funnel: ManagerDashboard["funnel"]; ownerId?: string }) {
+	const [prefs, setPrefs] = usePersistentState<{ chart: ViewChart; measure: Measure }>("comercial.dashboard.pipeline", {
+		chart: "funnel",
+		measure: "amount",
+	});
+	const format = (v: number) => (prefs.measure === "count" ? String(v) : formatCompactCurrency(v));
+	const groups = funnel.map((f) => ({
+		key: f.stage,
+		label: STAGE_META[f.stage].label,
+		value: prefs.measure === "count" ? f.count : prefs.measure === "amount" ? f.amount : f.weighted,
+		count: f.count,
+	}));
+	const drill = (stage: string) => {
+		const params = new URLSearchParams({ stage, status: "OPEN", label: STAGE_META[stage as DealStage]?.label ?? "" });
+		if (ownerId) params.set("ownerId", ownerId);
+		window.location.assign(`/negocios?${params}`);
+	};
+	return (
+		<Card
+			title="Pipeline em andamento por etapa"
+			exportRows={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "count", label: "Negócios", type: "number" },
+					{ key: "amount", label: "Valor", type: "currency" },
+					{ key: "probability", label: "Chance da etapa", type: "percent" },
+					{ key: "weighted", label: "Valor ponderado", type: "currency" },
+				],
+				rows: funnel.map((f) => ({ ...f, stage: STAGE_META[f.stage].label, probability: f.probability / 100 })),
+			})}
+			action={
+				<TextField
+					select
+					size="small"
+					value={prefs.measure}
+					onChange={(e) => setPrefs({ ...prefs, measure: e.target.value as Measure })}
+					className="w-36"
+					aria-label="Medida"
+				>
+					{PIPELINE_MEASURES.map((m) => (
+						<MenuItem key={m.value} value={m.value}>
+							{m.label}
+						</MenuItem>
+					))}
+				</TextField>
+			}
+		>
+			<ChartTypePicker
+				value={prefs.chart}
+				onChange={(chart) => setPrefs({ ...prefs, chart })}
+				options={["funnel", "bars", "hbars", "pie", "donut", "table"]}
+			/>
+			<ChartView
+				groups={groups}
+				chart={prefs.chart}
+				additive
+				format={format}
+				formatAxis={(v) => (prefs.measure === "count" ? String(v) : formatCompactCurrency(v))}
+				groupBy="stage"
+				groupLabel="Etapa"
+				valueLabel={PIPELINE_MEASURES.find((m) => m.value === prefs.measure)?.label}
+				height={280}
+				onDrill={drill}
+			/>
+		</Card>
+	);
+}
+
+/** Funil de conversão do período: dos negócios criados, quantos chegaram a cada etapa e quantos viraram venda. */
+function ConversionFunnelCard({ conversion, days }: { conversion: ManagerDashboard["conversion"]; days: number }) {
+	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.conversionChart", "funnel");
+	const last = conversion[conversion.length - 1];
+	const groups = [
+		...conversion.map((c) => ({ key: c.stage, label: STAGE_META[c.stage].label, value: c.reached, count: c.reached })),
+		{ key: "WON", label: "Ganho", value: last?.advanced ?? 0, count: last?.advanced ?? 0 },
+	];
+	const first = groups[0]?.value ?? 0;
+	return (
+		<Card
+			title={`Funil de conversão (criados nos últimos ${days} dias)`}
+			exportRows={() => ({
+				columns: [
+					{ key: "label", label: "Etapa" },
+					{ key: "value", label: "Chegaram", type: "number" },
+					{ key: "fromStart", label: "Do total que entrou", type: "percent" },
+					{ key: "fromPrev", label: "Da etapa anterior", type: "percent" },
+				],
+				rows: groups.map((g, i) => ({
+					label: g.label,
+					value: g.value,
+					fromStart: first ? g.value / first : null,
+					fromPrev: i > 0 && groups[i - 1].value ? g.value / groups[i - 1].value : null,
+				})),
+			})}
+		>
+			<ChartTypePicker value={chart} onChange={setChart} options={["funnel", "bars", "hbars", "line", "table"]} />
+			{first === 0 ? (
+				<EmptyState compact title="Nenhum negócio criado no período" />
+			) : (
+				<ChartView
+					groups={groups}
+					chart={chart}
+					additive
+					format={(v) => `${v} (${Math.round((v / first) * 100)}%)`}
+					formatAxis={(v) => String(v)}
+					groupBy="stage"
+					groupLabel="Etapa"
+					valueLabel="Negócios"
+					showRates
+					height={280}
+				/>
+			)}
+		</Card>
+	);
+}
+
+/**
+ * Onde o negócio trava: por etapa, quantos avançam, quanto tempo ficam e quantos estão parados agora.
+ * Destaca a etapa com a menor taxa de passagem e a mais lenta.
+ */
+function BottleneckCard({
+	conversion,
+	avgDays,
+	funnel,
+	stalled,
+}: {
+	conversion: ManagerDashboard["conversion"];
+	avgDays: ManagerDashboard["avgDaysInStage"];
+	funnel: ManagerDashboard["funnel"];
+	stalled: ManagerDashboard["stalled"];
+}) {
+	const dark = useIsDarkMode();
+	const [blue] = categoricalColors(dark);
+	const rows = conversion.map((c, i) => ({
+		stage: c.stage,
+		next: conversion[i + 1]?.stage,
+		rate: c.rate,
+		reached: c.reached,
+		days: avgDays.find((a) => a.stage === c.stage)?.days ?? null,
+		open: funnel.find((f) => f.stage === c.stage),
+		stalled: stalled.filter((s) => s.stage === c.stage).length,
+	}));
+	const eligible = rows.filter((r) => r.rate !== null && r.reached >= 3);
+	const worst = (eligible.length ? eligible : rows.filter((r) => r.rate !== null)).reduce<(typeof rows)[number] | null>(
+		(acc, r) => (acc === null || (r.rate ?? 1) < (acc.rate ?? 1) ? r : acc),
+		null,
+	);
+	const slowest = rows.reduce<(typeof rows)[number] | null>(
+		(acc, r) => (r.days !== null && (acc === null || r.days > (acc.days ?? 0)) ? r : acc),
+		null,
+	);
+	const maxDays = Math.max(1, ...rows.map((r) => r.days ?? 0));
+	const nextLabel = (r: (typeof rows)[number]) => (r.next ? STAGE_META[r.next].label : "Ganho");
+	return (
+		<Card
+			title="Onde o negócio trava"
+			exportRows={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "rate", label: "Avançam para a próxima", type: "percent" },
+					{ key: "days", label: "Dias na etapa (média)", type: "number" },
+					{ key: "open", label: "Em andamento agora", type: "number" },
+					{ key: "amount", label: "Valor em andamento", type: "currency" },
+					{ key: "stalled", label: "Parados além do prazo", type: "number" },
+				],
+				rows: rows.map((r) => ({
+					stage: STAGE_META[r.stage].label,
+					rate: r.rate,
+					days: r.days,
+					open: r.open?.count ?? 0,
+					amount: r.open?.amount ?? 0,
+					stalled: r.stalled,
+				})),
+			})}
+		>
+			{(worst || slowest) && (
+				<div className="flex flex-col gap-1 text-sm">
+					{worst && worst.rate !== null && (
+						<div className="flex items-start gap-2">
+							<AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+							<span>
+								Maior perda: de <b>{STAGE_META[worst.stage].label}</b> para <b>{nextLabel(worst)}</b>, só{" "}
+								<b>{formatPercent(worst.rate)}</b> avançam.
+							</span>
+						</div>
+					)}
+					{slowest && slowest.days !== null && (
+						<div className="flex items-start gap-2">
+							<AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />
+							<span>
+								Etapa mais lenta: <b>{STAGE_META[slowest.stage].label}</b>, em média{" "}
+								<b>{slowest.days.toFixed(1)} dias</b>.
+							</span>
+						</div>
+					)}
+				</div>
+			)}
+			<div className="overflow-x-auto">
+				<div className="grid grid-cols-[minmax(120px,160px)_minmax(140px,1fr)_minmax(120px,1fr)_auto] gap-x-4 gap-y-2 items-center text-sm min-w-[560px]">
+					<span className="text-xs opacity-70">Etapa</span>
+					<span className="text-xs opacity-70">Avançam para a próxima</span>
+					<span className="text-xs opacity-70">Dias na etapa (média)</span>
+					<span className="text-xs opacity-70 text-right">Agora</span>
+					{rows.map((r) => {
+						const isWorst = worst?.stage === r.stage;
+						return (
+							<div key={r.stage} className="contents">
+								<span className={isWorst ? "font-bold" : ""}>
+									<StageChip stage={r.stage} />
+								</span>
+								<div className="flex items-center gap-2" title={`→ ${nextLabel(r)}`}>
+									<div className="flex-1 h-3 rounded bg-gray-500/15 overflow-hidden">
+										<div
+											className="h-full rounded"
+											style={{ width: `${(r.rate ?? 0) * 100}%`, background: isWorst ? "#ec4647" : blue }}
+										/>
+									</div>
+									<span className="w-10 text-right tabular-nums">{r.rate === null ? "-" : formatPercent(r.rate)}</span>
+								</div>
+								<div className="flex items-center gap-2">
+									<div className="flex-1 h-3 rounded bg-gray-500/15 overflow-hidden">
+										<div
+											className="h-full rounded"
+											style={{
+												width: `${((r.days ?? 0) / maxDays) * 100}%`,
+												background: slowest?.stage === r.stage ? "#f2a600" : blue,
+											}}
+										/>
+									</div>
+									<span className="w-12 text-right tabular-nums">
+										{r.days === null ? "-" : `${r.days.toFixed(1)} d`}
+									</span>
+								</div>
+								<span className="text-right whitespace-nowrap text-xs">
+									<Drill to={{ stage: r.stage, status: "OPEN", label: STAGE_META[r.stage].label }}>
+										{r.open?.count ?? 0} em andamento
+									</Drill>
+									{r.stalled > 0 && <span className="text-red-600 font-semibold"> · {r.stalled} parados</span>}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+			</div>
+			<Typography variant="caption" color="text.secondary">
+				Taxa e tempo dos negócios criados no período escolhido; "agora" mostra os negócios em andamento hoje.
+			</Typography>
+		</Card>
+	);
+}
+
+// ---------------------------------------------------------------- Gráficos da diretoria
+
+/** Meta x realizado por mês: colunas (ganho + previsto empilhados e meta em linha), linhas ou tabela. */
+function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; year: number }) {
+	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.goalChart", "bars");
+	const dark = useIsDarkMode();
+	const palette = categoricalColors(dark);
+	const labels = months.map((m) => formatMonth(m.month).slice(0, 3));
+	const fmt = (v: number | null) => (v === null ? "-" : formatCurrency(v));
+	const axis = (v: number) => formatCompactCurrency(v);
+	const won = { id: "won", label: "Ganho", data: months.map((m) => m.won), color: palette[5], valueFormatter: fmt };
+	const forecast = {
+		id: "forecast",
+		label: "Previsto (ponderado)",
+		data: months.map((m) => m.forecast),
+		color: palette[0],
+		valueFormatter: fmt,
+	};
+	const hasGoal = months.some((m) => m.goal > 0);
+	const goal = {
+		id: "goal",
+		label: "Meta",
+		data: months.map((m) => m.goal),
+		color: dark ? "#efefef" : "#191919",
+		valueFormatter: fmt,
+	};
+	return (
+		<Card
+			title="Meta x realizado por mês"
+			exportRows={() => ({
+				columns: [
+					{ key: "month", label: "Mês" },
+					{ key: "goal", label: "Meta", type: "currency" },
+					{ key: "won", label: "Ganho", type: "currency" },
+					{ key: "forecast", label: "Previsto (ponderado)", type: "currency" },
+					{ key: "reach", label: "Atingimento", type: "percent" },
+				],
+				rows: months.map((m) => ({ ...m, month: formatMonth(m.month), reach: m.goal ? m.won / m.goal : null })),
+			})}
+			action={<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />}
+		>
+			{chart === "table" ? (
+				<TableContainer>
+					<Table size="small">
+						<TableHead>
+							<TableRow>
+								<TableCell>Mês</TableCell>
+								<TableCell align="right">Meta</TableCell>
+								<TableCell align="right">Ganho</TableCell>
+								<TableCell align="right">Previsto</TableCell>
+								<TableCell>Atingimento</TableCell>
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{months.map((m) => (
+								<TableRow key={m.month}>
+									<TableCell>{formatMonth(m.month)}</TableCell>
+									<TableCell align="right">{formatCompactCurrency(m.goal)}</TableCell>
+									<TableCell align="right">{formatCompactCurrency(m.won)}</TableCell>
+									<TableCell align="right">{formatCompactCurrency(m.forecast)}</TableCell>
+									<TableCell>
+										<Progress value={m.won} goal={m.goal} />
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</TableContainer>
+			) : (
+				<div className="h-72" aria-label={`Meta x realizado em ${year}`}>
+					<ResponsiveChartContainer
+						height={288}
+						xAxis={[{ id: "months", scaleType: chart === "bars" ? "band" : "point", data: labels }]}
+						yAxis={[{ id: "values", valueFormatter: axis }]}
+						series={
+							chart === "bars"
+								? [
+										{ ...won, type: "bar", stack: "done" },
+										{ ...forecast, type: "bar", stack: "done" },
+										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
+									]
+								: [
+										{ ...won, type: "line" },
+										{ ...forecast, type: "line" },
+										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
+									]
+						}
+						margin={{ left: 72, top: 48, right: 16 }}
+					>
+						<ChartsGrid horizontal />
+						<BarPlot borderRadius={4} />
+						<LinePlot />
+						<MarkPlot />
+						<ChartsXAxis axisId="months" />
+						<ChartsYAxis axisId="values" />
+						<ChartsAxisHighlight x={chart === "bars" ? "band" : "line"} />
+						<ChartsLegend />
+						<ChartsTooltip trigger="axis" />
+					</ResponsiveChartContainer>
+				</div>
+			)}
+		</Card>
+	);
+}
+
+// ---------------------------------------------------------------- Meus gráficos
+
+/**
+ * Painel montável: cada pessoa escolhe quais visões salvas aparecem aqui (guardado no navegador)
+ * e pode trocar o tipo de gráfico de cada uma. Sem escolha, mostra as visões padrão da equipe.
+ */
+function CustomView() {
+	const { data, isLoading } = useGetSavedViewsQuery();
+	const [prefs, setPrefs] = usePersistentState<{ ids: string[] | null; charts: Record<string, ViewChart> }>(
+		"comercial.dashboard.custom",
+		{ ids: null, charts: {} },
+	);
+	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+	if (isLoading) return <LoadingContent />;
+	const views = data?.data ?? [];
+	const ids = prefs.ids ?? views.filter((v) => v.pinned).map((v) => v.id);
+	const shown = ids.map((id) => views.find((v) => v.id === id)).filter((v) => !!v);
+	const available = views.filter((v) => !ids.includes(v.id));
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex justify-between items-center gap-2 flex-wrap">
+				<Typography variant="body2" color="text.secondary">
+					Monte o seu painel com as visões salvas. Troque o tipo de gráfico em cada cartão e exporte para Excel, imagem
+					ou PDF.
+				</Typography>
+				<div className="flex gap-2">
+					<Button component={Link} to="/visoes" size="small">
+						Criar visão
+					</Button>
+					<Button
+						size="small"
+						variant="contained"
+						startIcon={<Plus size={16} />}
+						onClick={(e) => setAnchor(e.currentTarget)}
+						disabled={!available.length}
+					>
+						Adicionar gráfico
+					</Button>
+					<Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+						{available.map((v) => (
+							<MenuItem
+								key={v.id}
+								onClick={() => {
+									setPrefs({ ...prefs, ids: [...ids, v.id] });
+									setAnchor(null);
+								}}
+							>
+								{v.name}
+								<span className="ml-2 text-xs opacity-60">{v.owner.name}</span>
+							</MenuItem>
+						))}
+					</Menu>
+				</div>
+			</div>
+			{shown.length === 0 ? (
+				<EmptyState
+					title="Nenhum gráfico no seu painel"
+					description={
+						views.length
+							? "Use Adicionar gráfico para escolher entre as visões salvas."
+							: "Crie uma visão em Visões (há modelos prontos, como Onde o negócio trava) e salve para trazê-la para cá."
+					}
+				/>
+			) : (
+				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+					{shown.map((v) => (
+						<SavedViewCard
+							key={v.id}
+							view={v}
+							chart={prefs.charts[v.id]}
+							onChartChange={(chart) => setPrefs({ ...prefs, charts: { ...prefs.charts, [v.id]: chart } })}
+							onRemove={() => setPrefs({ ...prefs, ids: ids.filter((id) => id !== v.id) })}
+						/>
+					))}
+				</div>
+			)}
+		</div>
+	);
+}
+
 export function DashboardPage() {
 	const { user, isManager } = useAuth();
 	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
 	const [userId, setUserId] = useState("");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
-	const current: View = isManager ? view : "seller";
+	const current: View = isManager || view === "custom" ? view : "seller";
 
 	return (
 		<PageSimple
@@ -710,7 +1361,7 @@ export function DashboardPage() {
 						icon={<LayoutDashboard size={18} />}
 						subInfo={user ? `Olá, ${user.name.split(" ")[0]}` : undefined}
 					/>
-					{isManager && current !== "director" && (
+					{isManager && (current === "seller" || current === "manager") && (
 						<TextField
 							select
 							size="small"
@@ -733,16 +1384,16 @@ export function DashboardPage() {
 			}
 			content={
 				<div className="flex flex-col gap-4">
-					{isManager && (
-						<Tabs value={current} onChange={(_e, v: View) => setView(v)}>
-							<Tab value="seller" label="Vendedor" />
-							<Tab value="manager" label="Gestor" />
-							<Tab value="director" label="Diretoria" />
-						</Tabs>
-					)}
+					<Tabs value={current} onChange={(_e, v: View) => setView(v)} variant="scrollable" allowScrollButtonsMobile>
+						<Tab value="seller" label="Vendedor" />
+						{isManager && <Tab value="manager" label="Gestor" />}
+						{isManager && <Tab value="director" label="Diretoria" />}
+						<Tab value="custom" label="Meus gráficos" />
+					</Tabs>
 					{current === "seller" && <SellerView userId={userId || undefined} />}
 					{current === "manager" && <ManagerView ownerId={userId || undefined} />}
 					{current === "director" && <DirectorView />}
+					{current === "custom" && <CustomView />}
 				</div>
 			}
 		/>

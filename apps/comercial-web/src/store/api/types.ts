@@ -578,12 +578,33 @@ export type ProspectAttempt = {
 export type ProspectDetail = Prospect & { attempts: ProspectAttempt[] };
 
 export type ViewSubject = "deals" | "meetings" | "tasks" | "contracts" | "companies";
-export type ViewMeasure = "count" | "amount" | "weighted" | "avgDays" | "conversion";
-export type ViewChart = "number" | "bars" | "line" | "funnel" | "table";
+export type ViewMeasure =
+	| "count"
+	| "amount"
+	| "weighted"
+	| "wonAmount"
+	| "avgTicket"
+	| "avgDays"
+	| "cycleDays"
+	| "stageDays"
+	| "conversion";
+export type ViewChart =
+	| "number"
+	| "bars"
+	| "hbars"
+	| "stacked"
+	| "line"
+	| "area"
+	| "pie"
+	| "donut"
+	| "funnel"
+	| "heatmap"
+	| "table";
 export type ViewConfig = {
 	subject: ViewSubject;
 	measure: ViewMeasure;
 	groupBy: string;
+	breakdownBy?: string;
 	chart: ViewChart;
 	dateField: "createdAt" | "wonAt" | "closedAt" | "expectedMonth";
 	period: { from?: string; to?: string; lastDays?: number };
@@ -596,12 +617,26 @@ export type ViewConfig = {
 		franchisee?: boolean;
 	};
 };
-export type ViewGroup = { key: string; label: string; value: number; count: number };
+export type ViewGroup = {
+	key: string;
+	label: string;
+	value: number;
+	count: number;
+	series?: Record<string, { value: number; count: number }>;
+};
 export type ViewResult = {
 	groups: ViewGroup[];
+	series: { key: string; label: string }[];
 	total: number;
 	count: number;
-	drill?: { id: number | string; label: string; link: string; amount: number | null }[];
+	drill?: {
+		id: number | string;
+		label: string;
+		link: string;
+		amount: number | null;
+		group: string;
+		series?: string;
+	}[];
 };
 export type SavedView = {
 	id: string;
