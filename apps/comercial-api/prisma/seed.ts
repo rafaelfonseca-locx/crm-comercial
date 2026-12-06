@@ -47,7 +47,9 @@ async function seedAdmin() {
 	const email = args[at + 1]?.trim().toLowerCase();
 	const name = args[at + 2]?.trim();
 	if (!email || !name || !email.includes("@")) throw new Error('Use: --admin email@locx.com.br "Nome Sobrenome"');
-	const password = randomBytes(9).toString("base64url");
+	// SEED_PASSWORD (opcional) fixa a senha e dispensa a troca no primeiro acesso: usado só na versão de teste online
+	const fixed = process.env.SEED_PASSWORD;
+	const password = fixed || randomBytes(9).toString("base64url");
 	await prisma.user.upsert({
 		where: { email },
 		create: {
@@ -56,11 +58,15 @@ async function seedAdmin() {
 			role: "ADMIN",
 			color: "#0288D1",
 			passwordHash: await bcrypt.hash(password, 10),
-			mustChangePassword: true,
+			mustChangePassword: !fixed,
 		},
-		update: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, active: true },
+		update: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: !fixed, active: true },
 	});
-	console.info(`Acesso de ${email} pronto. Senha temporária (troque no primeiro login): ${password}`);
+	console.info(
+		fixed
+			? `Acesso de ${email} pronto, com a senha definida em SEED_PASSWORD.`
+			: `Acesso de ${email} pronto. Senha temporária (troque no primeiro login): ${password}`,
+	);
 }
 
 /** Dados fictícios, só para testar o fluxo. Nenhum dado real de cliente entra aqui. */

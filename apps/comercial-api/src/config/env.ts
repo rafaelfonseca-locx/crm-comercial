@@ -27,6 +27,8 @@ const envSchema = z.object({
 	// Token do webhook de entrada de leads (site, RD Station). Vazio = entrada desligada
 	INBOUND_LEADS_TOKEN: z.string().optional(),
 	APP_TIMEZONE: z.string().default("America/Sao_Paulo"),
+	// Pasta do front já compilado (dist). Quando definida, a API também entrega o site (versão de teste num só serviço)
+	WEB_DIST_DIR: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

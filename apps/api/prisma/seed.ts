@@ -10,7 +10,9 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 const DAY = 24 * 60 * 60 * 1000;
-const INITIAL_PASSWORD = "locx@2026";
+// SEED_PASSWORD (opcional) troca a senha inicial e dispensa a troca no primeiro acesso: usado só na versão de teste online
+const INITIAL_PASSWORD = process.env.SEED_PASSWORD || "locx@2026";
+const MUST_CHANGE_PASSWORD = !process.env.SEED_PASSWORD;
 const STAGES: LeadStage[] = ["NEW", "QUALIFICATION", "MEETING", "TRIAL", "CLOSING"];
 
 const TEAM: { name: string; email: string; role: Role; photo: string; color: string; receivesLeads: boolean }[] = [
@@ -247,7 +249,7 @@ async function upsertTeam() {
 			await prisma.user.upsert({
 				where: { email: member.email },
 				update: data,
-				create: { ...data, email: member.email, passwordHash, mustChangePassword: true },
+				create: { ...data, email: member.email, passwordHash, mustChangePassword: MUST_CHANGE_PASSWORD },
 			}),
 		);
 	}
@@ -498,7 +500,7 @@ async function main() {
 	} else {
 		console.info(`Time cadastrado (${users.length} pessoas). Leads existentes mantidos (${existingLeads}).`);
 	}
-	console.info(`Senha inicial: ${INITIAL_PASSWORD} (cada pessoa troca no primeiro acesso).`);
+	if (MUST_CHANGE_PASSWORD) console.info(`Senha inicial: ${INITIAL_PASSWORD} (cada pessoa troca no primeiro acesso).`);
 }
 
 if (process.argv[1]?.endsWith("seed.ts")) {

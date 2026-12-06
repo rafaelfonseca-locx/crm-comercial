@@ -1,3 +1,4 @@
+import path from "node:path";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -75,6 +76,11 @@ export function createApp() {
 	app.use("/api", protectedApi);
 
 	app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "Rota não encontrada" }));
+	if (env.WEB_DIST_DIR) {
+		const webDir = path.resolve(env.WEB_DIST_DIR);
+		app.use(express.static(webDir, { index: false }));
+		app.use((req, res, next) => (req.method === "GET" ? res.sendFile(path.join(webDir, "index.html")) : next()));
+	}
 	app.use(errorHandler);
 	return app;
 }
