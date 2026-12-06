@@ -112,15 +112,24 @@ export const theme = createTheme({
 				sizeMedium: { height: 36 },
 				sizeLarge: { height: 44 },
 				containedPrimary: { "&:hover": { backgroundColor: primary.dark } },
-				// Botão secundário: borda suave em vez de contorno preto
+				// Botão secundário: borda suave e texto neutro. O amarelo LocX não tem contraste
+				// como cor de texto em fundo claro, então só aparece como preenchimento.
 				outlined: ({ theme }) => ({
-					"&.MuiButton-colorInherit": {
+					"&.MuiButton-colorInherit, &.MuiButton-colorPrimary, &.MuiButton-colorSecondary": {
+						color: theme.vars.palette.text.primary,
 						borderColor: theme.vars.palette.divider,
 						backgroundColor: theme.vars.palette.background.paper,
 						"&:hover": {
 							backgroundColor: theme.vars.palette.action.hover,
 							borderColor: theme.vars.palette.text.disabled,
 						},
+					},
+				}),
+				// Botão de texto (links de ação): neutro, sublinha no hover
+				text: ({ theme }) => ({
+					"&.MuiButton-colorPrimary, &.MuiButton-colorSecondary": {
+						color: theme.vars.palette.text.primary,
+						"&:hover": { backgroundColor: theme.vars.palette.action.hover },
 					},
 				}),
 			},
@@ -137,7 +146,14 @@ export const theme = createTheme({
 			styleOverrides: {
 				root: { borderRadius: 6, fontWeight: 500 },
 				sizeSmall: { height: 22, fontSize: 12 },
-				outlined: ({ theme }) => ({ borderColor: theme.vars.palette.divider }),
+				outlined: ({ theme }) => ({
+					borderColor: theme.vars.palette.divider,
+					"&.MuiChip-colorPrimary": {
+						color: theme.vars.palette.text.primary,
+						borderColor: theme.vars.palette.primary.main,
+						backgroundColor: "rgba(255,204,0,0.10)",
+					},
+				}),
 			},
 		},
 		MuiAvatar: { styleOverrides: { root: { fontSize: 12, fontWeight: 600 } } },

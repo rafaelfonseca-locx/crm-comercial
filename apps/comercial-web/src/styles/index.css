@@ -60,3 +60,178 @@
 .scrollbar-none::-webkit-scrollbar {
 	display: none;
 }
+
+/* ---------- Tour de primeiro acesso ---------- */
+@keyframes tour-in {
+	from {
+		opacity: 0;
+		transform: translateX(calc(var(--tour-dir, 1) * 18px));
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.tour-in {
+	animation: tour-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tour-dir--1 {
+	--tour-dir: -1;
+}
+
+/* Câmera aproxima devagar do ponto destacado */
+@keyframes tour-zoom {
+	0%,
+	12% {
+		transform: scale(1);
+	}
+	100% {
+		transform: scale(var(--tour-zoom, 1));
+	}
+}
+.tour-zoom {
+	animation: tour-zoom 1600ms cubic-bezier(0.65, 0, 0.35, 1) 200ms both;
+}
+
+/* Escurece o resto da tela e pulsa a borda amarela em volta do destaque */
+@keyframes tour-spot-in {
+	from {
+		box-shadow: 0 0 0 9999px rgba(17, 17, 17, 0);
+		outline-color: rgba(255, 204, 0, 0);
+	}
+	to {
+		box-shadow: 0 0 0 9999px rgba(17, 17, 17, 0.42);
+		outline-color: rgba(255, 204, 0, 1);
+	}
+}
+@keyframes tour-pulse {
+	0%,
+	100% {
+		outline-offset: 2px;
+	}
+	50% {
+		outline-offset: 7px;
+	}
+}
+.tour-spotlight {
+	outline: 3px solid rgba(255, 204, 0, 0);
+	animation:
+		tour-spot-in 600ms ease-out 900ms both,
+		tour-pulse 1600ms ease-in-out 1500ms infinite;
+}
+
+/* Funil: card fantasma arrastado para a próxima coluna */
+@keyframes tour-drag {
+	0%,
+	18% {
+		transform: translate(0, 0) rotate(0);
+		opacity: 0;
+	}
+	24% {
+		opacity: 1;
+		transform: translate(0, 0) rotate(0);
+	}
+	34% {
+		transform: translate(0, 0) rotate(-3deg) scale(1.03);
+	}
+	72%,
+	84% {
+		transform: translate(var(--tour-dx), var(--tour-dy)) rotate(2deg) scale(1.03);
+		opacity: 1;
+	}
+	100% {
+		transform: translate(var(--tour-dx), var(--tour-dy)) rotate(0);
+		opacity: 0;
+	}
+}
+.tour-drag {
+	animation: tour-drag 3400ms cubic-bezier(0.45, 0, 0.25, 1) 1400ms infinite both;
+}
+.tour-drag-card {
+	background: rgba(255, 255, 255, 0.55);
+	border: 2px solid #ffcc00;
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+.tour-drag-cursor {
+	filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+/* Capa: telas flutuando */
+@keyframes tour-float {
+	0%,
+	100% {
+		transform: translateY(0) rotate(var(--r));
+	}
+	50% {
+		transform: translateY(-8px) rotate(var(--r));
+	}
+}
+@keyframes tour-rise {
+	from {
+		opacity: 0;
+		translate: 0 40px;
+	}
+	to {
+		opacity: 1;
+		translate: 0 0;
+	}
+}
+.tour-float {
+	animation:
+		tour-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both,
+		tour-float 6s ease-in-out 700ms infinite;
+}
+.tour-float-0 {
+	--r: -6deg;
+	left: -4%;
+	top: 10%;
+	animation-delay: 0ms, 700ms;
+}
+.tour-float-1 {
+	--r: 0deg;
+	left: 19%;
+	top: 26%;
+	z-index: 1;
+	animation-delay: 120ms, 1500ms;
+}
+.tour-float-2 {
+	--r: 6deg;
+	right: -4%;
+	top: 6%;
+	animation-delay: 240ms, 2300ms;
+}
+@keyframes tour-badge {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.8);
+	}
+	to {
+		opacity: 1;
+		transform: translate(-50%, -50%) scale(1);
+	}
+}
+.tour-hero-badge {
+	z-index: 2;
+	animation: tour-badge 600ms cubic-bezier(0.34, 1.56, 0.64, 1) 450ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tour-in,
+	.tour-zoom,
+	.tour-float,
+	.tour-hero-badge,
+	.tour-drag {
+		animation: none !important;
+	}
+	.tour-hero-badge {
+		transform: translate(-50%, -50%);
+	}
+	.tour-spotlight {
+		animation: none;
+		box-shadow: 0 0 0 9999px rgba(17, 17, 17, 0.42);
+		outline-color: #ffcc00;
+	}
+	.tour-drag {
+		display: none;
+	}
+}

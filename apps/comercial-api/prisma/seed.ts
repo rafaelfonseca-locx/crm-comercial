@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { type DealStage, PrismaClient } from "../generated/prisma/index.js";
+import { type DealStage, PrismaClient, type Temperature } from "../generated/prisma/index.js";
 import { DEFAULT_SERVICES } from "../src/modules/catalog/catalog.defaults.js";
 import { computeAmount, parsePricing } from "../src/modules/catalog/pricing.js";
 import { DEFAULT_PLAYBOOK } from "../src/modules/playbook/playbook.defaults.js";
@@ -94,7 +94,17 @@ async function seedExamples() {
 		segment: string;
 		cnpj: string | null;
 		contact: { name: string; phone: string | null; birthday: Date | null };
-		deals: { service: string; stage: DealStage; pricing: Record<string, unknown>; expected: number }[];
+		deals: {
+			service: string;
+			stage: DealStage;
+			pricing: Record<string, unknown>;
+			expected: number;
+			temperature?: Temperature;
+			standBy?: boolean;
+			won?: boolean;
+			/** Próxima tarefa em dias a partir de hoje (negativo = atrasada) */
+			taskIn?: number;
+		}[];
 	}[] = [
 		{
 			company: "Rede Exemplo Varejo",
@@ -102,8 +112,15 @@ async function seedExamples() {
 			cnpj: "11222333000181",
 			contact: { name: "Contato Exemplo 1", phone: "11900000001", birthday: new Date("1985-03-10") },
 			deals: [
-				{ service: "Renegociação", stage: "PROPOSAL", pricing: { baseValue: 800_000, feePercent: 20 }, expected: 0 },
-				{ service: "Recovery Audit", stage: "PRESENTATION", pricing: { baseValue: 300_000 }, expected: 1 },
+				{
+					service: "Renegociação",
+					stage: "PROPOSAL",
+					pricing: { baseValue: 800_000, feePercent: 20 },
+					expected: 0,
+					temperature: "HOT",
+					taskIn: 1,
+				},
+				{ service: "Recovery Audit", stage: "PRESENTATION", pricing: { baseValue: 300_000 }, expected: 1, taskIn: -2 },
 			],
 		},
 		{
@@ -124,6 +141,80 @@ async function seedExamples() {
 					stage: "NEW_LEAD",
 					pricing: { unitsQty: 12, unitPrice: 3_500 },
 					expected: 1,
+					temperature: "COLD",
+				},
+			],
+		},
+		{
+			company: "Supermercados Modelo",
+			segment: "Supermercados",
+			cnpj: null,
+			contact: { name: "Contato Exemplo 4", phone: "11900000004", birthday: null },
+			deals: [
+				{
+					service: "Auditoria de IPTU",
+					stage: "CONTRACT",
+					pricing: { minimumValue: 60_000 },
+					expected: 0,
+					temperature: "HOT",
+					taskIn: 0,
+				},
+				{ service: "Expansão", stage: "NEW_LEAD", pricing: { baseValue: 1_200_000, feePercent: 8 }, expected: 3 },
+			],
+		},
+		{
+			company: "Shopping Ilustrativo",
+			segment: "Shopping centers",
+			cnpj: null,
+			contact: { name: "Contato Exemplo 5", phone: null, birthday: null },
+			deals: [
+				{ service: "BI", stage: "PRESENTATION", pricing: { monthlyValue: 9_000, months: 12 }, expected: 2, taskIn: 3 },
+				{
+					service: "Venda de Ativos",
+					stage: "PRE_SERVICE",
+					pricing: { baseValue: 2_000_000, feePercent: 3 },
+					expected: 4,
+					standBy: true,
+				},
+			],
+		},
+		{
+			company: "Academias Teste",
+			segment: "Academias",
+			cnpj: null,
+			contact: { name: "Contato Exemplo 6", phone: "11900000006", birthday: null },
+			deals: [
+				{
+					service: "Renovação",
+					stage: "PROPOSAL",
+					pricing: { unitsQty: 40, unitPrice: 1_800 },
+					expected: 1,
+					taskIn: -1,
+				},
+				{ service: "Broker Opinion", stage: "NEW_LEAD", pricing: { unitsQty: 6, unitPrice: 2_500 }, expected: 2 },
+			],
+		},
+		{
+			company: "Restaurantes Amostra",
+			segment: "Alimentação",
+			cnpj: null,
+			contact: { name: "Contato Exemplo 7", phone: null, birthday: null },
+			deals: [
+				{
+					service: "Gestão e Ressarcimento",
+					stage: "PRE_SERVICE",
+					pricing: { unitsQty: 30, unitPrice: 1_200 },
+					expected: 1,
+					temperature: "HOT",
+					taskIn: 2,
+				},
+				{ service: "GFI", stage: "CONTRACT", pricing: { fixedValue: 85_000 }, expected: 0, taskIn: 5 },
+				{
+					service: "Recovery Audit",
+					stage: "CONTRACT",
+					pricing: { baseValue: 450_000, feePercent: 25 },
+					expected: 0,
+					won: true,
 				},
 			],
 		},
@@ -149,7 +240,9 @@ async function seedExamples() {
 					contactId: company.contacts[0]?.id,
 					ownerId: owner.id,
 					stage: deal.stage,
-					temperature: "WARM",
+					temperature: deal.temperature ?? "WARM",
+					status: deal.won ? "WON" : deal.standBy ? "STAND_BY" : "OPEN",
+					wonAt: deal.won ? new Date(now - 3 * DAY) : null,
 					expectedMonth: month(deal.expected),
 					pricing,
 					amount: computeAmount(service.pricingModel, pricing),
@@ -170,9 +263,85 @@ async function seedExamples() {
 								: []),
 						],
 					},
+					...(deal.taskIn !== undefined && {
+						activities: {
+							create: {
+								type: "TASK",
+								title: deal.taskIn < 0 ? "Retornar a ligação" : "Enviar materiais",
+								dueAt: new Date(now + deal.taskIn * DAY),
+								authorId: owner.id,
+								assigneeId: owner.id,
+							},
+						},
+					}),
 				},
 			});
 		}
+	}
+	// Carteira, contratos e prospecção, para as telas não abrirem vazias
+	const companyByName = (name: string) => prisma.company.findFirstOrThrow({ where: { name } });
+	const customers: [string, "HEALTHY" | "ATTENTION", string][] = [
+		["Restaurantes Amostra", "HEALTHY", "Apresentar o BI na reunião de resultados"],
+		["Rede Exemplo Varejo", "ATTENTION", "Alinhar o cronograma da auditoria"],
+	];
+	for (const [name, health, nextStep] of customers) {
+		await prisma.company.update({
+			where: { id: (await companyByName(name)).id },
+			data: {
+				customerSince: new Date(now - 120 * DAY),
+				health,
+				healthUpdatedAt: new Date(now - 10 * DAY),
+				nextStep,
+				nextStepAt: new Date(now + 7 * DAY),
+			},
+		});
+	}
+	const contractDeals = await prisma.deal.findMany({ where: { stage: "CONTRACT" }, include: { service: true } });
+	const contractStages = ["SIGNED", "AWAITING_CLIENT", "CLAUSE_REVIEW"] as const;
+	for (const [index, deal] of contractDeals.entries()) {
+		const stage = deal.status === "WON" ? "SIGNED" : contractStages[(index % 2) + 1];
+		await prisma.contract.create({
+			data: {
+				companyId: deal.companyId,
+				dealId: deal.id,
+				ownerId: owner.id,
+				solution: deal.service.name,
+				stage,
+				draftRequestedAt: new Date(now - 12 * DAY),
+				stageChangedAt: new Date(now - (index + 2) * DAY),
+				signedAt: stage === "SIGNED" ? new Date(now - 3 * DAY) : null,
+			},
+		});
+	}
+	const prospects: [string, string, "NEW" | "CONTACTING" | "QUALIFIED"][] = [
+		["Hotéis Hipotéticos", "Hotelaria", "NEW"],
+		["Clínicas Simuladas", "Saúde", "NEW"],
+		["Postos Fictícios", "Combustíveis", "CONTACTING"],
+		["Escolas Exemplo", "Educação", "QUALIFIED"],
+	];
+	for (const [name, segment, status] of prospects) {
+		const company = await prisma.company.create({ data: { name, segment, ownerId: owner.id } });
+		await prisma.prospect.create({
+			data: {
+				companyId: company.id,
+				ownerId: owner.id,
+				status,
+				source: "Lista de exemplo",
+				lastAttemptAt: status === "NEW" ? null : new Date(now - 2 * DAY),
+				nextAttemptAt: status === "NEW" ? null : new Date(now + DAY),
+			},
+		});
+	}
+	// Metas do mês (equipe e executivo) para o painel não começar zerado
+	for (const [userId, amount] of [
+		["", 400_000],
+		[owner.id, 250_000],
+	] as const) {
+		await prisma.goal.upsert({
+			where: { month_line_userId: { month: month(0), line: "", userId } },
+			create: { month: month(0), userId, amount },
+			update: {},
+		});
 	}
 	console.info(`Exemplos: ${examples.length} empresas fictícias criadas.`);
 }

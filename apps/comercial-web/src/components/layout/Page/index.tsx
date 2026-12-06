@@ -3,14 +3,21 @@ import Typography from "@mui/material/Typography";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-type PageSimpleProps = { header?: ReactNode; content?: ReactNode; className?: string };
+type PageSimpleProps = {
+	header?: ReactNode;
+	content?: ReactNode;
+	className?: string;
+	/** Sem largura máxima: quadros Kanban usam a tela toda (notebook, monitor grande, TV). */
+	fluid?: boolean;
+};
 
 /** Página padrão: cabeçalho (título + ações) e conteúdo com scroll próprio. */
-export function PageSimple({ header, content, className }: PageSimpleProps) {
+export function PageSimple({ header, content, className, fluid }: PageSimpleProps) {
+	const box = fluid ? "w-full" : "container-box";
 	return (
 		<Box className={clsx("flex flex-col min-h-full", className)} sx={{ backgroundColor: "background.default" }}>
-			{header && <div className="container-box px-4 lg:px-6 pt-5 pb-4">{header}</div>}
-			<div className="container-box flex-1 px-4 lg:px-6 pb-8">{content}</div>
+			{header && <div className={clsx(box, "px-4 lg:px-6 pt-5 pb-4")}>{header}</div>}
+			<div className={clsx(box, "flex-1 px-4 lg:px-6 pb-8")}>{content}</div>
 		</Box>
 	);
 }
