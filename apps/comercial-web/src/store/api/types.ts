@@ -1,0 +1,783 @@
+export type ApiResponse<T> = { success: boolean; data: T; count?: number; message?: string };
+
+export type Role = "ADMIN" | "DIRECTOR" | "MANAGER" | "EXECUTIVE" | "SDR" | "ASSISTANT" | "LEGAL";
+export type DealStage = "NEW_LEAD" | "PRE_SERVICE" | "PRESENTATION" | "PROPOSAL" | "CONTRACT";
+export type DealStatus = "OPEN" | "STAND_BY" | "WON" | "DECLINED";
+export type Temperature = "COLD" | "WARM" | "HOT";
+export type CustomerType = "NEW" | "RETURNING";
+export type DeclineReason =
+	| "PRICE"
+	| "NO_BUDGET"
+	| "COMPETITOR"
+	| "NO_RESPONSE"
+	| "TIMING"
+	| "NOT_FIT"
+	| "INTERNAL_SOLUTION"
+	| "OTHER";
+export type PricingModel =
+	| "SUCCESS_FEE"
+	| "MINIMUM_PLUS_FEE"
+	| "MONTHLY_PLUS_FEE"
+	| "SETUP_MONTHLY_TERM"
+	| "MONTHLY_BY_SCENARIO"
+	| "UNIT_PRICE"
+	| "TIERED_PERCENT"
+	| "FIXED_FEE";
+export type ActivityType =
+	| "NOTE"
+	| "CALL"
+	| "EMAIL"
+	| "WHATSAPP"
+	| "MEETING"
+	| "FOLLOW_UP"
+	| "TASK"
+	| "STAGE_CHANGE"
+	| "SYSTEM";
+export type MeetingChannel = "ONLINE" | "IN_PERSON";
+export type MeetingKind = "PRESENTATION" | "ALIGNMENT" | "NEGOTIATION" | "KICKOFF" | "FOLLOW_UP" | "OTHER";
+export type ProposalStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED";
+
+/** Valores decimais chegam da API como texto. */
+export type Money = number | string;
+
+export type UserSummary = { id: string; name: string; color: string; email?: string; role?: Role };
+
+export type CurrentUser = {
+	id: string;
+	name: string;
+	email: string;
+	role: Role;
+	color: string;
+	active: boolean;
+	mustChangePassword: boolean;
+	emailOnAssigned: boolean;
+	googleAccount: { email: string } | null;
+};
+
+export type TeamUser = {
+	id: string;
+	name: string;
+	email: string;
+	role: Role;
+	color: string;
+	active: boolean;
+	createdAt: string;
+	stats: { openDeals: number; openAmount: number };
+};
+
+export type Contact = {
+	id: number;
+	companyId: number;
+	name: string;
+	jobTitle: string | null;
+	phone: string | null;
+	email: string | null;
+	birthday: string | null;
+	isPrimary: boolean;
+	phone2?: string | null;
+	phone3?: string | null;
+	dataOrigin?: string | null;
+	whatsappConsent?: WhatsappConsent;
+	whatsappConsentAt?: string | null;
+	whatsappConsentText?: string | null;
+};
+
+export type WhatsappConsent = "PENDING" | "OPTED_IN" | "OPTED_OUT" | "WRONG_NUMBER";
+
+export type LeadTouch = {
+	id: string;
+	source: string | null;
+	medium: string | null;
+	campaign: string | null;
+	content: string | null;
+	term: string | null;
+	page: string | null;
+	conversion: string | null;
+	createdAt: string;
+};
+
+export type Company = {
+	id: number;
+	name: string;
+	legalName: string | null;
+	cnpj: string | null;
+	segment: string | null;
+	contractsQty: number | null;
+	isFranchisee: boolean;
+	city: string | null;
+	state: string | null;
+	website: string | null;
+	notes: string | null;
+	ownerId: string | null;
+	owner: UserSummary | null;
+	createdAt: string;
+	aiResearch?: string | null;
+	aiResearchAt?: string | null;
+};
+
+export type CompanyListItem = Company & {
+	primaryContact: Contact | null;
+	openDeals: number;
+	wonDeals: number;
+	isCustomer: boolean;
+};
+
+export type PricingFieldKind = "currency" | "percent" | "integer" | "text";
+export type PricingModelInfo = {
+	id: PricingModel;
+	label: string;
+	description: string;
+	fields: { key: string; label: string; kind: PricingFieldKind }[];
+};
+export type PricingScenario = { label: string; monthlyValue: number };
+export type Pricing = { [key: string]: number | string | PricingScenario[] | undefined; scenarios?: PricingScenario[] };
+
+export type Service = {
+	id: number;
+	name: string;
+	line: string;
+	pricingModel: PricingModel;
+	proposalTemplate?: string | null;
+	defaultPricing: Pricing;
+	description: string | null;
+	active: boolean;
+	sortOrder: number;
+	_count?: { deals: number };
+};
+
+export type NextActivity = { id: string; type: ActivityType; title: string | null; dueAt: string };
+
+export type DealListItem = {
+	archivedAt?: string | null;
+	eventId?: number | null;
+	partnerId?: number | null;
+	commissionPercent?: Money | null;
+	id: number;
+	stage: DealStage;
+	status: DealStatus;
+	temperature: Temperature | null;
+	customerType: CustomerType;
+	expectedMonth: string | null;
+	expectedMonthChanges: number;
+	amount: Money;
+	pricing: Pricing;
+	stageChangedAt: string;
+	lastContactAt: string | null;
+	createdAt: string;
+	declineReason: DeclineReason | null;
+	company: { id: number; name: string; cnpj: string | null; segment: string | null; isFranchisee: boolean };
+	service: { id: number; name: string; line: string; pricingModel: PricingModel };
+	contact: { id: number; name: string; phone: string | null; email: string | null } | null;
+	owner: UserSummary | null;
+	activities: NextActivity[];
+	_count: { proposals: number };
+};
+
+export type Proposal = {
+	id: string;
+	dealId: number;
+	version: number;
+	fileName: string;
+	mimeType: string;
+	size: number;
+	status: ProposalStatus;
+	sentAt: string | null;
+	validUntil: string | null;
+	amount: Money | null;
+	installments: number;
+	conditions: string | null;
+	createdAt: string;
+	uploadedBy: { id: string; name: string } | null;
+};
+
+export type DealDetail = Omit<DealListItem, "company" | "service" | "contact" | "activities"> & {
+	companyId: number;
+	serviceId: number;
+	contactId: number | null;
+	ownerId: string | null;
+	source: string | null;
+	assumptions: string | null;
+	declineNote: string | null;
+	standByUntil: string | null;
+	meetingAt: string | null;
+	proposalSentAt: string | null;
+	lastFollowUpAt: string | null;
+	baseReceivedAt: string | null;
+	kickoffAt: string | null;
+	wonAt: string | null;
+	closedAt: string | null;
+	lastStatusAt: string;
+	company: Company & { contacts: Contact[] };
+	service: Service;
+	contact: Contact | null;
+	proposals: Proposal[];
+	aiMessage: string | null;
+	aiMessageAt: string | null;
+	touches: LeadTouch[];
+	requirements: { nextStage: DealStage | null; missingForNext: string[]; missingForWon: string[] };
+};
+
+export type Activity = {
+	id: string;
+	dealId: number;
+	type: ActivityType;
+	title: string | null;
+	body: string | null;
+	dueAt: string | null;
+	completedAt: string | null;
+	createdAt: string;
+	author: UserSummary | null;
+	assignee: UserSummary | null;
+	meetingChannel: MeetingChannel | null;
+	meetingKind: MeetingKind | null;
+	durationMin: number | null;
+	meetingUrl: string | null;
+	googleEventId: string | null;
+	transcript: string | null;
+	aiSummary: string | null;
+};
+
+export type AgendaItem = Activity & {
+	deal: { id: number; stage: DealStage; company: { id: number; name: string }; service: { id: number; name: string } };
+};
+
+export type StageEventItem = {
+	id: string;
+	fromStage: DealStage | null;
+	toStage: DealStage;
+	fromStatus: DealStatus | null;
+	toStatus: DealStatus;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type AppNotification = {
+	id: string;
+	type: string;
+	title: string;
+	body: string | null;
+	link: string | null;
+	readAt: string | null;
+	createdAt: string;
+};
+
+export type Goal = { id: string; month: string; line: string; userId: string; amount: number };
+export type StageProbabilities = Record<DealStage, number>;
+
+export type DashboardDeal = {
+	id: number;
+	stage: DealStage;
+	status: DealStatus;
+	amount: number;
+	expectedMonth: string | null;
+	expectedMonthChanges: number;
+	stageChangedAt: string;
+	lastContactAt: string | null;
+	createdAt: string;
+	temperature: Temperature | null;
+	company: { id: number; name: string };
+	service: { id: number; name: string; line: string };
+	owner: UserSummary | null;
+};
+
+export type SellerDashboard = {
+	month: string;
+	goal: number;
+	won: number;
+	wonCount: number;
+	forecast: number;
+	forecastCount: number;
+	openAmount: number;
+	openCount: number;
+	tasks: { overdue: AgendaTask[]; today: AgendaTask[] };
+	withoutContact: (DashboardDeal & { daysWithoutContact: number })[];
+	proposalsExpiring: {
+		id: string;
+		version: number;
+		validUntil: string;
+		dealId: number;
+		deal: { company: { name: string }; service: { name: string } };
+	}[];
+};
+export type AgendaTask = Activity & { deal: { id: number; company: { name: string }; service: { name: string } } };
+
+export type ManagerDashboard = {
+	days: number;
+	objections: { label: string; count: number; resolved: number; lost: number }[];
+	meetingsByUser: {
+		user: UserSummary;
+		total: number;
+		online: number;
+		inPerson: number;
+		byKind: Record<string, number>;
+	}[];
+	bySource: {
+		source: string;
+		created: number;
+		won: number;
+		declined: number;
+		wonAmount: number;
+		rate: number | null;
+	}[];
+	byCampaign: {
+		label: string;
+		firstCreated: number;
+		firstWon: number;
+		firstWonAmount: number;
+		lastCreated: number;
+		lastWon: number;
+	}[];
+	contractsPending: {
+		id: number;
+		stage: ContractStage;
+		stageChangedAt: string;
+		daysInStage: number;
+		company: { name: string };
+		owner: UserSummary | null;
+	}[];
+	funnel: { stage: DealStage; count: number; amount: number; weighted: number; probability: number }[];
+	conversion: { stage: DealStage; reached: number; advanced: number; rate: number | null }[];
+	avgDaysInStage: { stage: DealStage; days: number | null; samples: number }[];
+	cohort: { created: number; won: number; declined: number };
+	stalled: (DashboardDeal & { daysInStage: number })[];
+	postponed: DashboardDeal[];
+	activitiesByUser: {
+		user: UserSummary;
+		calls: number;
+		meetings: number;
+		followUps: number;
+		notes: number;
+		total: number;
+		overdue: number;
+		openDeals: number;
+	}[];
+};
+
+export type DirectorDashboard = {
+	year: number;
+	month: string;
+	months: { month: string; goal: number; won: number; forecast: number }[];
+	byLine: {
+		line: string;
+		goalMonth: number;
+		wonMonth: number;
+		goalYear: number;
+		wonYear: number;
+		forecastMonth: number;
+		pipeline: number;
+	}[];
+	totals: {
+		goalYear: number;
+		wonYear: number;
+		goalMonth: number;
+		wonMonth: number;
+		pipeline: number;
+		weightedPipeline: number;
+	};
+	ranking: { user: UserSummary | null; amount: number; count: number }[];
+	declineReasons: { reason: DeclineReason | null; count: number; amount: number }[];
+};
+
+// ---------------------------------------------------------------- Fase 2: contratos e jurídico
+
+export type ContractStage =
+	| "INITIAL_REVIEW"
+	| "CLAUSE_REVIEW"
+	| "AWAITING_CLIENT"
+	| "AWAITING_LOCX"
+	| "SIGNED"
+	| "DECLINED";
+export type DocumentKind = "SOCIAL_CONTRACT" | "DRAFT" | "SIGNED_CONTRACT" | "OTHER";
+export type ContractFarol = "ON_TIME" | "ATTENTION" | "LATE" | "CLOSED";
+
+export type DocumentFile = {
+	id: string;
+	kind: DocumentKind;
+	fileName: string;
+	mimeType: string;
+	size: number;
+	createdAt: string;
+};
+
+export type Contract = {
+	id: number;
+	companyId: number;
+	dealId: number | null;
+	ownerId: string | null;
+	legalId: string | null;
+	documentType: string;
+	solution: string | null;
+	stage: ContractStage;
+	statusDetail: string | null;
+	platform: string | null;
+	draftRequestedAt: string | null;
+	stageChangedAt: string;
+	signedAt: string | null;
+	registeredInLocxRe: boolean;
+	registeredAt: string | null;
+	notes: string | null;
+	createdAt: string;
+	company: { id: number; name: string; cnpj: string | null; segment: string | null };
+	deal: {
+		id: number;
+		stage: DealStage;
+		status: DealStatus;
+		amount: number;
+		service: { id: number; name: string; line: string };
+	} | null;
+	owner: UserSummary | null;
+	legal: UserSummary | null;
+	documents: DocumentFile[];
+	daysInStage: number;
+	farol: ContractFarol;
+};
+
+export type ContractEvent = {
+	id: string;
+	fromStage: ContractStage | null;
+	toStage: ContractStage;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ContractDetail = Contract & { events: ContractEvent[] };
+
+export type DraftRequestInfo = { missing: string[]; contract: Contract | null };
+
+export type AppSettings = {
+	legalEmails: string[];
+	contractAttentionDays: number;
+	contractLateDays: number;
+	proposalNoResponseDays: number;
+	weeklyReportEnabled: boolean;
+	rdStatusField: string;
+	rdSyncEnabled: boolean;
+	outreachBaseUrl: string;
+};
+
+export type RdStatus = {
+	configured: boolean;
+	connected: boolean;
+	connectedAt: string | null;
+	callbackUrl: string;
+	statusField: string;
+	syncEnabled: boolean;
+	logs: { id: string; status: string; message: string; dealId: number | null; createdAt: string }[];
+};
+
+export type OutreachResult = {
+	research: string;
+	researchAt: string;
+	message: string;
+	messageAt: string;
+	suggestedService: string;
+};
+
+export type QueueImportSummary = {
+	rows: number;
+	updated: number;
+	skipped: number;
+	optedIn: number;
+	optedOut: number;
+	wrong: number;
+	questions: number;
+	errors: string[];
+	applied: boolean;
+};
+
+export type WeeklyReport = {
+	userId: string;
+	name: string;
+	title: string;
+	sections: { title: string; empty: string; items: { label: string; detail?: string; href?: string }[] }[];
+};
+
+// ---------- Fase 3: carteira, prospecção e visões ----------
+export type CustomerHealth = "HEALTHY" | "ADEQUATE_USE" | "ATTENTION" | "AT_RISK" | "CANCELED";
+
+export type PortfolioCompany = {
+	id: number;
+	name: string;
+	segment: string | null;
+	cnpj: string | null;
+	customerSince: string | null;
+	health: CustomerHealth | null;
+	healthAction: string | null;
+	nextStep: string | null;
+	nextStepAt: string | null;
+	healthUpdatedAt: string | null;
+	owner: UserSummary | null;
+	primaryContact: { name: string; phone: string | null; email: string | null; birthday: string | null } | null;
+	services: string[];
+	wonAmount: number;
+	openDeals: number;
+	lastSignedAt: string | null;
+	pendingContracts: number;
+};
+
+export type HealthEvent = {
+	id: string;
+	health: CustomerHealth;
+	action: string | null;
+	nextStep: string | null;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ProspectStatus = "NEW" | "CONTACTING" | "QUALIFIED" | "HANDED_OFF" | "DISCARDED";
+export type AttemptChannel = "CALL" | "WHATSAPP" | "EMAIL" | "LINKEDIN" | "VISIT" | "EVENT" | "OTHER";
+export type AttemptOutcome =
+	| "NO_ANSWER"
+	| "CALL_BACK"
+	| "INTERESTED"
+	| "NOT_INTERESTED"
+	| "WRONG_CONTACT"
+	| "MEETING_SET";
+
+export type Prospect = {
+	id: number;
+	status: ProspectStatus;
+	category: string | null;
+	source: string | null;
+	notes: string | null;
+	lastAttemptAt: string | null;
+	nextAttemptAt: string | null;
+	handedOffAt: string | null;
+	discardReason: string | null;
+	aiMessage: string | null;
+	aiMessageAt: string | null;
+	company: {
+		id: number;
+		name: string;
+		segment: string | null;
+		cnpj: string | null;
+		contractsQty: number | null;
+		website: string | null;
+		aiResearch: string | null;
+		aiResearchAt: string | null;
+	};
+	contact: (Contact & { jobTitle: string | null }) | null;
+	owner: UserSummary | null;
+	executive: UserSummary | null;
+	service: { id: number; name: string } | null;
+	deal: { id: number; stage: DealStage; status: DealStatus } | null;
+	_count: { attempts: number };
+};
+
+export type ProspectAttempt = {
+	id: string;
+	channel: AttemptChannel;
+	outcome: AttemptOutcome;
+	note: string | null;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+};
+
+export type ProspectDetail = Prospect & { attempts: ProspectAttempt[] };
+
+export type ViewSubject = "deals" | "meetings" | "tasks" | "contracts" | "companies";
+export type ViewMeasure = "count" | "amount" | "weighted" | "avgDays" | "conversion";
+export type ViewChart = "number" | "bars" | "line" | "funnel" | "table";
+export type ViewConfig = {
+	subject: ViewSubject;
+	measure: ViewMeasure;
+	groupBy: string;
+	chart: ViewChart;
+	dateField: "createdAt" | "wonAt" | "closedAt" | "expectedMonth";
+	period: { from?: string; to?: string; lastDays?: number };
+	filters: {
+		serviceIds?: number[];
+		lines?: string[];
+		ownerIds?: string[];
+		statuses?: string[];
+		customerType?: CustomerType;
+		franchisee?: boolean;
+	};
+};
+export type ViewGroup = { key: string; label: string; value: number; count: number };
+export type ViewResult = {
+	groups: ViewGroup[];
+	total: number;
+	count: number;
+	drill?: { id: number | string; label: string; link: string; amount: number | null }[];
+};
+export type SavedView = {
+	id: string;
+	name: string;
+	shared: boolean;
+	pinned: boolean;
+	config: ViewConfig;
+	owner: UserSummary;
+	updatedAt: string;
+};
+
+export type CascadeBucket = { count: number; amount: number };
+export type Cascade = {
+	month: string;
+	start: CascadeBucket;
+	entered: CascadeBucket;
+	won: CascadeBucket;
+	lost: CascadeBucket;
+	postponed: CascadeBucket;
+	end: CascadeBucket;
+	postponementRate: number;
+	expectedInMonth: number;
+};
+
+// ---------- Fase 4: cadências, trial, eventos, parceiros e playbook ----------
+export type CadenceStatus = "ACTIVE" | "RESPONDED" | "DONE" | "SWITCHED" | "CANCELED";
+export type CadenceTouch = {
+	id: string;
+	title: string | null;
+	type: ActivityType;
+	dueAt: string | null;
+	completedAt: string | null;
+	cadenceStep: number | null;
+	body: string | null;
+};
+export type DealCadence = {
+	id: string;
+	key: string;
+	name: string;
+	status: CadenceStatus;
+	doneSteps: number;
+	totalSteps: number;
+	endedReason: string | null;
+	startedAt: string;
+	endedAt: string | null;
+	startedBy: { id: string; name: string } | null;
+	activities: CadenceTouch[];
+};
+export type CadenceDefinition = {
+	key: string;
+	name: string;
+	description: string;
+	steps: { afterDays: number; channel: "CALL" | "WHATSAPP" | "EMAIL"; title: string }[];
+};
+export type CadenceSummary = {
+	active: DealCadence | null;
+	history: DealCadence[];
+	suggestion: string | null;
+	definitions: CadenceDefinition[];
+};
+export type TouchMessage = {
+	channel: "CALL" | "WHATSAPP" | "EMAIL";
+	title: string;
+	message: string;
+	phone: string | null;
+	email: string | null;
+};
+
+export type TrialStatus = "ACTIVE" | "CONVERTED" | "NOT_CONVERTED" | "CANCELED";
+export type DealTrial = {
+	id: number;
+	dealId: number;
+	startsAt: string;
+	endsAt: string;
+	status: TrialStatus;
+	accessed: boolean;
+	accessedAt: string | null;
+	usersCount: number | null;
+	notes: string | null;
+};
+
+export type EventInput = {
+	name: string;
+	startsAt?: string | null;
+	endsAt?: string | null;
+	state?: string | null;
+	city?: string | null;
+	kind?: string | null;
+	segment?: string | null;
+	site?: string | null;
+	ticketInfo?: string | null;
+	schedule?: string | null;
+	team?: string | null;
+	attending: boolean;
+	ticketCost: number;
+	travelCost: number;
+	hotelCost: number;
+	otherCost: number;
+	notes?: string | null;
+};
+export type EventItem = EventInput & {
+	id: number;
+	cost: number;
+	leads: number;
+	deals: number;
+	won: number;
+	wonAmount: number;
+	roi: number | null;
+};
+
+export type PartnerKind = "INDICATOR" | "RESELLER" | "ALLIANCE" | "OTHER";
+export type PartnerInput = {
+	name: string;
+	kind: PartnerKind;
+	document?: string | null;
+	contactName?: string | null;
+	email?: string | null;
+	phone?: string | null;
+	commissionPercent: number;
+	notes?: string | null;
+	active: boolean;
+};
+export type Partner = PartnerInput & {
+	id: number;
+	deals: number;
+	openDeals: number;
+	won: number;
+	wonAmount: number;
+	pending: number;
+	paid: number;
+};
+export type CommissionStatus = "PENDING" | "APPROVED" | "PAID" | "CANCELED";
+export type Commission = {
+	id: number;
+	baseAmount: Money;
+	percent: Money;
+	amount: Money;
+	status: CommissionStatus;
+	dueAt: string | null;
+	paidAt: string | null;
+	notes: string | null;
+	partner: { id: number; name: string };
+	deal: {
+		id: number;
+		wonAt: string | null;
+		company: { name: string };
+		service: { name: string };
+		owner: UserSummary | null;
+	};
+};
+
+export type PlaybookKind = "SCRIPT" | "OBJECTION" | "TIP" | "CHECKLIST";
+export type PlaybookItem = {
+	id: number;
+	kind: PlaybookKind;
+	title: string;
+	body: string;
+	serviceId: number | null;
+	line: string | null;
+	stage: DealStage | null;
+	sortOrder: number;
+	active: boolean;
+	service?: { id: number; name: string } | null;
+	_count?: { objections: number };
+};
+export type DealObjection = {
+	id: string;
+	text: string;
+	resolved: boolean;
+	createdAt: string;
+	user: { id: string; name: string } | null;
+	playbookItem: { id: number; title: string } | null;
+};
+export type DealPlaybook = {
+	stage: DealStage;
+	guides: PlaybookItem[];
+	objections: PlaybookItem[];
+	registered: DealObjection[];
+};
