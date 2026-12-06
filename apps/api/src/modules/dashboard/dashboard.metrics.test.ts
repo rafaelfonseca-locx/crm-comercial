@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_STAGE_PROBABILITIES,
+	dayKey,
+	firstContactStats,
+	isStale,
 	readGoals,
 	readStageProbabilities,
 	stageExits,
@@ -132,5 +135,46 @@ describe("trialStats", () => {
 		expect(stats).toMatchObject({ started: 3, accessed: 2, notAccessed: 1, decided: 2, converted: 1, conversion: 0.5 });
 		expect(stats.avgDaysToDecision).toBe(6);
 		expect(stats.ids.notAccessed).toEqual([2]);
+	});
+});
+
+describe("leads parados por etapa", () => {
+	const now = new Date("2026-12-10T12:00:00Z");
+	const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000);
+	it("lead novo fica parado antes de uma reunião", () => {
+		expect(isStale("NEW", daysAgo(2), now)).toBe(true);
+		expect(isStale("MEETING", daysAgo(2), now)).toBe(false);
+		expect(isStale("MEETING", daysAgo(7), now)).toBe(true);
+	});
+});
+
+describe("firstContactStats", () => {
+	it("mediana, dentro do prazo e pendentes", () => {
+		const at = (min: number) => new Date(Date.UTC(2026, 11, 1, 12, min));
+		const created = at(0);
+		const stats = firstContactStats(
+			[
+				{ id: 1, createdAt: created, firstContactAt: at(10) },
+				{ id: 2, createdAt: created, firstContactAt: at(30) },
+				{ id: 3, createdAt: created, firstContactAt: new Date(created.getTime() + 3 * 60 * 60 * 1000) },
+				{ id: 4, createdAt: created, firstContactAt: null },
+			],
+			60,
+		);
+		expect(stats).toMatchObject({
+			total: 4,
+			contacted: 3,
+			medianMinutes: 30,
+			withinSla: 2,
+			pending: 1,
+			pendingIds: [4],
+		});
+	});
+});
+
+describe("dayKey", () => {
+	it("usa a data local, não a UTC", () => {
+		const local = new Date(2026, 11, 31, 22, 30);
+		expect(dayKey(local)).toBe("2026-12-31");
 	});
 });

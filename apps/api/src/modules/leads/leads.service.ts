@@ -5,6 +5,7 @@ import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
 import { buildPostSaleTasks, pendingPostSaleTasks } from "../postsale/postsale.js";
 import { endCadence } from "./cadence.js";
 import { calculateReferral } from "./partner-agreement.js";
+import { missingForStage } from "./stage-gates.js";
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
 	NEW: "Novo lead",
@@ -108,11 +109,45 @@ async function recordTransition(
 	});
 }
 
-export async function moveStage(leadId: number, stage: LeadStage, userId: string | null) {
+/** Primeiro contato do time com o lead (só grava o primeiro). */
+export async function markFirstContact(tx: Tx, leadId: number, at = new Date()) {
+	await tx.lead.updateMany({ where: { id: leadId, firstContactAt: null }, data: { firstContactAt: at } });
+}
+
+/** Confere as travas da etapa; `force` (só gestores) passa por cima. */
+async function assertStageGate(tx: Tx, lead: Awaited<ReturnType<typeof getLeadOrFail>>, stage: LeadStage) {
+	const [meetings, trial, sentProposals] = await Promise.all([
+		tx.activity.count({ where: { leadId: lead.id, type: "MEETING" } }),
+		tx.trial.findUnique({ where: { leadId: lead.id }, select: { id: true } }),
+		tx.proposal.count({ where: { leadId: lead.id, status: { in: ["SENT", "ACCEPTED"] } } }),
+	]);
+	const missing = missingForStage(lead.stage, stage, {
+		firstContactAt: lead.firstContactAt,
+		meetings,
+		hasTrial: Boolean(trial),
+		plan: lead.plan,
+		estimatedValue: lead.estimatedValue === null ? null : Number(lead.estimatedValue),
+		sentProposals,
+	});
+	if (missing.length > 0) {
+		throw new HttpError(422, `Para mover para ${STAGE_LABELS[stage]}: ${missing.join("; ")}.`, {
+			code: "STAGE_GATE",
+			missing,
+		});
+	}
+}
+
+export async function moveStage(
+	leadId: number,
+	stage: LeadStage,
+	userId: string | null,
+	options: { enforceGates?: boolean } = {},
+) {
 	const result = await prisma.$transaction(async (tx) => {
 		const lead = await getLeadOrFail(tx, leadId);
 		if (lead.status !== "OPEN") throw new HttpError(400, "Reabra o lead antes de mudar a etapa");
 		if (lead.stage === stage) return lead;
+		if (options.enforceGates) await assertStageGate(tx, lead, stage);
 		await recordTransition(
 			tx,
 			lead,
@@ -135,6 +170,8 @@ export async function markAsWon(
 		note?: string | null;
 		referralDiscount?: number | null;
 		commissionAmount?: number | null;
+		// Data de fechamento informada no diálogo (padrão: agora)
+		wonAt?: Date | null;
 	},
 	userId: string,
 ) {
@@ -149,7 +186,7 @@ export async function markAsWon(
 		await tx.trial.updateMany({ where: { leadId, status: "ACTIVE" }, data: { status: "CONVERTED" } });
 		await endCadence(tx, leadId, userId, "Cadência encerrada: venda ganha");
 		await clearNurtureTask(tx, leadId);
-		const wonAt = new Date();
+		const wonAt = data.wonAt ?? new Date();
 		// Cliente entra no pós-venda com o roteiro de acompanhamento (clientes, não parceiros)
 		if (lead.kind === "PROSPECT") {
 			await tx.activity.createMany({ data: buildPostSaleTasks(leadId, wonAt, lead.ownerId ?? userId, userId) });
@@ -161,7 +198,7 @@ export async function markAsWon(
 				stage: "CLOSING",
 				wonAt,
 				...clearedPostSale,
-				...(lead.kind === "PROSPECT" ? { health: "HEALTHY" as const, healthUpdatedAt: wonAt } : {}),
+				...(lead.kind === "PROSPECT" ? { health: "HEALTHY" as const, healthUpdatedAt: new Date() } : {}),
 				lostAt: null,
 				lostReason: null,
 				lostDetail: null,
@@ -296,4 +333,24 @@ export async function markAsNurturing(leadId: number, data: { resumeAt: Date; no
 	});
 	syncLeadToRdSafely(leadId);
 	return result;
+}
+
+/** Corrige a data de fechamento de uma venda já ganha (gestores). */
+export async function setWonDate(leadId: number, wonAt: Date, userId: string) {
+	return prisma.$transaction(async (tx) => {
+		const lead = await getLeadOrFail(tx, leadId);
+		if (lead.status !== "WON") throw new HttpError(400, "Só vendas ganhas têm data de fechamento");
+		const label = (d: Date) => d.toLocaleDateString("pt-BR");
+		await tx.activity.create({
+			data: {
+				leadId,
+				type: "SYSTEM",
+				title: "Alterou Data de fechamento",
+				body: `Data de fechamento: ${lead.wonAt ? label(lead.wonAt) : "vazio"} → ${label(wonAt)}`,
+				authorId: userId,
+				metadata: { changes: [{ field: "wonAt", from: lead.wonAt?.toISOString() ?? null, to: wonAt.toISOString() }] },
+			},
+		});
+		return tx.lead.update({ where: { id: leadId }, data: { wonAt } });
+	});
 }

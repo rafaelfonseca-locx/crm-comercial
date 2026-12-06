@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { cadenceProgress } from "../leads/cadence.js";
 import { CADENCE_KEYS, PLAYBOOK_CADENCES, PLAYBOOK_OBJECTIONS, PLAYBOOK_SCRIPTS } from "./playbook.content.js";
 import { buildHandoffSummary, fillTemplate, planCadence, suggestCadence, templateVars } from "./playbook.logic.js";
 import { cadenceStepsSchema, scriptItemsSchema } from "./playbook.schemas.js";
@@ -93,14 +92,6 @@ describe("suggestCadence", () => {
 	it("lead antigo ou em etapa avançada usa a retomada", () => {
 		expect(suggestCadence({ ...base, channel: "WHATSAPP", createdAt: plus(-30 * DAY) }).key).toBe("RETOMADA");
 		expect(suggestCadence({ ...base, stage: "CLOSING", referred: true }).key).toBe("RETOMADA");
-	});
-});
-
-describe("cadenceProgress com dias do modelo", () => {
-	it("usa o último toque do modelo para saber quando terminou", () => {
-		const days = [0, 1, 3, 7];
-		expect(cadenceProgress(now, plus(4 * DAY), days)).toMatchObject({ step: 3, lastStep: 7, finished: false });
-		expect(cadenceProgress(now, plus(8 * DAY), days)?.finished).toBe(true);
 	});
 });
 

@@ -4,6 +4,8 @@ import type { AuthUser } from "../../lib/auth.js";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager } from "../../middlewares/auth.js";
+import { advanceCadence } from "../leads/cadence.js";
+import { markFirstContact } from "../leads/leads.service.js";
 import { fillTemplate } from "./playbook.logic.js";
 import {
 	cadenceUpdateSchema,
@@ -11,6 +13,8 @@ import {
 	leadObjectionSchema,
 	objectionSchema,
 	scriptUpdateSchema,
+	touchDoneSchema,
+	touchPostponeSchema,
 } from "./playbook.schemas.js";
 import { ensurePlaybookSeeded, leadPlaybook, leadTemplateVars, parseItems, parseSteps } from "./playbook.service.js";
 
@@ -145,9 +149,8 @@ playbookRouter.post("/leads/:leadId/objections", async (req, res) => {
 	return ok(res, { objectionId, title: objection.title }, undefined, 201);
 });
 
-// "Feito": conclui o toque pendente da cadência e registra a atividade (WhatsApp, ligação ou e-mail)
-playbookRouter.post("/leads/:leadId/cadence/done", async (req, res) => {
-	const leadId = idParam(req.params.leadId, "lead");
+/** Toque pendente da cadência (o mais antigo). */
+async function pendingTouch(leadId: number) {
 	const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { cadenceStartedAt: true } });
 	if (!lead) throw notFound("Lead");
 	if (!lead.cadenceStartedAt) throw new HttpError(400, "Este lead não está em cadência");
@@ -156,22 +159,59 @@ playbookRouter.post("/leads/:leadId/cadence/done", async (req, res) => {
 		orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }],
 	});
 	if (!task) throw new HttpError(400, "Não há toque pendente nesta cadência");
+	return task;
+}
+
+// "Feito": conclui o toque pendente, registra a atividade (com a mensagem como foi enviada) e cria o próximo
+playbookRouter.post("/leads/:leadId/cadence/done", async (req, res) => {
+	const leadId = idParam(req.params.leadId, "lead");
+	const { message } = parse(touchDoneSchema, req.body ?? {});
+	const task = await pendingTouch(leadId);
 	const meta = (task.metadata ?? {}) as { channel?: string; template?: string };
 	const vars = await leadTemplateVars(prisma, leadId, req.user.name);
 	const type = meta.channel === "CALL" || meta.channel === "EMAIL" ? meta.channel : "WHATSAPP";
 	const now = new Date();
-	await prisma.$transaction([
-		prisma.activity.update({ where: { id: task.id }, data: { completedAt: now } }),
-		prisma.activity.create({
+	await prisma.$transaction(async (tx) => {
+		await tx.activity.update({ where: { id: task.id }, data: { completedAt: now } });
+		await tx.activity.create({
 			data: {
 				leadId,
 				type,
 				title: task.title,
-				body: meta.template ? fillTemplate(meta.template, vars) : task.body,
+				body: message ?? (meta.template ? fillTemplate(meta.template, vars) : task.body),
 				completedAt: now,
 				authorId: req.user.id,
 			},
-		}),
-	]);
+		});
+		await markFirstContact(tx, leadId, now);
+		await advanceCadence(tx, leadId, task, now);
+	});
 	return ok(res, { activityId: task.id });
+});
+
+// Pular o toque (não faz sentido para este lead): segue para o próximo sem registrar contato
+playbookRouter.post("/leads/:leadId/cadence/skip", async (req, res) => {
+	const leadId = idParam(req.params.leadId, "lead");
+	const task = await pendingTouch(leadId);
+	const now = new Date();
+	await prisma.$transaction(async (tx) => {
+		await tx.activity.update({
+			where: { id: task.id },
+			data: { completedAt: now, metadata: { ...((task.metadata ?? {}) as object), skipped: true } },
+		});
+		await tx.activity.create({
+			data: { leadId, type: "SYSTEM", title: `Toque pulado: ${task.title ?? "cadência"}`, authorId: req.user.id },
+		});
+		await advanceCadence(tx, leadId, task, now);
+	});
+	return ok(res, { activityId: task.id });
+});
+
+// Adiar o toque pendente (o lead pediu para falar depois): os próximos passam a contar da nova data
+playbookRouter.post("/leads/:leadId/cadence/postpone", async (req, res) => {
+	const leadId = idParam(req.params.leadId, "lead");
+	const { dueAt } = parse(touchPostponeSchema, req.body);
+	const task = await pendingTouch(leadId);
+	await prisma.activity.update({ where: { id: task.id }, data: { dueAt } });
+	return ok(res, { activityId: task.id, dueAt });
 });

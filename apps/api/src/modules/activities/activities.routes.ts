@@ -11,8 +11,9 @@ import {
 	parseMeetCode,
 	updateCalendarEvent,
 } from "../google/google.service.js";
+import { advanceCadence } from "../leads/cadence.js";
 import { userSummarySelect } from "../leads/leads.include.js";
-import { moveStage } from "../leads/leads.service.js";
+import { markFirstContact, moveStage } from "../leads/leads.service.js";
 import { leadUrl, notifySafely } from "../notifications/notifications.service.js";
 
 /** Dono do evento no Google: quem estava conduzindo quando a reunião foi criada. */
@@ -146,6 +147,10 @@ activitiesRouter.post("/leads/:id/activities", async (req, res) => {
 		include: activityInclude,
 	});
 
+	if (["CALL", "EMAIL", "WHATSAPP"].includes(body.type) || (body.type === "MEETING" && activity.completedAt)) {
+		await markFirstContact(prisma, leadId, activity.completedAt ?? new Date());
+	}
+
 	const shouldMove =
 		body.type === "MEETING" &&
 		body.moveToMeetingStage &&
@@ -181,14 +186,25 @@ activitiesRouter.patch("/activities/:activityId", async (req, res) => {
 	if (current.type === "STAGE_CHANGE" || current.type === "SYSTEM")
 		throw new HttpError(400, "Registros automáticos não podem ser editados");
 	const { completed, ...data } = body;
-	const activity = await prisma.activity.update({
-		where: { id: current.id },
-		data: {
-			...data,
-			...(data.meetingUrl !== undefined ? { meetingCode: parseMeetCode(data.meetingUrl) ?? current.meetingCode } : {}),
-			...(completed === undefined ? {} : { completedAt: completed ? new Date() : null }),
-		},
-		include: activityInclude,
+	const now = new Date();
+	const activity = await prisma.$transaction(async (tx) => {
+		const updated = await tx.activity.update({
+			where: { id: current.id },
+			data: {
+				...data,
+				...(data.meetingUrl !== undefined
+					? { meetingCode: parseMeetCode(data.meetingUrl) ?? current.meetingCode }
+					: {}),
+				...(completed === undefined ? {} : { completedAt: completed ? now : null }),
+			},
+			include: activityInclude,
+		});
+		if (completed && !current.completedAt) {
+			// Toque da cadência concluído pela agenda: cria o próximo a partir de agora
+			if (current.cadenceDay !== null) await advanceCadence(tx, current.leadId, current, now);
+			if (current.type === "MEETING") await markFirstContact(tx, current.leadId, now);
+		}
+		return updated;
 	});
 	const calendarUserId = calendarOwner(current);
 	if (current.googleEventId && calendarUserId && (data.dueAt || data.title)) {
@@ -211,7 +227,11 @@ activitiesRouter.delete("/activities/:activityId", async (req, res) => {
 	if (current.authorId !== req.user.id && !isManager(req.user)) {
 		throw new HttpError(403, "Somente quem registrou a atividade pode excluí-la");
 	}
-	await prisma.activity.delete({ where: { id: current.id } });
+	await prisma.$transaction(async (tx) => {
+		await tx.activity.delete({ where: { id: current.id } });
+		// Toque da cadência excluído: segue para o próximo, para a cadência não parar
+		if (current.cadenceDay !== null && !current.completedAt) await advanceCadence(tx, current.leadId, current);
+	});
 	const calendarUserId = calendarOwner(current);
 	if (current.googleEventId && calendarUserId) {
 		deleteCalendarEvent(calendarUserId, current.googleEventId).catch((error) =>

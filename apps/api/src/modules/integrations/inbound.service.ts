@@ -4,6 +4,8 @@ import { type Qualification, normalizePlan, temperatureFromTimeline } from "./qu
 export type AssignmentMode = "ROUND_ROBIN" | "UNASSIGNED";
 export const ASSIGNMENT_SETTING_KEY = "leadAssignment";
 export const FIRST_CONTACT_SLA_MINUTES = 60;
+/** Chave da trava do rodízio no Postgres (qualquer número fixo serve). */
+const ROUND_ROBIN_LOCK = 724_001;
 
 type Tx = Prisma.TransactionClient;
 
@@ -32,6 +34,8 @@ export type InboundLead = Partial<Qualification> & {
 
 /** Rodízio: quem recebeu lead há mais tempo recebe o próximo. */
 export async function pickNextOwner(tx: Tx): Promise<string | null> {
+	// Trava o rodízio até o fim da transação: dois leads chegando juntos não caem com a mesma pessoa
+	await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ROUND_ROBIN_LOCK})`;
 	const setting = await tx.setting.findUnique({ where: { key: ASSIGNMENT_SETTING_KEY } });
 	if ((setting?.value as { mode?: string } | null)?.mode === "UNASSIGNED") return null;
 	const next = await tx.user.findFirst({
@@ -88,6 +92,8 @@ export async function upsertInboundLead(
 	const existing = await tx.lead.findFirst({
 		where: {
 			OR: [...(data.rdLeadId ? [{ rdLeadId: data.rdLeadId }] : []), ...(data.email ? [{ email: data.email }] : [])],
+			// Inclui arquivados (o filtro padrão os esconde): quem arquivado converte de novo volta para a lista
+			archivedAt: undefined,
 		},
 		orderBy: { createdAt: "desc" },
 	});
@@ -95,6 +101,7 @@ export async function upsertInboundLead(
 	if (existing) {
 		// Perdido ou em nutrição que converte de novo volta ao funil
 		const reactivated = existing.status === "LOST" || existing.status === "NURTURING";
+		const restored = existing.archivedAt !== null;
 		const upgradeChannel = data.channel === "DEMO" && existing.channel !== "DEMO";
 		await tx.lead.update({
 			where: { id: existing.id },
@@ -104,6 +111,7 @@ export async function upsertInboundLead(
 				rdLeadId: existing.rdLeadId ?? data.rdLeadId ?? null,
 				rdPublicUrl: data.rdPublicUrl ?? existing.rdPublicUrl,
 				...(upgradeChannel ? { channel: "DEMO" } : {}),
+				...(restored ? { archivedAt: null, archivedById: null } : {}),
 				...(!existing.temperature && temperatureFromTimeline(data.startTimeline)
 					? { temperature: temperatureFromTimeline(data.startTimeline) }
 					: {}),
@@ -135,7 +143,7 @@ export async function upsertInboundLead(
 			data: {
 				leadId: existing.id,
 				type: "SYSTEM",
-				title: reactivated ? `Lead reativado: ${options.eventLabel}` : options.eventLabel,
+				title: reactivated || restored ? `Lead reativado: ${options.eventLabel}` : options.eventLabel,
 				metadata: { utmSource: data.utmSource, utmMedium: data.utmMedium, utmCampaign: data.utmCampaign },
 			},
 		});

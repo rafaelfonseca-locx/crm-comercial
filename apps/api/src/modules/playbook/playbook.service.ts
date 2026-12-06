@@ -16,6 +16,12 @@ import { cadenceStepsSchema, scriptItemsSchema } from "./playbook.schemas.js";
 
 type Db = Prisma.TransactionClient | PrismaClient;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Cadências ligadas a um acontecimento: quando a situação aponta para uma delas, sugere a troca. */
+const SITUATION_EVENT_KEYS = new Set<string>([
+	CADENCE_KEYS.DEMO_SCHEDULED,
+	CADENCE_KEYS.NO_SHOW,
+	CADENCE_KEYS.REACTIVATION,
+]);
 
 let seeded = false;
 
@@ -162,6 +168,7 @@ export async function leadPlaybook(leadId: number, user: AuthUser, now = new Dat
 			cadenceStartedAt: true,
 			cadenceKey: true,
 			cadenceDays: true,
+			cadenceStep: true,
 			playbookChecks: true,
 		},
 	});
@@ -203,8 +210,6 @@ export async function leadPlaybook(leadId: number, user: AuthUser, now = new Dat
 
 	let cadence = null;
 	if (lead.cadenceStartedAt) {
-		const days = lead.cadenceDays.length > 0 ? lead.cadenceDays : undefined;
-		const progress = cadenceProgress(lead.cadenceStartedAt, now, days);
 		const template = lead.cadenceKey ? cadences.find((c) => c.key === lead.cadenceKey) : null;
 		const endOfToday = new Date(now);
 		endOfToday.setHours(23, 59, 59, 999);
@@ -214,27 +219,48 @@ export async function leadPlaybook(leadId: number, user: AuthUser, now = new Dat
 				activityId: task.id,
 				title: task.title,
 				channel: meta.channel ?? "WHATSAPP",
+				// Montada agora, com os dados atuais do lead (o vendedor ainda pode editar antes de enviar)
 				message: meta.template ? fillTemplate(meta.template, vars) : (task.body ?? ""),
 				dueAt: task.dueAt,
 				overdue: task.dueAt !== null && task.dueAt < now,
 			};
 		};
 		const pending = tasks.filter((t) => !t.completedAt);
+		const doneTasks = tasks.filter((t) => t.completedAt);
 		const current = pending[0];
-		const elapsedDays = Math.floor((now.getTime() - lead.cadenceStartedAt.getTime()) / DAY_MS);
+		const total = lead.cadenceDays.length > 0 ? lead.cadenceDays.length : tasks.length;
+		const progress = cadenceProgress({
+			startedAt: lead.cadenceStartedAt,
+			done: pending.length === 0 ? total : lead.cadenceStep,
+			total,
+			lastDoneAt: doneTasks.reduce<Date | null>(
+				(latest, t) => (t.completedAt && (!latest || t.completedAt > latest) ? t.completedAt : latest),
+				null,
+			),
+			now,
+		});
+		const key = lead.cadenceKey ?? CADENCE_KEYS.RETOMADA;
+		// A situação mudou (marcou reunião, faltou, foi reaberto): sugere trocar para a cadência certa
+		const switchTo =
+			SITUATION_EVENT_KEYS.has(situation.suggestion.key) && situation.suggestion.key !== key
+				? {
+						key: situation.suggestion.key,
+						name: cadences.find((c) => c.key === situation.suggestion.key)?.name ?? situation.suggestion.key,
+						reason: situation.suggestion.reason,
+					}
+				: null;
 		cadence = {
-			key: lead.cadenceKey ?? CADENCE_KEYS.RETOMADA,
+			key,
 			name: template?.name ?? "Retomada D0/D2/D5/D10",
 			anchor: template?.anchor ?? "start",
 			startedAt: lead.cadenceStartedAt,
-			dayNumber: elapsedDays + 1,
-			totalDays: (progress?.lastStep ?? 0) + 1,
 			finished: progress?.finished ?? false,
-			doneCount: tasks.length - pending.length,
-			totalCount: tasks.length,
+			doneCount: progress?.done ?? 0,
+			totalCount: total,
 			// Hoje: o toque pendente que vence até o fim do dia; depois disso, o próximo
 			today: current?.dueAt && current.dueAt <= endOfToday ? touch(current) : null,
 			next: current?.dueAt && current.dueAt > endOfToday ? touch(current) : null,
+			switchTo,
 		};
 	}
 

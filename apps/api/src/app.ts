@@ -15,6 +15,7 @@ import { leadsRouter } from "./modules/leads/leads.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { playbookRouter } from "./modules/playbook/playbook.routes.js";
 import { postsaleRouter } from "./modules/postsale/postsale.routes.js";
+import { proposalsRouter } from "./modules/proposals/proposals.routes.js";
 import { termsRouter } from "./modules/terms/terms.routes.js";
 import { trialsRouter } from "./modules/trials/trials.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -57,6 +58,7 @@ export function createApp() {
 	protectedApi.use(activitiesRouter);
 	protectedApi.use(trialsRouter);
 	protectedApi.use(postsaleRouter);
+	protectedApi.use(proposalsRouter);
 	app.use("/api", protectedApi);
 
 	app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "Rota não encontrada" }));

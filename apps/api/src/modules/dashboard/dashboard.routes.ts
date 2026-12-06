@@ -4,14 +4,19 @@ import { z } from "zod";
 import { ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireRole } from "../../middlewares/auth.js";
+import { FIRST_CONTACT_SLA_MINUTES } from "../integrations/inbound.service.js";
 import { userSummarySelect } from "../leads/leads.include.js";
 import {
 	DAY,
 	GOALS_KEY,
 	STAGE_ORDER,
 	STAGE_PROBABILITIES_KEY,
+	STALE_DAYS_BY_STAGE,
 	average,
+	dayKey,
+	firstContactStats,
 	goalsBodySchema,
+	isStale,
 	monthKey,
 	monthSchema,
 	readGoals,
@@ -29,7 +34,6 @@ export const dashboardRouter = Router();
 const CONTACT_TYPES = ["CALL", "EMAIL", "WHATSAPP"] as const;
 /** O que conta como "toque" no lead para o indicador de leads esquecidos. */
 const TOUCH_TYPES = ["NOTE", "CALL", "EMAIL", "WHATSAPP", "MEETING"] as const;
-const STALE_DAYS = 7;
 
 const querySchema = z.object({
 	days: z.coerce
@@ -127,6 +131,8 @@ dashboardRouter.get("/", async (req, res) => {
 				howArrived: true,
 				campaign: { select: { id: true, name: true } },
 				createdAt: true,
+				firstContactAt: true,
+				ownerId: true,
 				stageEvents: { select: { toStage: true } },
 			},
 		}),
@@ -172,6 +178,8 @@ dashboardRouter.get("/", async (req, res) => {
 				estimatedValue: true,
 				createdAt: true,
 				cadenceStartedAt: true,
+				expectedCloseMonth: true,
+				expectedCloseChanges: true,
 				activities: {
 					where: { type: { in: [...TOUCH_TYPES] } },
 					orderBy: { createdAt: "desc" },
@@ -396,10 +404,10 @@ dashboardRouter.get("/", async (req, res) => {
 
 	const leadsPerDay = new Map<string, number>();
 	for (let i = Math.min(days, 90) - 1; i >= 0; i--) {
-		leadsPerDay.set(new Date(now.getTime() - i * DAY).toISOString().slice(0, 10), 0);
+		leadsPerDay.set(dayKey(new Date(now.getTime() - i * DAY)), 0);
 	}
 	for (const lead of createdLeads) {
-		const key = lead.createdAt.toISOString().slice(0, 10);
+		const key = dayKey(lead.createdAt);
 		if (leadsPerDay.has(key)) leadsPerDay.set(key, (leadsPerDay.get(key) ?? 0) + 1);
 	}
 
@@ -470,6 +478,34 @@ dashboardRouter.get("/", async (req, res) => {
 	const mrr = sumValue(activeCustomers);
 	const mrrAtStart = sumValue(customersAtStart);
 
+	// Previsão pelo mês informado pelo vendedor
+	const thisMonth = monthKey(now);
+	const expectedThisMonth = openLeads.filter(
+		(l) => l.expectedCloseMonth && l.expectedCloseMonth.toISOString().slice(0, 7) === thisMonth,
+	);
+	const overdueExpected = openLeads.filter(
+		(l) => l.expectedCloseMonth && l.expectedCloseMonth.toISOString().slice(0, 7) < thisMonth,
+	);
+	const postponed = openLeads.filter((l) => l.expectedCloseChanges >= 2);
+
+	// ---------- Primeiro contato (leads que chegaram sozinhos) ----------
+	const inbound = createdLeads.filter((l) => l.channel !== "MANUAL");
+	const firstContact = {
+		slaMinutes: FIRST_CONTACT_SLA_MINUTES,
+		...firstContactStats(inbound, FIRST_CONTACT_SLA_MINUTES),
+		rows: users
+			.filter((u) => !ownerId || u.id === ownerId)
+			.map((user) => ({
+				user,
+				...firstContactStats(
+					inbound.filter((l) => l.ownerId === user.id),
+					FIRST_CONTACT_SLA_MINUTES,
+				),
+			}))
+			.filter((r) => r.total > 0)
+			.sort((a, b) => (a.medianMinutes ?? Number.POSITIVE_INFINITY) - (b.medianMinutes ?? Number.POSITIVE_INFINITY)),
+	};
+
 	// ---------- Velocidade ----------
 	const velocity = stageVelocity(
 		movedLeads.map((l) => ({ id: l.id, createdAt: l.createdAt, stage: l.stage, events: l.stageEvents })),
@@ -482,8 +518,7 @@ dashboardRouter.get("/", async (req, res) => {
 		userId: a.type === "MEETING" ? (a.assigneeId ?? a.authorId) : (a.authorId ?? a.assigneeId),
 		at: a.type === "MEETING" ? (a.completedAt ?? a.createdAt) : a.createdAt,
 	}));
-	const staleBefore = new Date(now.getTime() - STALE_DAYS * DAY);
-	const staleLeads = openLeads.filter((l) => (l.activities[0]?.createdAt ?? l.createdAt) < staleBefore);
+	const staleLeads = openLeads.filter((l) => isStale(l.stage, l.activities[0]?.createdAt ?? l.createdAt, now));
 	const cadenceLeads = openLeads.filter((l) => l.cadenceStartedAt);
 	const activity = users
 		.filter((u) => !ownerId || u.id === ownerId)
@@ -629,10 +664,19 @@ dashboardRouter.get("/", async (req, res) => {
 			arr: mrr * 12,
 			customers: activeCustomers.length,
 			customerIds: idsOf(activeCustomers),
+			expectedThisMonth: {
+				count: expectedThisMonth.length,
+				value: sumValue(expectedThisMonth),
+				ids: idsOf(expectedThisMonth),
+			},
+			overdueExpected: { count: overdueExpected.length, ids: idsOf(overdueExpected) },
+			postponed: { count: postponed.length, ids: idsOf(postponed) },
 		},
+		firstContact,
 		velocity,
 		activity: {
 			weekStart,
+			staleDays: STALE_DAYS_BY_STAGE,
 			rows: activity,
 			totals: {
 				contacts: activity.reduce((a, r) => a + r.contacts, 0),

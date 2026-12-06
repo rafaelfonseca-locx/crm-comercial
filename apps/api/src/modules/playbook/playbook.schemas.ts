@@ -48,3 +48,9 @@ export const cadenceStartSchema = z.object({
 	// Troca manual: encerra a cadência atual e começa a escolhida
 	replace: z.boolean().optional(),
 });
+
+/** "Feito": a mensagem como foi enviada (o vendedor pode ter ajustado o texto sugerido). */
+export const touchDoneSchema = z.object({ message: optionalText(4000) });
+export const touchPostponeSchema = z.object({
+	dueAt: z.coerce.date({ required_error: "Informe a nova data", invalid_type_error: "Data inválida" }),
+});
