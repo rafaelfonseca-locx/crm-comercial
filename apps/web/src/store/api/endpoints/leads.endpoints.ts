@@ -12,6 +12,8 @@ import type {
 	LeadStage,
 	ParticipantRole,
 	Partner,
+	Proposal,
+	ProposalPayload,
 	StageEvent,
 } from "../@types/lead.types";
 import { apiService, cleanParams } from "../apiService";
@@ -31,11 +33,12 @@ const leadChanged = (id: number) => [
 export const leadsApi = apiService.injectEndpoints({
 	endpoints: (build) => ({
 		getLeads: build.query<ApiResponse<Lead[]>, LeadListParams>({
-			query: ({ mine, orderByAsc, ...params }) => ({
+			query: ({ mine, orderByAsc, archived, ...params }) => ({
 				url: "/leads",
 				params: cleanParams({
 					...params,
 					mine: mine ? "true" : undefined,
+					archived: archived ? "true" : undefined,
 					orderByAsc: orderByAsc === undefined ? undefined : String(orderByAsc),
 				}),
 			}),
@@ -101,12 +104,21 @@ export const leadsApi = apiService.injectEndpoints({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}`, method: "PATCH", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
-		deleteLead: build.mutation<ApiResponse<{ id: number }>, number>({
+		/** Arquiva o lead (não apaga): some das listas e painéis e pode ser restaurado. */
+		archiveLead: build.mutation<ApiResponse<{ id: number }>, number>({
 			query: (id) => ({ url: `/leads/${id}`, method: "DELETE" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		restoreLead: build.mutation<ApiResponse<Lead>, number>({
+			query: (id) => ({ url: `/leads/${id}/restore`, method: "POST" }),
+			invalidatesTags: (_r, _e, id) => leadChanged(id),
+		}),
+		deleteLeadPermanently: build.mutation<ApiResponse<{ id: number }>, number>({
+			query: (id) => ({ url: `/leads/${id}/permanent`, method: "DELETE" }),
 			invalidatesTags: [{ type: "Lead", id: "LIST" }, "Dashboard", "Trial", "User", { type: "Activity", id: "AGENDA" }],
 		}),
-		moveLeadStage: build.mutation<ApiResponse<Lead>, { id: number; stage: LeadStage }>({
-			query: ({ id, stage }) => ({ url: `/leads/${id}/stage`, method: "POST", body: { stage } }),
+		moveLeadStage: build.mutation<ApiResponse<Lead>, { id: number; stage: LeadStage; force?: boolean }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/stage`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
 		winLead: build.mutation<
@@ -119,10 +131,31 @@ export const leadsApi = apiService.injectEndpoints({
 				note?: string | null;
 				referralDiscount?: number | null;
 				commissionAmount?: number | null;
+				/** Data de fechamento (padrão: agora) */
+				wonAt?: string | null;
 			}
 		>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/win`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		setWonDate: build.mutation<ApiResponse<Lead>, { id: number; wonAt: string }>({
+			query: ({ id, ...body }) => ({ url: `/leads/${id}/won-date`, method: "PATCH", body }),
+			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
+		}),
+		getProposals: build.query<ApiResponse<Proposal[]>, number>({
+			query: (leadId) => `/leads/${leadId}/proposals`,
+			providesTags: (_r, _e, leadId) => [{ type: "Lead", id: `PROPOSALS-${leadId}` }],
+		}),
+		saveProposal: build.mutation<ApiResponse<Proposal>, { leadId: number; id?: number } & Partial<ProposalPayload>>({
+			query: ({ leadId, id, ...body }) =>
+				id
+					? { url: `/proposals/${id}`, method: "PATCH", body }
+					: { url: `/leads/${leadId}/proposals`, method: "POST", body },
+			invalidatesTags: (_r, _e, { leadId }) => [...leadChanged(leadId), { type: "Lead", id: `PROPOSALS-${leadId}` }],
+		}),
+		deleteProposal: build.mutation<ApiResponse<{ id: number }>, { leadId: number; id: number }>({
+			query: ({ id }) => ({ url: `/proposals/${id}`, method: "DELETE" }),
+			invalidatesTags: (_r, _e, { leadId }) => [{ type: "Lead", id: `PROPOSALS-${leadId}` }],
 		}),
 		loseLead: build.mutation<ApiResponse<Lead>, { id: number; reason: string; detail: string; note?: string | null }>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/lose`, method: "POST", body }),
@@ -160,7 +193,10 @@ export const leadsApi = apiService.injectEndpoints({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),
-		replyCadence: build.mutation<ApiResponse<Lead>, { id: number; note?: string | null }>({
+		replyCadence: build.mutation<
+			ApiResponse<Lead>,
+			{ id: number; note?: string | null; nextTask?: { title: string; dueAt: string } | null }
+		>({
 			query: ({ id, ...body }) => ({ url: `/leads/${id}/cadence/reply`, method: "POST", body }),
 			invalidatesTags: (_r, _e, { id }) => leadChanged(id),
 		}),

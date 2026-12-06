@@ -67,10 +67,11 @@ export type Participant = { id: string; leadId: number; userId: string; role: Pa
 
 export type LeadCadence = {
 	startedAt: string;
-	/** Dia do toque da cadência em que o lead está (ex.: 0, 2, 5 ou 10) */
-	step: number;
-	lastStep: number;
-	/** Passou do último toque sem resposta: sugerir marcar como perdido */
+	/** Toques feitos (ou pulados) */
+	done: number;
+	/** Toques da cadência */
+	total: number;
+	/** Todos os toques feitos e um dia sem resposta: sugerir marcar como perdido */
 	finished: boolean;
 	/** Modelo de cadência do playbook */
 	key: string | null;
@@ -159,13 +160,48 @@ export type Lead = {
 	/** Ganho/perdido: o responsável (ou quem marcou, se não havia responsável) */
 	closedBy: UserSummary | null;
 	closedMarkedBy: UserSummary | null;
-	/** Cadência de retomada D0/D2/D5/D10 em andamento */
+	/** Cadência do playbook em andamento (toques feitos de total) */
 	cadence: LeadCadence | null;
 	stageChangedAt: string;
+	/** Data de fechamento da venda */
 	wonAt: string | null;
 	lostAt: string | null;
+	/** Mês previsto de fechamento (AAAA-MM) e quantas vezes foi adiado */
+	expectedCloseMonth: string | null;
+	expectedCloseChanges: number;
+	firstContactAt: string | null;
+	/** Arquivado: fora das listas e painéis, pode ser restaurado */
+	archivedAt: string | null;
+	archivedBy?: UserSummary | null;
 	createdAt: string;
 	updatedAt: string;
+};
+
+export type ProposalStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED";
+
+export type Proposal = {
+	id: number;
+	leadId: number;
+	plan: string;
+	billingCycle: BillingCycle;
+	monthlyValue: number;
+	discountPct: number | null;
+	status: ProposalStatus;
+	validUntil: string | null;
+	notes: string | null;
+	sentAt: string | null;
+	decidedAt: string | null;
+	createdBy: UserSummary | null;
+	createdAt: string;
+};
+
+export type ProposalPayload = {
+	plan: string;
+	billingCycle: BillingCycle;
+	monthlyValue: number;
+	validUntil?: string | null;
+	notes?: string | null;
+	status?: ProposalStatus;
 };
 
 export type LeadListParams = {
@@ -182,6 +218,8 @@ export type LeadListParams = {
 	campaignId?: number;
 	/** Ids separados por vírgula (lista vinda de um número do Início) */
 	ids?: string;
+	/** Aba "Arquivados" */
+	archived?: boolean;
 	skip?: number;
 	take?: number;
 	orderByColumn?: string;
@@ -220,6 +258,8 @@ export type LeadPayload = Partial<{
 	stage: LeadStage;
 	referredById: number | null;
 	internalReferrerId: string | null;
+	/** AAAA-MM */
+	expectedCloseMonth: string | null;
 }>;
 
 export type Partner = PartnerAgreement & {

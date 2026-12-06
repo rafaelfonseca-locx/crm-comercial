@@ -47,6 +47,15 @@ export const apiService = createApi({
 });
 
 /** Converte o erro da API em mensagem legível (em português). */
+/** Detalhes que a API manda junto com o erro (ex.: `{ code: "STAGE_GATE", missing: [...] }`). */
+export function getApiErrorDetails<T = Record<string, unknown>>(error: unknown): T | null {
+	if (typeof error === "object" && error && "data" in error) {
+		const data = (error as { data?: { details?: T } }).data;
+		return data?.details ?? null;
+	}
+	return null;
+}
+
 export function getApiErrorMessage(error: unknown, fallback = "Não foi possível concluir a ação. Tente novamente") {
 	if (typeof error === "object" && error && "data" in error) {
 		const data = (error as { data?: { message?: string } }).data;

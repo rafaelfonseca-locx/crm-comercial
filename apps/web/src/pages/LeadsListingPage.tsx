@@ -9,9 +9,11 @@ import { CampaignsDialog } from "@/features/leads/components/dialogs/CampaignsDi
 import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsProvider";
 import { CHANNEL_META, STAGE_META, STAGE_ORDER } from "@/features/leads/constants";
 import { useAuth } from "@/hooks/useAuth";
+import { useNotify } from "@/hooks/useNotify";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import type { Lead, LeadChannel, LeadStage, LeadStatus } from "@/store/api/@types/lead.types";
 import { useGetCampaignsQuery, useGetLeadsQuery, useGetUsersQuery } from "@/store/api/hooks";
+import { useAppSelector } from "@/store/hooks";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -24,7 +26,7 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react";
+import { Download, Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react";
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
@@ -38,7 +40,8 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 type ListFilters = {
-	status: LeadStatus | "ALL";
+	/** ARCHIVED: aba dos arquivados (todas as situações) */
+	status: LeadStatus | "ALL" | "ARCHIVED";
 	stage: LeadStage | "";
 	ownerId: string;
 	scope: "all" | "mine";
@@ -85,9 +88,11 @@ export function LeadsListingPage() {
 		setPagination((p) => ({ ...p, pageIndex: 0 }));
 	};
 
-	const { data, isLoading, isFetching } = useGetLeadsQuery({
-		status: drill ? "ALL" : filters.status,
-		kind: drill ? "ALL" : undefined,
+	const isArchived = !drill && filters.status === "ARCHIVED";
+	const listParams = {
+		status: drill || isArchived ? ("ALL" as const) : (filters.status as LeadStatus | "ALL"),
+		kind: drill ? ("ALL" as const) : undefined,
+		archived: isArchived || undefined,
 		ids: drill ?? undefined,
 		stage: (!drill && filters.stage) || undefined,
 		ownerId: (!drill && filters.ownerId) || undefined,
@@ -95,11 +100,49 @@ export function LeadsListingPage() {
 		campaignId: !drill && filters.campaignId ? Number(filters.campaignId) : undefined,
 		mine: !drill && filters.scope === "mine",
 		search: deferredSearch || undefined,
-		skip: pagination.pageIndex * pagination.pageSize,
-		take: pagination.pageSize,
 		orderByColumn: sorting[0]?.id ?? "createdAt",
 		orderByAsc: sorting[0] ? !sorting[0].desc : false,
+	};
+	const { data, isLoading, isFetching } = useGetLeadsQuery({
+		...listParams,
+		skip: pagination.pageIndex * pagination.pageSize,
+		take: pagination.pageSize,
 	});
+
+	// Exporta exatamente a lista filtrada (sem paginação) em planilha
+	const token = useAppSelector((state) => state.auth.token);
+	const notify = useNotify();
+	const [isExporting, setIsExporting] = useState(false);
+	const exportCsv = async () => {
+		setIsExporting(true);
+		try {
+			const { mine, archived, orderByAsc, ...rest } = listParams;
+			const query = new URLSearchParams(
+				Object.entries({
+					...rest,
+					mine: mine ? "true" : undefined,
+					archived: archived ? "true" : undefined,
+					orderByAsc: String(orderByAsc),
+				})
+					.filter(([, v]) => v !== undefined && v !== null && v !== "")
+					.map(([k, v]) => [k, String(v)]),
+			);
+			const response = await fetch(`${import.meta.env.VITE_API_URL ?? ""}/api/leads/export?${query}`, {
+				headers: token ? { authorization: `Bearer ${token}` } : {},
+			});
+			if (!response.ok) throw new Error("export");
+			const url = URL.createObjectURL(await response.blob());
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
+			link.click();
+			URL.revokeObjectURL(url);
+		} catch {
+			notify.apiError(null, "Não foi possível exportar a lista");
+		} finally {
+			setIsExporting(false);
+		}
+	};
 
 	const isWon = filters.status === "WON";
 	const isLost = filters.status === "LOST";
@@ -315,7 +358,7 @@ export function LeadsListingPage() {
 	// Link direto para uma aba (ex.: /leads?status=WON, vindo do Início)
 	useEffect(() => {
 		const status = searchParams.get("status") as ListFilters["status"] | null;
-		if (status && ["OPEN", "WON", "LOST", "NURTURING", "ALL"].includes(status)) {
+		if (status && ["OPEN", "WON", "LOST", "NURTURING", "ALL", "ARCHIVED"].includes(status)) {
 			changeStatus(status);
 			searchParams.delete("status");
 			setSearchParams(searchParams, { replace: true });
@@ -353,6 +396,16 @@ export function LeadsListingPage() {
 									Campanhas
 								</Button>
 							)}
+							<Button
+								variant="outlined"
+								color="inherit"
+								startIcon={<Download size={16} strokeWidth={1.5} />}
+								onClick={exportCsv}
+								loading={isExporting}
+								data-cy="export-leads"
+							>
+								Exportar
+							</Button>
 							<Button startIcon={<Plus size={16} strokeWidth={2} />} onClick={openCreateLead}>
 								Novo lead
 							</Button>
@@ -383,6 +436,7 @@ export function LeadsListingPage() {
 						<Tab value="NURTURING" label="Em nutrição" data-cy="tab-leads-nurturing" />
 						<Tab value="LOST" label="Perdidos" data-cy="tab-leads-lost" />
 						<Tab value="ALL" label="Todos" data-cy="tab-leads-all" />
+						{isManager && <Tab value="ARCHIVED" label="Arquivados" data-cy="tab-leads-archived" />}
 					</Tabs>
 					<div className={`${drill ? "hidden" : "flex"} flex-wrap gap-2 items-center`}>
 						<ToggleButtonGroup

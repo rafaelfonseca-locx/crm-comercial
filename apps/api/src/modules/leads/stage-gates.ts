@@ -19,7 +19,9 @@ export type GateFacts = {
 export function missingForStage(from: LeadStage, to: LeadStage, facts: GateFacts): string[] {
 	if (STAGE_ORDER.indexOf(to) <= STAGE_ORDER.indexOf(from)) return [];
 	const missing: string[] = [];
-	const reaches = (stage: LeadStage) => STAGE_ORDER.indexOf(to) >= STAGE_ORDER.indexOf(stage);
+	// Só as etapas que o lead ainda não passou: quem já está em Reunião não volta a ser cobrado do primeiro contato
+	const reaches = (stage: LeadStage) =>
+		STAGE_ORDER.indexOf(stage) > STAGE_ORDER.indexOf(from) && STAGE_ORDER.indexOf(to) >= STAGE_ORDER.indexOf(stage);
 	if (reaches("QUALIFICATION") && !facts.firstContactAt) {
 		missing.push("Registre o primeiro contato (ligação, WhatsApp ou e-mail)");
 	}

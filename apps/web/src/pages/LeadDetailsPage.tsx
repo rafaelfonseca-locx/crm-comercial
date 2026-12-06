@@ -11,6 +11,7 @@ import {
 	QualificationCard,
 } from "@/features/leads/components/details/InfoCards";
 import { NextStepPanel } from "@/features/leads/components/details/NextStepPanel";
+import { ProposalsCard } from "@/features/leads/components/details/ProposalsCard";
 import { StageHistory } from "@/features/leads/components/details/StageHistory";
 import { StagePath } from "@/features/leads/components/details/StagePath";
 import { TeamCard } from "@/features/leads/components/details/TeamCard";
@@ -25,10 +26,12 @@ import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import {
+	useArchiveLeadMutation,
 	useClaimLeadMutation,
-	useDeleteLeadMutation,
+	useDeleteLeadPermanentlyMutation,
 	useGetLeadByIdQuery,
 	useReopenLeadMutation,
+	useRestoreLeadMutation,
 	useSetLeadKindMutation,
 } from "@/store/api/hooks";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
@@ -43,6 +46,7 @@ import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import {
+	Archive,
 	ArrowLeft,
 	CalendarPlus,
 	CircleCheck,
@@ -67,14 +71,16 @@ export function LeadDetailsPage() {
 	const leadId = Number(id);
 	const navigate = useNavigate();
 	const notify = useNotify();
-	const { isManager } = useAuth();
-	const { askBeforeDelete } = useAskDialog();
+	const { isManager, isAdmin } = useAuth();
+	const { ask, askBeforeDelete } = useAskDialog();
 	const dialogs = useLeadDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 	const { data, isLoading, isError } = useGetLeadByIdQuery(leadId, { skip: !Number.isInteger(leadId) });
 	const [reopenLead, { isLoading: isReopening }] = useReopenLeadMutation();
-	const [deleteLead] = useDeleteLeadMutation();
+	const [archiveLead] = useArchiveLeadMutation();
+	const [restoreLead, { isLoading: isRestoring }] = useRestoreLeadMutation();
+	const [deleteLeadPermanently] = useDeleteLeadPermanentlyMutation();
 	const [claimLead, { isLoading: isClaiming }] = useClaimLeadMutation();
 
 	const [setLeadKind] = useSetLeadKindMutation();
@@ -142,16 +148,43 @@ export function LeadDetailsPage() {
 		}
 	};
 
-	const handleDelete = () => {
+	const handleArchive = () => {
+		setMenuAnchor(null);
+		ask({
+			title: "Arquivar lead",
+			subtitle: `O lead #${lead.id} sai das listas, do pipeline e dos painéis, mas o histórico fica guardado e ele pode ser restaurado na aba Arquivados da lista de leads.`,
+			confirmText: "Arquivar",
+			onConfirm: async () => {
+				try {
+					await archiveLead(lead.id).unwrap();
+					notify.success("Lead arquivado");
+					navigate("/pipeline");
+				} catch (error) {
+					notify.apiError(error);
+				}
+			},
+		});
+	};
+
+	const handleRestore = async () => {
+		try {
+			await restoreLead(lead.id).unwrap();
+			notify.success("Lead restaurado");
+		} catch (error) {
+			notify.apiError(error);
+		}
+	};
+
+	const handleDeletePermanently = () => {
 		setMenuAnchor(null);
 		askBeforeDelete({
-			title: "Excluir lead",
-			subtitle: `Tem certeza que deseja excluir o lead #${lead.id}? Atividades e trial também serão excluídos.`,
+			title: "Excluir de vez",
+			subtitle: `O lead #${lead.id} e todo o histórico dele (atividades, trial, propostas) serão apagados. Use só para cadastro duplicado ou pedido do próprio contato.`,
 			onRemove: async () => {
 				try {
-					await deleteLead(lead.id).unwrap();
-					notify.success("Lead excluído com sucesso");
-					navigate("/pipeline");
+					await deleteLeadPermanently(lead.id).unwrap();
+					notify.success("Lead excluído de vez");
+					navigate("/leads");
 				} catch (error) {
 					notify.apiError(error);
 				}
@@ -308,15 +341,42 @@ export function LeadDetailsPage() {
 									</ListItemIcon>
 									{isPartner ? "Voltar para o funil (cliente em potencial)" : "Marcar como parceiro"}
 								</MenuItem>
-								<MenuItem dense onClick={handleDelete} disabled={!isManager} data-cy="lead-action-delete">
-									<ListItemIcon>
-										<Trash2 size={18} strokeWidth={1.5} color="var(--mui-palette-error-main)" />
-									</ListItemIcon>
-									{isManager ? "Excluir" : "Excluir (somente gestão)"}
-								</MenuItem>
+								{!lead.archivedAt && (
+									<MenuItem dense onClick={handleArchive} disabled={!isManager} data-cy="lead-action-archive">
+										<ListItemIcon>
+											<Archive size={18} strokeWidth={1.5} />
+										</ListItemIcon>
+										{isManager ? "Arquivar" : "Arquivar (somente gestão)"}
+									</MenuItem>
+								)}
+								{lead.archivedAt && isAdmin && (
+									<MenuItem dense onClick={handleDeletePermanently} data-cy="lead-action-delete">
+										<ListItemIcon>
+											<Trash2 size={18} strokeWidth={1.5} color="var(--mui-palette-error-main)" />
+										</ListItemIcon>
+										Excluir de vez
+									</MenuItem>
+								)}
 							</Menu>
 						</PageActions>
 					</PageHeader>
+					{lead.archivedAt && (
+						<Alert
+							severity="warning"
+							icon={<Archive size={20} strokeWidth={1.5} />}
+							action={
+								isManager ? (
+									<Button size="small" color="inherit" onClick={handleRestore} loading={isRestoring}>
+										Restaurar
+									</Button>
+								) : undefined
+							}
+							data-cy="lead-archived-alert"
+						>
+							Arquivado em {formatShortDate(lead.archivedAt)}
+							{lead.archivedBy ? ` por ${lead.archivedBy.name}` : ""}. Não aparece em listas, pipeline nem painéis.
+						</Alert>
+					)}
 					{isPartner && (
 						<Alert severity="info" icon={<Handshake size={20} strokeWidth={1.5} />}>
 							Parceiro: não vendemos para ele, vendemos por ele. Fica fora do pipeline e das vendas; acompanhe aqui as
@@ -325,8 +385,18 @@ export function LeadDetailsPage() {
 					)}
 					{!isPartner && <StagePath lead={lead} onSelect={(stage) => dialogs.requestStageChange(lead, stage)} />}
 					{!isPartner && lead.status === "WON" && (
-						<Alert severity="success" icon={<CircleCheck size={20} strokeWidth={1.5} />}>
-							Venda ganha em {formatShortDate(lead.wonAt)}
+						<Alert
+							severity="success"
+							icon={<CircleCheck size={20} strokeWidth={1.5} />}
+							action={
+								isManager ? (
+									<Button size="small" color="inherit" onClick={() => dialogs.openWonDate(lead)}>
+										Alterar data
+									</Button>
+								) : undefined
+							}
+						>
+							Venda fechada em {formatShortDate(lead.wonAt)}
 							{lead.closedBy ? ` por ${lead.closedBy.name}` : ""}
 							{lead.estimatedValue !== null ? ` · ${formatCurrency(lead.estimatedValue)}/mês` : ""}
 							{lead.plan ? ` · plano ${lead.plan}` : ""}
@@ -412,6 +482,7 @@ export function LeadDetailsPage() {
 						{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
 						<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
 						{!isPartner && <OpportunityCard lead={lead} />}
+						{!isPartner && <ProposalsCard lead={lead} />}
 						{!isPartner && <ConditionsCard lead={lead} />}
 						<OriginCard lead={lead} />
 					</aside>

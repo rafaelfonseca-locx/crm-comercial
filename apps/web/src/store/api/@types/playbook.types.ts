@@ -58,13 +58,13 @@ export type LeadPlaybook = {
 		name: string;
 		anchor: string;
 		startedAt: string;
-		dayNumber: number;
-		totalDays: number;
 		finished: boolean;
 		doneCount: number;
 		totalCount: number;
 		today: CadenceTouch | null;
 		next: CadenceTouch | null;
+		/** A situação mudou (reunião marcada, faltou, reaberto): cadência sugerida no lugar da atual */
+		switchTo: { key: string; name: string; reason: string } | null;
 	} | null;
 	script: { id: number; stage: LeadStage; title: string; items: ScriptItem[]; checked: string[] } | null;
 	objections: (Omit<PlaybookObjection, "uses" | "key" | "active"> & { usedOnLead: number })[];

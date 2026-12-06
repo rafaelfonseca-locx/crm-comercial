@@ -70,9 +70,21 @@ export const playbookApi = apiService.injectEndpoints({
 			}),
 			invalidatesTags: (_r, _e, { leadId }) => [...leadTouched(leadId), "Playbook"],
 		}),
-		completeCadenceTouch: build.mutation<ApiResponse<{ activityId: string }>, number>({
-			query: (leadId) => ({ url: `/playbook/leads/${leadId}/cadence/done`, method: "POST" }),
+		/** "Feito": `message` é o texto como foi enviado (pode ter sido ajustado). */
+		completeCadenceTouch: build.mutation<
+			ApiResponse<{ activityId: string }>,
+			{ leadId: number; message?: string | null }
+		>({
+			query: ({ leadId, ...body }) => ({ url: `/playbook/leads/${leadId}/cadence/done`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { leadId }) => leadTouched(leadId),
+		}),
+		skipCadenceTouch: build.mutation<ApiResponse<{ activityId: string }>, number>({
+			query: (leadId) => ({ url: `/playbook/leads/${leadId}/cadence/skip`, method: "POST" }),
 			invalidatesTags: (_r, _e, leadId) => leadTouched(leadId),
+		}),
+		postponeCadenceTouch: build.mutation<ApiResponse<{ activityId: string }>, { leadId: number; dueAt: string }>({
+			query: ({ leadId, ...body }) => ({ url: `/playbook/leads/${leadId}/cadence/postpone`, method: "POST", body }),
+			invalidatesTags: (_r, _e, { leadId }) => leadTouched(leadId),
 		}),
 	}),
 });

@@ -75,6 +75,16 @@ export type Dashboard = {
 		arr: number;
 		customers: number;
 		customerIds: Ids;
+		/** Leads em aberto com previsão de fechar neste mês */
+		expectedThisMonth: { count: number; value: number; ids: Ids };
+		/** Previsão já vencida (mês anterior ao atual) */
+		overdueExpected: { count: number; ids: Ids };
+		/** Adiados duas vezes ou mais */
+		postponed: { count: number; ids: Ids };
+	};
+	firstContact: FirstContactStats & {
+		slaMinutes: number;
+		rows: (FirstContactStats & { user: UserSummary })[];
 	};
 	velocity: {
 		stage: LeadStage;
@@ -89,6 +99,8 @@ export type Dashboard = {
 	}[];
 	activity: {
 		weekStart: string;
+		/** Dias sem toque para contar como parado, por etapa */
+		staleDays: Record<LeadStage, number>;
 		rows: {
 			user: UserSummary;
 			contacts: number;
@@ -215,4 +227,14 @@ export type RdIntegration = {
 		email: string | null;
 		createdAt: string;
 	}[];
+};
+
+export type FirstContactStats = {
+	total: number;
+	contacted: number;
+	medianMinutes: number | null;
+	withinSla: number;
+	withinSlaRate: number | null;
+	pending: number;
+	pendingIds: Ids;
 };

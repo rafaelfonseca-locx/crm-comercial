@@ -242,6 +242,28 @@ export function ForecastPanel({ data }: { data: Dashboard }) {
 					hint={`≈ ${f.expectedDeals.toFixed(1)} vendas esperadas`}
 				/>
 			</div>
+			<div className="grid grid-cols-3 gap-3">
+				<Stat
+					label="Previstos para este mês"
+					value={`${formatCurrency(f.expectedThisMonth.value)}/mês`}
+					ids={f.expectedThisMonth.ids}
+					hint={`${f.expectedThisMonth.count} ${f.expectedThisMonth.count === 1 ? "lead" : "leads"} com o mês informado`}
+				/>
+				<Stat
+					label="Previsão vencida"
+					value={f.overdueExpected.count}
+					ids={f.overdueExpected.ids}
+					tone={f.overdueExpected.count > 0 ? "warning.main" : undefined}
+					hint="Mês previsto já passou"
+				/>
+				<Stat
+					label="Adiados 2x ou mais"
+					value={f.postponed.count}
+					ids={f.postponed.ids}
+					tone={f.postponed.count > 0 ? "warning.main" : undefined}
+					hint="Mês de fechamento empurrado"
+				/>
+			</div>
 			<div className="overflow-x-auto">
 				<table className="w-full text-[13px]">
 					<TableHead columns={["Etapa", "Leads", "Valor/mês", "Probabilidade", "Ponderado"]} />
@@ -321,11 +343,14 @@ export function VelocityPanel({ data }: { data: Dashboard }) {
 
 export function ActivityPanel({ data }: { data: Dashboard }) {
 	const a = data.activity;
+	const staleRule = Object.entries(a.staleDays)
+		.map(([stage, n]) => `${STAGE_META[stage as keyof typeof STAGE_META].label} ${n} dias`)
+		.join(", ");
 	return (
 		<Panel
 			title="Atividade do time"
 			subtitle={`Semana desde ${format(new Date(a.weekStart), "EEEE, dd/MM", { locale: ptBR })}`}
-			info="Contatos: ligações, e-mails e WhatsApp registrados, mais reuniões concluídas na semana. Sem toque: leads em aberto sem nota, contato ou reunião há mais de 7 dias."
+			info={`Contatos: ligações, e-mails e WhatsApp registrados, mais reuniões concluídas na semana. Parados: leads em aberto sem nota, contato ou reunião há mais tempo que o limite da etapa (${staleRule}).`}
 		>
 			<div className="grid grid-cols-3 gap-3">
 				<Stat
@@ -335,13 +360,13 @@ export function ActivityPanel({ data }: { data: Dashboard }) {
 				/>
 				<Stat label="Cadências em andamento" value={a.totals.cadences} ids={a.ids.cadences} />
 				<Stat
-					label="Sem toque há +7 dias"
+					label="Leads parados"
 					value={a.totals.stale}
 					ids={a.ids.stale}
 					tone={a.totals.stale > 0 ? "warning.main" : undefined}
 					hint={
 						a.totals.unassignedStale > 0 ? (
-							<DrillNumber ids={a.ids.unassignedStale} title="Sem toque há +7 dias · sem responsável">
+							<DrillNumber ids={a.ids.unassignedStale} title="Leads parados · sem responsável">
 								{a.totals.unassignedStale} sem responsável
 							</DrillNumber>
 						) : undefined
@@ -351,7 +376,7 @@ export function ActivityPanel({ data }: { data: Dashboard }) {
 			{a.rows.length > 0 && (
 				<div className="overflow-x-auto">
 					<table className="w-full text-[13px]">
-						<TableHead columns={["Vendedor", "Contatos", "Sem. anterior", "Leads tocados", "Cadências", "Sem toque"]} />
+						<TableHead columns={["Vendedor", "Contatos", "Sem. anterior", "Leads tocados", "Cadências", "Parados"]} />
 						<tbody>
 							{a.rows.map((r) => (
 								<tr key={r.user.id} className="border-b last:border-b-0">
@@ -371,9 +396,70 @@ export function ActivityPanel({ data }: { data: Dashboard }) {
 										</DrillNumber>
 									</td>
 									<td className="px-2 text-right">
-										<DrillNumber ids={r.ids.stale} title={`Sem toque há +7 dias · ${r.user.name}`}>
+										<DrillNumber ids={r.ids.stale} title={`Leads parados · ${r.user.name}`}>
 											<Box component="span" sx={{ color: r.stale > 0 ? "warning.main" : undefined }}>
 												{r.stale}
+											</Box>
+										</DrillNumber>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
+		</Panel>
+	);
+}
+
+// ---------- Primeiro contato ----------
+
+const minutesLabel = (value: number | null) => {
+	if (value === null) return "N/A";
+	if (value < 60) return `${Math.round(value)} min`;
+	if (value < 48 * 60) return `${(value / 60).toFixed(value < 600 ? 1 : 0)} h`;
+	return `${Math.round(value / (24 * 60))} dias`;
+};
+
+export function FirstContactPanel({ data }: { data: Dashboard }) {
+	const f = data.firstContact;
+	return (
+		<Panel
+			title="Tempo até o primeiro contato"
+			subtitle={`Leads que chegaram sozinhos nos últimos ${data.period.days} dias · prazo de ${f.slaMinutes} min`}
+			info="Do momento em que o lead entra (site, WhatsApp ou demonstração) até a primeira ligação, e-mail ou WhatsApp registrado no CRM. Quanto mais rápido, maior a chance de conversa."
+		>
+			<div className="grid grid-cols-3 gap-3">
+				<Stat label="Mediana" value={minutesLabel(f.medianMinutes)} hint={`${f.contacted} de ${f.total} contatados`} />
+				<Stat
+					label="Dentro do prazo"
+					value={formatPercent(f.withinSlaRate)}
+					hint={`${f.withinSla} em até ${f.slaMinutes} min`}
+				/>
+				<Stat
+					label="Ainda sem contato"
+					value={f.pending}
+					ids={f.pendingIds}
+					tone={f.pending > 0 ? "warning.main" : undefined}
+				/>
+			</div>
+			{f.rows.length > 0 && (
+				<div className="overflow-x-auto">
+					<table className="w-full text-[13px]">
+						<TableHead columns={["Vendedor", "Leads", "Mediana", "No prazo", "Sem contato"]} />
+						<tbody>
+							{f.rows.map((r) => (
+								<tr key={r.user.id} className="border-b last:border-b-0">
+									<td className="py-2 pr-3">
+										<UserCell user={r.user} />
+									</td>
+									<td className="px-2 text-right tabular-nums">{r.total}</td>
+									<td className="px-2 text-right tabular-nums font-semibold">{minutesLabel(r.medianMinutes)}</td>
+									<td className="px-2 text-right tabular-nums">{formatPercent(r.withinSlaRate)}</td>
+									<td className="px-2 text-right">
+										<DrillNumber ids={r.pendingIds} title={`Sem primeiro contato · ${r.user.name}`}>
+											<Box component="span" sx={{ color: r.pending > 0 ? "warning.main" : undefined }}>
+												{r.pending}
 											</Box>
 										</DrillNumber>
 									</td>
