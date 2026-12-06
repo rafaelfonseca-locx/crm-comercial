@@ -23,6 +23,8 @@ import { useNavigate } from "react-router";
 export const formatCnpj = (cnpj: string | null) =>
 	cnpj ? cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : "Sem CNPJ";
 
+const WIDE = { display: { xs: "none", md: "table-cell" } } as const;
+
 export function CompaniesPage() {
 	const navigate = useNavigate();
 	const [input, setInput] = useState("");
@@ -81,11 +83,11 @@ export function CompaniesPage() {
 								<TableHead>
 									<TableRow>
 										<TableCell>Empresa</TableCell>
-										<TableCell>CNPJ</TableCell>
-										<TableCell>Segmento</TableCell>
-										<TableCell>Contato principal</TableCell>
+										<TableCell sx={WIDE}>CNPJ</TableCell>
+										<TableCell sx={WIDE}>Segmento</TableCell>
+										<TableCell sx={WIDE}>Contato principal</TableCell>
 										<TableCell align="center">Negócios abertos</TableCell>
-										<TableCell>Carteira</TableCell>
+										<TableCell sx={WIDE}>Carteira</TableCell>
 									</TableRow>
 								</TableHead>
 								<TableBody>
@@ -100,9 +102,9 @@ export function CompaniesPage() {
 													{c.isFranchisee && <Chip size="small" variant="outlined" label="Franqueado" />}
 												</div>
 											</TableCell>
-											<TableCell>{formatCnpj(c.cnpj)}</TableCell>
-											<TableCell>{c.segment ?? "N/A"}</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>{formatCnpj(c.cnpj)}</TableCell>
+											<TableCell sx={WIDE}>{c.segment ?? "N/A"}</TableCell>
+											<TableCell sx={WIDE}>
 												{c.primaryContact ? (
 													<>
 														<div className="text-sm">{c.primaryContact.name}</div>
@@ -115,7 +117,7 @@ export function CompaniesPage() {
 												)}
 											</TableCell>
 											<TableCell align="center">{c.openDeals}</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												<UserAvatar user={c.owner} size={24} />
 											</TableCell>
 										</TableRow>

@@ -1,5 +1,5 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
-import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
+import { PageHeader, PageTitle } from "@/components/layout/Page";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
@@ -118,21 +118,29 @@ function StageColumn({ stage, deals }: { stage: DealStage; deals: DealListItem[]
 	return (
 		<Box
 			ref={setNodeRef}
-			className="flex flex-col w-72 shrink-0 rounded-xl p-2 gap-2"
+			data-stage-column={stage}
+			className="flex flex-col shrink-0 snap-start w-[82vw] max-w-80 sm:w-72 lg:w-auto lg:max-w-none lg:flex-1 lg:basis-0 lg:min-w-[200px] lg:min-h-0 rounded-xl p-2 gap-2"
 			sx={{ bgcolor: isOver ? "action.selected" : "surface.column", borderTop: `3px solid ${meta.color}` }}
 		>
-			<div className="flex items-center justify-between px-1 pt-1">
-				<div className="flex items-center gap-1.5">
-					<Typography variant="subtitle2" className="font-bold">
+			<div className="px-1 pt-1">
+				<div className="flex items-center gap-1.5 min-w-0">
+					<Typography variant="subtitle2" className="font-bold truncate">
 						{meta.label}
 					</Typography>
 					<InfoTip title={meta.hint} />
+					<Box
+						component="span"
+						className="ml-auto shrink-0 rounded-full px-2 text-xs font-semibold tabular-nums leading-5"
+						sx={{ bgcolor: "background.paper", color: "text.secondary" }}
+					>
+						{deals.length}
+					</Box>
 				</div>
-				<Typography variant="caption" color="text.secondary">
-					{deals.length} · {formatCompactCurrency(total)}
+				<Typography variant="caption" color="text.secondary" component="div" className="tabular-nums">
+					{formatCompactCurrency(total)}
 				</Typography>
 			</div>
-			<div className="flex flex-col gap-2 overflow-y-auto scrollbar-thin" style={{ maxHeight: "calc(100vh - 230px)" }}>
+			<div className="flex flex-col gap-2 lg:flex-1 lg:min-h-0 lg:overflow-y-auto scrollbar-thin">
 				{deals.map((deal) => (
 					<DraggableDealCard key={deal.id} deal={deal} />
 				))}
@@ -182,37 +190,33 @@ export function PipelinePage() {
 		}
 	};
 
+	// Quadro em tela cheia: no notebook e na TV as colunas dividem toda a largura e
+	// rolam por dentro; no celular a página rola e as colunas deslizam para o lado.
 	return (
-		<PageSimple
-			header={
-				<div className="space-y-3">
-					<PageHeader>
-						<PageTitle
-							title="Funil"
-							icon={<KanbanSquare size={18} />}
-							subInfo={`${deals.length} negócio(s) · ${formatCompactCurrency(deals.reduce((a, d) => a + toNumber(d.amount), 0))}`}
-						/>
-						<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
-							Novo negócio
-						</Button>
-					</PageHeader>
-					<DealFilterBar filters={filters} onChange={setFilters} statusOptions="active" />
-				</div>
-			}
-			content={
-				isLoading ? (
-					<LoadingContent />
-				) : (
-					<DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-						<div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin">
-							{STAGE_ORDER.map((stage) => (
-								<StageColumn key={stage} stage={stage} deals={byStage[stage]} />
-							))}
-						</div>
-						<DragOverlay>{active && <DealCard deal={active} overlay />}</DragOverlay>
-					</DndContext>
-				)
-			}
-		/>
+		<div className="flex flex-col lg:h-screen px-4 lg:px-6 pt-5 pb-4 gap-3">
+			<PageHeader>
+				<PageTitle
+					title="Funil"
+					icon={<KanbanSquare size={18} />}
+					subInfo={`${deals.length} negócio(s) · ${formatCompactCurrency(deals.reduce((a, d) => a + toNumber(d.amount), 0))}`}
+				/>
+				<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
+					Novo negócio
+				</Button>
+			</PageHeader>
+			<DealFilterBar filters={filters} onChange={setFilters} statusOptions="active" />
+			{isLoading ? (
+				<LoadingContent />
+			) : (
+				<DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+					<div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-4 lg:snap-none lg:flex-1 lg:min-h-0 pb-2 -mx-4 px-4 lg:mx-0 lg:px-0 scrollbar-thin">
+						{STAGE_ORDER.map((stage) => (
+							<StageColumn key={stage} stage={stage} deals={byStage[stage]} />
+						))}
+					</div>
+					<DragOverlay>{active && <DealCard deal={active} overlay />}</DragOverlay>
+				</DndContext>
+			)}
+		</div>
 	);
 }

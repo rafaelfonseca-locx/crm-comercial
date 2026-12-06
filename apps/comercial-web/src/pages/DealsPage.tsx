@@ -29,6 +29,9 @@ import { Plus, Rows3 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
+/** Colunas secundárias somem no celular (empresa, etapa e valor bastam para achar o negócio). */
+const WIDE = { display: { xs: "none", md: "table-cell" } } as const;
+
 export function DealsPage() {
 	const navigate = useNavigate();
 	const { openCreateDeal } = useDealDialogs();
@@ -145,14 +148,14 @@ export function DealsPage() {
 											)}
 										</TableCell>
 										<TableCell>Empresa</TableCell>
-										<TableCell>Serviço</TableCell>
+										<TableCell sx={WIDE}>Serviço</TableCell>
 										<TableCell>Etapa</TableCell>
-										<TableCell>Situação</TableCell>
+										<TableCell sx={WIDE}>Situação</TableCell>
 										<TableCell align="right">Valor</TableCell>
-										<TableCell>Mês previsto</TableCell>
-										<TableCell>Farol</TableCell>
-										<TableCell>Responsável</TableCell>
-										<TableCell>{archived ? "Ações" : "Último contato"}</TableCell>
+										<TableCell sx={WIDE}>Mês previsto</TableCell>
+										<TableCell sx={WIDE}>Farol</TableCell>
+										<TableCell sx={WIDE}>Responsável</TableCell>
+										<TableCell sx={archived ? undefined : WIDE}>{archived ? "Ações" : "Último contato"}</TableCell>
 									</TableRow>
 								</TableHead>
 								<TableBody>
@@ -177,8 +180,11 @@ export function DealsPage() {
 												<Typography variant="body2" className="font-semibold">
 													{deal.company.name}
 												</Typography>
+												<Typography variant="caption" color="text.secondary" className="md:hidden">
+													{deal.service.name}
+												</Typography>
 											</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												<Typography variant="body2">{deal.service.name}</Typography>
 												<Typography variant="caption" color="text.secondary">
 													{deal.service.line}
@@ -187,7 +193,7 @@ export function DealsPage() {
 											<TableCell>
 												<StageChip stage={deal.stage} />
 											</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												<StatusChip status={deal.status} />
 												{deal.declineReason && (
 													<Typography variant="caption" color="text.secondary" component="div">
@@ -196,7 +202,7 @@ export function DealsPage() {
 												)}
 											</TableCell>
 											<TableCell align="right">{formatCurrency(toNumber(deal.amount))}</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												{formatMonth(deal.expectedMonth)}
 												{deal.expectedMonthChanges > 0 && (
 													<Typography variant="caption" color="warning.main" component="div">
@@ -204,16 +210,16 @@ export function DealsPage() {
 													</Typography>
 												)}
 											</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												<TemperatureDot value={deal.temperature} withLabel />
 											</TableCell>
-											<TableCell>
+											<TableCell sx={WIDE}>
 												<div className="flex items-center gap-2">
 													<UserAvatar user={deal.owner} size={24} tooltip={false} />
 													<span className="text-sm">{deal.owner?.name ?? "Sem responsável"}</span>
 												</div>
 											</TableCell>
-											<TableCell onClick={(e) => archived && e.stopPropagation()}>
+											<TableCell sx={archived ? undefined : WIDE} onClick={(e) => archived && e.stopPropagation()}>
 												{archived ? (
 													<div className="flex gap-1">
 														<Button size="small" onClick={() => handleRestore(deal.id)}>

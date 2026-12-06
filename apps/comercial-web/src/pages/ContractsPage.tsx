@@ -93,7 +93,8 @@ function Column({
 	return (
 		<Box
 			ref={setNodeRef}
-			className="flex flex-col w-72 shrink-0 rounded-xl p-2 gap-2"
+			data-contract-column={stage}
+			className="flex flex-col shrink-0 snap-start w-[82vw] max-w-80 sm:w-72 lg:w-auto lg:max-w-none lg:flex-1 lg:basis-0 lg:min-w-[220px] rounded-xl p-2 gap-2"
 			sx={{ bgcolor: isOver ? "action.selected" : "surface.column", borderTop: `3px solid ${meta.color}` }}
 		>
 			<div className="flex items-center justify-between px-1 pt-1 gap-2">
@@ -169,6 +170,7 @@ export function ContractsPage() {
 
 	return (
 		<PageSimple
+			fluid
 			header={
 				<div className="space-y-3">
 					<PageHeader>
@@ -234,7 +236,7 @@ export function ContractsPage() {
 						onDragStart={(e: DragStartEvent) => setActive(e.active.data.current?.contract ?? null)}
 						onDragEnd={handleDragEnd}
 					>
-						<div className="flex gap-3 overflow-x-auto pb-4 scrollbar-thin">
+						<div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-4 lg:snap-none pb-4 -mx-4 px-4 lg:mx-0 lg:px-0 scrollbar-thin">
 							{stages.map((stage) => (
 								<Column key={stage} stage={stage} contracts={byStage[stage] ?? []} onOpen={setOpenId} />
 							))}
