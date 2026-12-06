@@ -10,8 +10,17 @@ export const viewsRouter = Router();
 viewsRouter.get("/options", (_req, res) => ok(res, SUBJECT_OPTIONS));
 
 viewsRouter.post("/run", async (req, res) => {
-	const { config, drillKey } = parse(z.object({ config: viewConfigSchema, drillKey: z.string().optional() }), req.body);
-	return ok(res, await runView(config, req.user, drillKey));
+	const { config, drillKey, drillSeries, drillLimit } = parse(
+		z.object({
+			config: viewConfigSchema,
+			drillKey: z.string().optional(),
+			drillSeries: z.string().optional(),
+			// Exportação dos registros pede mais linhas que o detalhe na tela
+			drillLimit: z.number().int().min(1).max(5000).optional(),
+		}),
+		req.body,
+	);
+	return ok(res, await runView(config, req.user, drillKey, drillSeries, drillLimit));
 });
 
 /** Minhas visões, as compartilhadas pela equipe e as publicadas como padrão. */
