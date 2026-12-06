@@ -1,33 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { buildCadenceTasks, cadenceProgress } from "./cadence.js";
+import { cadenceProgress, nextTouchDueAt } from "./cadence.js";
 
-const DAY = 24 * 60 * 60 * 1000;
-const start = new Date("2026-11-16T09:00:00Z");
-const plusDays = (days: number) => new Date(start.getTime() + days * DAY);
-
-describe("buildCadenceTasks", () => {
-	it("cria as tarefas D0, D2, D5 e D10 a partir do início", () => {
-		const tasks = buildCadenceTasks(start);
-		expect(tasks.map((t) => t.cadenceDay)).toEqual([0, 2, 5, 10]);
-		expect(tasks.map((t) => t.dueAt)).toEqual([plusDays(0), plusDays(2), plusDays(5), plusDays(10)]);
-	});
-});
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const start = new Date("2026-11-16T12:00:00Z");
+const plus = (ms: number) => new Date(start.getTime() + ms);
 
 describe("cadenceProgress", () => {
 	it("sem cadência não há progresso", () => {
-		expect(cadenceProgress(null)).toBeNull();
+		expect(cadenceProgress({ startedAt: null, done: 0, total: 4 })).toBeNull();
 	});
 
-	it("indica o dia em que a cadência está", () => {
-		expect(cadenceProgress(start, plusDays(0))?.step).toBe(0);
-		expect(cadenceProgress(start, plusDays(1.5))?.step).toBe(0);
-		expect(cadenceProgress(start, plusDays(2))?.step).toBe(2);
-		expect(cadenceProgress(start, plusDays(6))?.step).toBe(5);
-		expect(cadenceProgress(start, plusDays(10))).toMatchObject({ step: 10, lastStep: 10, finished: false });
+	it("conta toques feitos, não dias corridos", () => {
+		// Cinco dias depois, mas só um toque feito: continua no segundo toque
+		expect(cadenceProgress({ startedAt: start, done: 1, total: 4, now: plus(5 * DAY) })).toMatchObject({
+			done: 1,
+			total: 4,
+			finished: false,
+		});
 	});
 
-	it("termina sem resposta depois do dia inteiro do D10", () => {
-		expect(cadenceProgress(start, plusDays(10.9))?.finished).toBe(false);
-		expect(cadenceProgress(start, plusDays(11))?.finished).toBe(true);
+	it("termina sem resposta um dia depois do último toque", () => {
+		const lastDoneAt = plus(10 * DAY);
+		expect(cadenceProgress({ startedAt: start, done: 4, total: 4, lastDoneAt, now: plus(10.5 * DAY) })?.finished).toBe(
+			false,
+		);
+		expect(cadenceProgress({ startedAt: start, done: 4, total: 4, lastDoneAt, now: plus(11 * DAY) })?.finished).toBe(
+			true,
+		);
+	});
+
+	it("não passa do total", () => {
+		expect(cadenceProgress({ startedAt: start, done: 9, total: 4 })?.done).toBe(4);
+	});
+});
+
+describe("nextTouchDueAt", () => {
+	it("conta o intervalo a partir do toque feito, não do início", () => {
+		// D2 feito no dia 4: o D5 fica três dias depois
+		const doneAt = plus(4 * DAY);
+		expect(nextTouchDueAt(doneAt, 2, 5)).toEqual(plus(7 * DAY));
+	});
+
+	it("toque no mesmo dia vence uma hora depois", () => {
+		expect(nextTouchDueAt(start, 0, 0)).toEqual(plus(HOUR));
 	});
 });

@@ -66,6 +66,7 @@ export const leadDetailInclude = {
 		include: { checklist: { orderBy: { position: "asc" }, include: { doneBy: { select: userSummarySelect } } } },
 	},
 	stageEvents: closingEvent(),
+	archivedBy: { select: userSummarySelect },
 } satisfies Prisma.LeadInclude;
 
 const toNumber = (value: Prisma.Decimal | null) => (value === null ? null : Number(value));
@@ -94,9 +95,17 @@ export function serializeLead(lead: LeadList | Prisma.LeadGetPayload<{ include: 
 		commissionValue: toNumber(lead.commissionValue),
 		referralDiscount: toNumber(lead.referralDiscount),
 		commissionAmount: toNumber(lead.commissionAmount),
+		expectedCloseMonth: lead.expectedCloseMonth ? lead.expectedCloseMonth.toISOString().slice(0, 7) : null,
 		cadence:
 			lead.status === "OPEN" && lead.cadenceStartedAt
-				? { ...cadenceProgress(lead.cadenceStartedAt, new Date(), lead.cadenceDays), key: lead.cadenceKey }
+				? {
+						...cadenceProgress({
+							startedAt: lead.cadenceStartedAt,
+							done: lead.cadenceStep,
+							total: lead.cadenceDays.length,
+						}),
+						key: lead.cadenceKey,
+					}
 				: null,
 	};
 }

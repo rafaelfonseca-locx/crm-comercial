@@ -80,6 +80,7 @@ type RHFDateProps<T extends FieldValues> = ControlledProps<T> & {
 	disabled?: boolean;
 	withTime?: boolean;
 	disablePast?: boolean;
+	disableFuture?: boolean;
 };
 
 /** Data (ou data e hora) guardada como ISO string. */
@@ -93,6 +94,7 @@ export function RHFDateField<T extends FieldValues>({
 	disabled,
 	withTime,
 	disablePast,
+	disableFuture,
 }: RHFDateProps<T>) {
 	return (
 		<Controller
@@ -104,6 +106,7 @@ export function RHFDateField<T extends FieldValues>({
 					label,
 					disabled,
 					disablePast,
+					disableFuture,
 					value: field.value ? new Date(field.value) : null,
 					onChange: (value: Date | null) =>
 						field.onChange(value && !Number.isNaN(value.getTime()) ? value.toISOString() : null),

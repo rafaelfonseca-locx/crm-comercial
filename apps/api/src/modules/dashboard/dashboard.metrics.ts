@@ -52,6 +52,10 @@ export function readGoals(value: unknown, month: string): Goal[] {
 	return parsed.success ? (parsed.data[month] ?? []) : [];
 }
 
+/** Dia (AAAA-MM-DD) no fuso do processo, que é o da empresa (APP_TIMEZONE). */
+export const dayKey = (date: Date) =>
+	`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 export const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 
 // ---------- Utilitários ----------
@@ -220,5 +224,55 @@ export function trialStats(trials: TrialRow[]) {
 			decided: ids(decided),
 			converted: ids(converted),
 		},
+	};
+}
+
+// ---------- Leads parados e primeiro contato ----------
+
+/**
+ * Dias sem nenhum toque (nota, ligação, e-mail, WhatsApp ou reunião) a partir dos quais o lead
+ * conta como parado, por etapa. Lead novo e trial pedem resposta rápida; reunião e venda toleram mais.
+ */
+export const STALE_DAYS_BY_STAGE: Record<string, number> = {
+	NEW: 2,
+	QUALIFICATION: 5,
+	MEETING: 7,
+	TRIAL: 3,
+	CLOSING: 7,
+};
+
+export function isStale(stage: string, lastTouchAt: Date, now: Date) {
+	const days = STALE_DAYS_BY_STAGE[stage] ?? 7;
+	return now.getTime() - lastTouchAt.getTime() >= days * 24 * 60 * 60 * 1000;
+}
+
+const median = (values: number[]) => {
+	if (values.length === 0) return null;
+	const sorted = [...values].sort((a, b) => a - b);
+	const mid = Math.floor(sorted.length / 2);
+	return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+/**
+ * Tempo até o primeiro contato dos leads que chegaram sozinhos (site, WhatsApp, demonstração):
+ * mediana em minutos, quantos dentro do prazo e quantos ainda sem contato.
+ */
+export function firstContactStats(
+	leads: { id: number; createdAt: Date; firstContactAt: Date | null }[],
+	slaMinutes: number,
+) {
+	const minutes = leads
+		.filter((l): l is typeof l & { firstContactAt: Date } => Boolean(l.firstContactAt))
+		.map((l) => Math.max(0, (l.firstContactAt.getTime() - l.createdAt.getTime()) / 60000));
+	const pending = leads.filter((l) => !l.firstContactAt);
+	const withinSla = minutes.filter((m) => m <= slaMinutes).length;
+	return {
+		total: leads.length,
+		contacted: minutes.length,
+		medianMinutes: median(minutes),
+		withinSla,
+		withinSlaRate: leads.length ? withinSla / leads.length : null,
+		pending: pending.length,
+		pendingIds: pending.map((l) => l.id),
 	};
 }

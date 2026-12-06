@@ -2,11 +2,13 @@ import type { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
-import { isManager } from "../../middlewares/auth.js";
+import { isManager, requireRole } from "../../middlewares/auth.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { cadenceStartSchema } from "../playbook/playbook.schemas.js";
 import { createHandoffNotes } from "../playbook/playbook.service.js";
 import { endCadence, startCadence } from "./cadence.js";
+import { toCsv } from "./export.js";
+import { describeChanges, diffLeadFields, isPostponement } from "./field-history.js";
 import { leadDetailInclude, leadListInclude, serializeLead, userSummarySelect } from "./leads.include.js";
 import {
 	agreementSchema,
@@ -19,14 +21,15 @@ import {
 	leadListQuerySchema,
 	leadUpdateSchema,
 	loseSchema,
-	moveStageSchema,
 	nurtureSchema,
 	participantSchema,
 	partnersQuerySchema,
+	stageMoveSchema,
 	transferSchema,
 	winSchema,
+	wonDateSchema,
 } from "./leads.schemas.js";
-import { markAsLost, markAsNurturing, markAsWon, moveStage, reopen } from "./leads.service.js";
+import { markAsLost, markAsNurturing, markAsWon, moveStage, reopen, setWonDate } from "./leads.service.js";
 
 export const leadsRouter = Router();
 
@@ -50,9 +53,10 @@ async function loadLead(id: number) {
 	return serializeLead(lead);
 }
 
-leadsRouter.get("/", async (req, res) => {
-	const q = parse(leadListQuerySchema, req.query);
+/** Filtros da lista de leads (a mesma busca serve para a tela e para a exportação). */
+function listWhere(q: ReturnType<typeof leadListQuerySchema.parse>, userId: string) {
 	const where: Prisma.LeadWhereInput = {};
+	if (q.archived === "true") where.archivedAt = { not: null };
 
 	if (q.status !== "ALL") where.status = q.status;
 	if (q.kind !== "ALL") where.kind = q.kind;
@@ -66,7 +70,7 @@ leadsRouter.get("/", async (req, res) => {
 	if (q.ownerId === "none") where.ownerId = null;
 	else if (q.ownerId) where.ownerId = q.ownerId;
 	if (q.mine === "true") {
-		where.OR = [{ ownerId: req.user.id }, { participants: { some: { userId: req.user.id } } }];
+		where.OR = [{ ownerId: userId }, { participants: { some: { userId } } }];
 	}
 	if (q.search) {
 		const contains = { contains: q.search, mode: "insensitive" as const };
@@ -79,6 +83,12 @@ leadsRouter.get("/", async (req, res) => {
 		if (/^\d+$/.test(q.search)) searchOr.push({ id: Number(q.search) });
 		where.AND = [{ OR: searchOr }];
 	}
+	return where;
+}
+
+leadsRouter.get("/", async (req, res) => {
+	const q = parse(leadListQuerySchema, req.query);
+	const where = listWhere(q, req.user.id);
 
 	const [items, count] = await prisma.$transaction([
 		prisma.lead.findMany({
@@ -92,6 +102,26 @@ leadsRouter.get("/", async (req, res) => {
 	]);
 
 	return ok(res, items.map(serializeLead), count);
+});
+
+// Exporta a lista filtrada em planilha (CSV com ; e acentos, abre direto no Excel)
+leadsRouter.get("/export", async (req, res) => {
+	const q = parse(leadListQuerySchema, req.query);
+	const leads = await prisma.lead.findMany({
+		where: listWhere(q, req.user.id),
+		include: {
+			owner: { select: { name: true } },
+			campaign: { select: { name: true } },
+			referredBy: { select: { name: true, companyName: true } },
+		},
+		orderBy: { [q.orderByColumn]: q.orderByAsc === "true" ? "asc" : "desc" },
+		take: 5000,
+	});
+	const csv = toCsv(leads);
+	const date = new Date().toISOString().slice(0, 10);
+	res.setHeader("Content-Type", "text/csv; charset=utf-8");
+	res.setHeader("Content-Disposition", `attachment; filename="leads-${date}.csv"`);
+	return res.send(csv);
 });
 
 leadsRouter.get("/sources", async (_req, res) => {
@@ -394,37 +424,139 @@ leadsRouter.patch("/:id", async (req, res) => {
 		assertInternalReferrer(data.internalReferrerId),
 		assertCampaign(data.campaignId),
 	]);
-	const before = data.ownerId
-		? await prisma.lead.findUnique({ where: { id }, select: { ownerId: true, owner: { select: { name: true } } } })
-		: null;
-	if (stage) await moveStage(id, stage, req.user.id);
-	await prisma.lead.update({ where: { id }, data });
-	if (before && data.ownerId && before.ownerId !== data.ownerId) {
-		const newOwner = await prisma.user.findUnique({ where: { id: data.ownerId }, select: { name: true } });
+	const before = await prisma.lead.findUnique({ where: { id } });
+	if (!before) throw notFound("Lead");
+	if (stage) await moveStage(id, stage, req.user.id, { enforceGates: true });
+
+	const changes = diffLeadFields(before as unknown as Record<string, unknown>, data, await changeNames(before, data));
+	const postponed = isPostponement(before.expectedCloseMonth, data.expectedCloseMonth);
+	await prisma.$transaction(async (tx) => {
+		await tx.lead.update({
+			where: { id },
+			data: { ...data, ...(postponed ? { expectedCloseChanges: { increment: 1 } } : {}) },
+		});
+		if (changes.length > 0) {
+			const { title, body: text } = describeChanges(changes);
+			await tx.activity.create({
+				data: { leadId: id, type: "SYSTEM", title, body: text, authorId: req.user.id, metadata: { changes } },
+			});
+		}
+	});
+	if (data.ownerId && before.ownerId !== data.ownerId) {
+		const [oldOwner, newOwner] = await Promise.all([
+			before.ownerId ? prisma.user.findUnique({ where: { id: before.ownerId }, select: { name: true } }) : null,
+			prisma.user.findUnique({ where: { id: data.ownerId }, select: { name: true } }),
+		]);
 		if (newOwner) {
-			await createHandoffNotes(prisma, [{ id, fromName: before.owner?.name ?? null }], newOwner.name, req.user.id);
+			await createHandoffNotes(prisma, [{ id, fromName: oldOwner?.name ?? null }], newOwner.name, req.user.id);
 		}
 	}
 	return ok(res, await loadLead(id));
 });
 
+/** Nomes dos ids que mudaram (responsável, campanha, parceiro, indicação interna), para o histórico. */
+async function changeNames(
+	before: {
+		ownerId: string | null;
+		campaignId: number | null;
+		referredById: number | null;
+		internalReferrerId: string | null;
+	},
+	data: {
+		ownerId?: string | null;
+		campaignId?: number | null;
+		referredById?: number | null;
+		internalReferrerId?: string | null;
+	},
+) {
+	const ids = <T>(a: T | null | undefined, b: T | null | undefined) =>
+		[a, b].filter((v): v is T => v !== null && v !== undefined);
+	const userIds = data.ownerId !== undefined ? ids(before.ownerId, data.ownerId) : [];
+	const campaignIds = data.campaignId !== undefined ? ids(before.campaignId, data.campaignId) : [];
+	const partnerIds = data.referredById !== undefined ? ids(before.referredById, data.referredById) : [];
+	const referrerIds =
+		data.internalReferrerId !== undefined ? ids(before.internalReferrerId, data.internalReferrerId) : [];
+	const [users, campaigns, partners, referrers] = await Promise.all([
+		userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
+		campaignIds.length
+			? prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } })
+			: [],
+		partnerIds.length
+			? prisma.lead.findMany({
+					where: { id: { in: partnerIds }, archivedAt: undefined },
+					select: { id: true, name: true, companyName: true },
+				})
+			: [],
+		referrerIds.length
+			? prisma.internalReferrer.findMany({ where: { id: { in: referrerIds } }, select: { id: true, name: true } })
+			: [],
+	]);
+	return {
+		ownerId: new Map(users.map((u) => [u.id, u.name])),
+		campaignId: new Map(campaigns.map((c) => [String(c.id), c.name])),
+		referredById: new Map(partners.map((p) => [String(p.id), p.companyName ?? p.name])),
+		internalReferrerId: new Map(referrers.map((r) => [r.id, r.name])),
+	};
+}
+
+// Arquivar (no lugar de apagar): some das listas e painéis, com histórico preservado
 leadsRouter.delete("/:id", async (req, res) => {
 	if (!isManager(req.user)) throw new HttpError(403, "Você não tem permissão para realizar esta ação.");
 	const id = leadIdParam(req.params.id);
+	const lead = await prisma.lead.findUnique({ where: { id }, select: { archivedAt: true, cadenceStartedAt: true } });
+	if (!lead) throw notFound("Lead");
+	if (lead.archivedAt) throw new HttpError(400, "Este lead já está arquivado");
+	await prisma.$transaction(async (tx) => {
+		await endCadence(tx, id, req.user.id, null);
+		await tx.lead.update({ where: { id }, data: { archivedAt: new Date(), archivedById: req.user.id } });
+		await tx.activity.create({ data: { leadId: id, type: "SYSTEM", title: "Lead arquivado", authorId: req.user.id } });
+	});
+	return ok(res, { id });
+});
+
+leadsRouter.post("/:id/restore", async (req, res) => {
+	if (!isManager(req.user)) throw new HttpError(403, "Você não tem permissão para realizar esta ação.");
+	const id = leadIdParam(req.params.id);
+	const lead = await prisma.lead.findUnique({ where: { id }, select: { archivedAt: true } });
+	if (!lead) throw notFound("Lead");
+	if (!lead.archivedAt) throw new HttpError(400, "Este lead não está arquivado");
+	await prisma.$transaction([
+		prisma.lead.update({ where: { id }, data: { archivedAt: null, archivedById: null } }),
+		prisma.activity.create({ data: { leadId: id, type: "SYSTEM", title: "Lead restaurado", authorId: req.user.id } }),
+	]);
+	return ok(res, await loadLead(id));
+});
+
+// Excluir de vez: só administradores e só leads já arquivados (ex.: cadastro duplicado ou pedido do titular)
+leadsRouter.delete("/:id/permanent", requireRole("ADMIN"), async (req, res) => {
+	const id = leadIdParam(String(req.params.id));
+	const lead = await prisma.lead.findUnique({ where: { id }, select: { archivedAt: true } });
+	if (!lead) throw notFound("Lead");
+	if (!lead.archivedAt) throw new HttpError(400, "Arquive o lead antes de excluir de vez");
 	await prisma.lead.delete({ where: { id } });
 	return ok(res, { id });
 });
 
 leadsRouter.post("/:id/stage", async (req, res) => {
 	const id = leadIdParam(req.params.id);
-	const { stage } = parse(moveStageSchema, req.body);
-	await moveStage(id, stage, req.user.id);
+	const { stage, force } = parse(stageMoveSchema, req.body);
+	// Travas da etapa: gestores podem mover mesmo assim
+	await moveStage(id, stage, req.user.id, { enforceGates: !(force && isManager(req.user)) });
 	return ok(res, await loadLead(id));
 });
 
 leadsRouter.post("/:id/win", async (req, res) => {
 	const id = leadIdParam(req.params.id);
 	await markAsWon(id, parse(winSchema, req.body), req.user.id);
+	return ok(res, await loadLead(id));
+});
+
+// Corrige a data de fechamento de uma venda já registrada (gestores)
+leadsRouter.patch("/:id/won-date", async (req, res) => {
+	if (!isManager(req.user)) throw new HttpError(403, "Só gestores alteram a data de fechamento.");
+	const id = leadIdParam(req.params.id);
+	const { wonAt } = parse(wonDateSchema, req.body);
+	await setWonDate(id, wonAt, req.user.id);
 	return ok(res, await loadLead(id));
 });
 
@@ -568,11 +700,36 @@ leadsRouter.post("/:id/cadence", async (req, res) => {
 // O lead respondeu: encerra a cadência e apaga as tarefas restantes
 leadsRouter.post("/:id/cadence/reply", async (req, res) => {
 	const id = leadIdParam(req.params.id);
-	const { note } = parse(cadenceReplySchema, req.body);
+	const { note, nextTask } = parse(cadenceReplySchema, req.body ?? {});
 	await prisma.$transaction(async (tx) => {
+		const lead = await tx.lead.findUnique({ where: { id }, select: { ownerId: true } });
+		if (!lead) throw notFound("Lead");
 		const ended = await endCadence(tx, id, req.user.id, "Lead respondeu: cadência encerrada");
 		if (!ended) throw new HttpError(400, "Este lead não está em cadência");
+		// O lead não pode ficar sem próximo passo: precisa de uma tarefa ou reunião em aberto
+		if (!nextTask) {
+			const pending = await tx.activity.count({
+				where: { leadId: id, type: { in: ["TASK", "MEETING"] }, completedAt: null },
+			});
+			if (pending === 0) {
+				throw new HttpError(400, "Defina o próximo passo: crie uma tarefa ou agende a reunião.", {
+					code: "NEXT_STEP_REQUIRED",
+				});
+			}
+		}
 		if (note) await tx.activity.create({ data: { leadId: id, type: "NOTE", body: note, authorId: req.user.id } });
+		if (nextTask) {
+			await tx.activity.create({
+				data: {
+					leadId: id,
+					type: "TASK",
+					title: nextTask.title,
+					dueAt: nextTask.dueAt,
+					authorId: req.user.id,
+					assigneeId: lead.ownerId ?? req.user.id,
+				},
+			});
+		}
 	});
 	return ok(res, await loadLead(id));
 });

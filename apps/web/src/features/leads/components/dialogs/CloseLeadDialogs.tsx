@@ -5,7 +5,12 @@ import { calculateReferral, describeCommission, describeDiscount } from "@/featu
 import { describeQuote, planOptions, priceKey, usePriceAutofill, useTerms } from "@/features/terms/terms";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
-import { useLoseLeadMutation, useNurtureLeadMutation, useWinLeadMutation } from "@/store/api/hooks";
+import {
+	useLoseLeadMutation,
+	useNurtureLeadMutation,
+	useSetWonDateMutation,
+	useWinLeadMutation,
+} from "@/store/api/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -17,7 +22,24 @@ import { BILLING_CYCLE_LABELS, LOST_REASONS } from "../../constants";
 
 type Props = { open: boolean; lead: Lead | null; onClose: () => void };
 
+/**
+ * Data escolhida no calendário (meia-noite local) → momento da venda:
+ * hoje vira "agora"; outro dia vira meio-dia, para não cair no dia anterior em outro fuso.
+ */
+export function closingMoment(iso: string) {
+	const picked = new Date(iso);
+	const now = new Date();
+	if (picked.toDateString() === now.toDateString()) return now.toISOString();
+	picked.setHours(12, 0, 0, 0);
+	return picked.toISOString();
+}
+
+const wonAtField = z
+	.string({ required_error: "Informe a data de fechamento", invalid_type_error: "Informe a data de fechamento" })
+	.refine((v) => new Date(v).getTime() <= Date.now(), "A data de fechamento não pode ser futura");
+
 const winSchema = z.object({
+	wonAt: wonAtField,
 	estimatedValue: z
 		.number({ invalid_type_error: "Valor é obrigatório", required_error: "Valor é obrigatório" })
 		.min(0, "O valor deve ser positivo"),
@@ -76,6 +98,7 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 				plan: lead.plan,
 				billingCycle: lead.billingCycle ?? "MONTHLY",
 				note: null,
+				wonAt: new Date().toISOString(),
 				...(lead.referredBy ? calculateReferral(lead.referredBy, lead.estimatedValue) : {}),
 			});
 	}, [open, lead, reset]);
@@ -83,8 +106,13 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 	const handleSave = async (values: WinSchema) => {
 		if (!lead) return;
 		try {
-			const { referralDiscount, commissionAmount, ...rest } = values;
-			await winLead({ id: lead.id, ...rest, ...(partner ? { referralDiscount, commissionAmount } : {}) }).unwrap();
+			const { referralDiscount, commissionAmount, wonAt, ...rest } = values;
+			await winLead({
+				id: lead.id,
+				...rest,
+				wonAt: closingMoment(wonAt),
+				...(partner ? { referralDiscount, commissionAmount } : {}),
+			}).unwrap();
 			notify.success("Venda registrada com sucesso 🎉");
 			onClose();
 		} catch (error) {
@@ -114,6 +142,16 @@ export function WinLeadDialog({ open, lead, onClose }: Props) {
 								input: { startAdornment: <InputAdornment position="start">R$</InputAdornment> },
 								htmlInput: { min: 0, step: 0.01 },
 							}}
+						/>
+						<RHFDateField
+							className="col-span-12"
+							control={control}
+							name="wonAt"
+							label="Data de fechamento*"
+							disableFuture
+							disabled={isLoading}
+							error={!!errors.wonAt}
+							helperText={errors.wonAt?.message ?? "Dia em que o cliente fechou; conta nas metas desse mês"}
 						/>
 						<RHFSelect
 							className="col-span-12 md:col-span-6"
@@ -377,6 +415,68 @@ export function NurtureLeadDialog({ open, lead, onClose }: Props) {
 				</Button>
 				<Button type="submit" form="nurture-form" loading={isLoading} data-cy="save-nurture">
 					Mover para nutrição
+				</Button>
+			</DialogActions>
+		</Dialog>
+	);
+}
+
+const wonDateSchema = z.object({ wonAt: wonAtField });
+type WonDateSchema = z.infer<typeof wonDateSchema>;
+
+/** Gestores corrigem a data de fechamento de uma venda já registrada. */
+export function WonDateDialog({ open, lead, onClose }: Props) {
+	const notify = useNotify();
+	const [setWonDate, { isLoading }] = useSetWonDateMutation();
+	const {
+		control,
+		handleSubmit,
+		reset,
+		formState: { errors },
+	} = useForm<WonDateSchema>({ resolver: zodResolver(wonDateSchema) });
+
+	useEffect(() => {
+		if (open && lead) reset({ wonAt: lead.wonAt ?? new Date().toISOString() });
+	}, [open, lead, reset]);
+
+	const handleSave = async (values: WonDateSchema) => {
+		if (!lead) return;
+		try {
+			await setWonDate({ id: lead.id, wonAt: closingMoment(values.wonAt) }).unwrap();
+			notify.success("Data de fechamento alterada");
+			onClose();
+		} catch (error) {
+			notify.apiError(error);
+		}
+	};
+
+	return (
+		<Dialog open={open} onClose={isLoading ? undefined : onClose} maxWidth="xs" data-cy="won-date-dialog">
+			<DialogTitle onClose={onClose} subtitle={lead?.companyName ?? lead?.name}>
+				Data de fechamento
+			</DialogTitle>
+			<DialogContent>
+				<form id="won-date-form" onSubmit={handleSubmit(handleSave)} noValidate>
+					<GridForm>
+						<RHFDateField
+							className="col-span-12"
+							control={control}
+							name="wonAt"
+							label="Fechou em*"
+							disableFuture
+							disabled={isLoading}
+							error={!!errors.wonAt}
+							helperText={errors.wonAt?.message ?? "A alteração fica registrada no histórico do lead"}
+						/>
+					</GridForm>
+				</form>
+			</DialogContent>
+			<DialogActions>
+				<Button variant="outlined" color="inherit" onClick={onClose} disabled={isLoading}>
+					Cancelar
+				</Button>
+				<Button type="submit" form="won-date-form" loading={isLoading}>
+					Salvar
 				</Button>
 			</DialogActions>
 		</Dialog>

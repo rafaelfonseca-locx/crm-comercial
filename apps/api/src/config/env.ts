@@ -37,3 +37,7 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+// Datas "do dia", "da semana" e "do mês" (painéis, metas, resumo diário) seguem o fuso da empresa,
+// e não o do servidor (UTC na AWS). Sem isso, o mês virava às 21h de Brasília.
+process.env.TZ = env.APP_TIMEZONE;

@@ -84,6 +84,11 @@ export const leadValidationSchema = z.object({
 	estimatedValue: z.number({ invalid_type_error: "Valor inválido" }).min(0, "O valor deve ser positivo").nullish(),
 	plan: optional,
 	billingCycle: z.enum(["MONTHLY", "ANNUAL"]).nullish(),
+	// Mês previsto de fechamento (AAAA-MM)
+	expectedCloseMonth: z
+		.string()
+		.regex(/^(\d{4}-(0[1-9]|1[0-2]))?$/, "Mês inválido")
+		.nullish(),
 	channel: z.enum(["DEMO", "WHATSAPP", "SITE", "MANUAL"]),
 	source: z.string().min(1, "Origem é obrigatória"),
 	ownerId: z.string().nullish(),
@@ -168,6 +173,7 @@ export function LeadFormDialog({
 			requestedFeatures: lead?.requestedFeatures ?? [],
 			temperature: lead?.temperature ?? null,
 			estimatedValue: lead?.estimatedValue ?? null,
+			expectedCloseMonth: lead?.expectedCloseMonth ?? null,
 			plan: lead?.plan ?? null,
 			billingCycle: lead?.billingCycle ?? "MONTHLY",
 			channel: lead?.channel ?? "MANUAL",
@@ -456,6 +462,22 @@ export function LeadFormDialog({
 								htmlInput: { min: 0, step: 10 },
 							}}
 						/>
+						{!isPartner && (
+							<RHFTextField
+								className="col-span-12 md:col-span-4"
+								control={control}
+								name="expectedCloseMonth"
+								label="Previsão de fechamento"
+								type="month"
+								disabled={isSaving}
+								error={!!errors.expectedCloseMonth}
+								helperText={
+									errors.expectedCloseMonth?.message ??
+									(lead?.expectedCloseChanges ? `Já adiado ${lead.expectedCloseChanges}x` : "Mês em que espera fechar")
+								}
+								slotProps={{ inputLabel: { shrink: true } }}
+							/>
+						)}
 						<RHFSelect
 							className="col-span-12 md:col-span-6"
 							control={control}

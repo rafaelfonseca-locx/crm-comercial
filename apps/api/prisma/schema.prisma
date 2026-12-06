@@ -149,6 +149,8 @@ model User {
   updatedAt          DateTime  @updatedAt
 
   ownedLeads        Lead[]                 @relation("LeadOwner")
+  archivedLeads     Lead[]                 @relation("LeadArchivedBy")
+  proposals         Proposal[]
   // Parceiros cujas indicações entram com esta pessoa como responsável
   referralPartners  Lead[]                 @relation("PartnerReferralOwner")
   internalReferrers InternalReferrer[]
@@ -251,6 +253,8 @@ model Lead {
   // Modelo de cadência do playbook (PlaybookCadence.key) e dias dos toques, contados do início
   cadenceKey       String?
   cadenceDays      Int[]     @default([])
+  // Toques já feitos (ou pulados) da cadência; o próximo toque é criado só quando o anterior termina
+  cadenceStep      Int       @default(0)
   // Itens do roteiro da etapa marcados no lead (ids dos itens do PlaybookScript)
   playbookChecks   String[]  @default([])
 
@@ -264,18 +268,32 @@ model Lead {
   ownerId        String?
   owner          User?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   stageChangedAt DateTime  @default(now())
+  // Data de fechamento da venda (informada ao marcar como ganho; padrão: o dia do registro)
   wonAt          DateTime?
   lostAt         DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+
+  // Previsão: mês em que o vendedor espera fechar (primeiro dia do mês) e quantas vezes foi adiado
+  expectedCloseMonth   DateTime? @db.Date
+  expectedCloseChanges Int       @default(0)
+  // Primeiro contato registrado por alguém do time (ligação, e-mail, WhatsApp ou reunião)
+  firstContactAt       DateTime?
+
+  // Arquivado: some das listas, do pipeline e dos painéis, mas pode ser restaurado
+  archivedAt   DateTime?
+  archivedById String?
+  archivedBy   User?     @relation("LeadArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   participants LeadParticipant[]
   activities   Activity[]
   trial        Trial?
   stageEvents  StageEvent[]
   objections   LeadObjection[]
+  proposals    Proposal[]
 
   @@index([stage, status])
+  @@index([archivedAt])
   @@index([ownerId])
   @@index([email])
   @@index([createdAt])
@@ -577,4 +595,36 @@ model LeadObjection {
 
   @@index([leadId])
   @@index([objectionId])
+}
+
+enum ProposalStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
+// Proposta comercial enviada ao lead (plano, ciclo e valor). Base para as condições negociadas.
+model Proposal {
+  id           Int            @id @default(autoincrement())
+  leadId       Int
+  lead         Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  plan         String
+  billingCycle BillingCycle   @default(MONTHLY)
+  // Valor mensal proposto (R$/mês, já com desconto)
+  monthlyValue Decimal        @db.Decimal(12, 2)
+  // Desconto sobre a tabela, em %
+  discountPct  Decimal?       @db.Decimal(5, 2)
+  status       ProposalStatus @default(DRAFT)
+  validUntil   DateTime?      @db.Date
+  notes        String?
+  sentAt       DateTime?
+  decidedAt    DateTime?
+  createdById  String?
+  createdBy    User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([leadId, createdAt])
+  @@index([status])
 }

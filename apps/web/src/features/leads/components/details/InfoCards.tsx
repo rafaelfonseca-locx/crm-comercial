@@ -173,6 +173,13 @@ export function CompanyCard({ lead }: { lead: Lead }) {
 	);
 }
 
+/** "2027-01" → "jan/2027" */
+export function formatMonth(value: string) {
+	const [year, month] = value.split("-").map(Number);
+	const label = new Date(year, month - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+	return `${label}/${year}`;
+}
+
 export function OpportunityCard({ lead }: { lead: Lead }) {
 	return (
 		<InfoCard title="Oportunidade" info="Valores mensais. No plano anual, é o valor por mês do ciclo anual.">
@@ -202,6 +209,30 @@ export function OpportunityCard({ lead }: { lead: Lead }) {
 					)}
 				</DetailField>
 				<DetailField label="Criado em" value={formatDateTime(lead.createdAt)} />
+				{lead.status === "OPEN" && (
+					<DetailField
+						label="Previsão de fechamento"
+						hint="Mês em que o vendedor espera fechar. Cada vez que passa para um mês depois conta como adiamento."
+					>
+						{lead.expectedCloseMonth && (
+							<span className="flex items-center gap-1.5">
+								{formatMonth(lead.expectedCloseMonth)}
+								{lead.expectedCloseChanges > 0 && (
+									<Chip
+										size="small"
+										variant="outlined"
+										color={lead.expectedCloseChanges >= 2 ? "warning" : "default"}
+										label={`adiado ${lead.expectedCloseChanges}x`}
+									/>
+								)}
+							</span>
+						)}
+					</DetailField>
+				)}
+				<DetailField
+					label="Primeiro contato"
+					value={lead.firstContactAt ? formatDateTime(lead.firstContactAt) : null}
+				/>
 				{lead.campaign && <DetailField className="col-span-2" label="Campanha" value={lead.campaign.name} />}
 				{lead.status === "NURTURING" && (
 					<DetailField

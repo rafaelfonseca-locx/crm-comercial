@@ -12,6 +12,7 @@ import {
 } from "@/features/dashboard/components";
 import {
 	ActivityPanel,
+	FirstContactPanel,
 	ForecastPanel,
 	GoalsPanel,
 	PartnersPanel,
@@ -808,6 +809,7 @@ export function DashboardPage() {
 							<div className="lg:col-span-7 space-y-4">
 								<TeamPanel data={dashboard} />
 								<ActivityPanel data={dashboard} />
+								<FirstContactPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-5 space-y-4">
 								<TrialsEndingPanel data={dashboard} />

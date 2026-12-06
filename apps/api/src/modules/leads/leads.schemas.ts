@@ -16,6 +16,12 @@ const optionalText = (max: number) =>
 		.nullish()
 		.transform((v) => (v ? v : null));
 
+/** "AAAA-MM" → primeiro dia do mês (UTC, como um campo DATE). */
+export const monthInput = z
+	.string()
+	.regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido (use AAAA-MM)")
+	.transform((v) => new Date(`${v}-01T00:00:00.000Z`));
+
 export const leadBodySchema = z.object({
 	name: z.string({ required_error: "Nome é obrigatório" }).trim().min(1, "Nome é obrigatório").max(120),
 	email: z
@@ -59,6 +65,8 @@ export const leadBodySchema = z.object({
 	referredById: z.coerce.number().int().positive().nullish(),
 	// Indicação interna (pessoa da LocX)
 	internalReferrerId: z.string().min(1).nullish(),
+	// Mês previsto de fechamento ("AAAA-MM"), guardado como o primeiro dia do mês
+	expectedCloseMonth: monthInput.nullish(),
 });
 
 export const leadUpdateSchema = leadBodySchema.partial();
@@ -88,11 +96,20 @@ export const leadListQuerySchema = z.object({
 		.enum(["createdAt", "name", "companyName", "estimatedValue", "stageChangedAt", "id", "wonAt", "lostAt"])
 		.default("createdAt"),
 	orderByAsc: z.enum(["true", "false"]).default("false"),
+	// Aba "Arquivados": só os leads arquivados
+	archived: z.enum(["true", "false"]).optional(),
 });
 
 export const moveStageSchema = z.object({ stage: z.enum(STAGES) });
+// Mudança de etapa na mão: `force` (só gestores) passa por cima das travas
+export const stageMoveSchema = moveStageSchema.extend({ force: z.boolean().optional() });
 
 export const winSchema = z.object({
+	// Data de fechamento (padrão: hoje). Não pode ser futura.
+	wonAt: z.coerce
+		.date({ invalid_type_error: "Data inválida" })
+		.refine((d) => d.getTime() <= Date.now() + 60_000, "A data de fechamento não pode ser futura")
+		.nullish(),
 	estimatedValue: z.coerce.number().min(0).nullish(),
 	plan: optionalText(60),
 	billingCycle: z.enum(["MONTHLY", "ANNUAL"]).nullish(),
@@ -135,7 +152,22 @@ export const kindSchema = z.object({ kind: z.enum(KINDS) });
 
 export const transferSchema = z.object({ ownerId: z.string().min(1, "Responsável é obrigatório") });
 
-export const cadenceReplySchema = z.object({ note: optionalText(2000) });
+export const wonDateSchema = z.object({
+	wonAt: z.coerce
+		.date({ required_error: "Informe a data de fechamento", invalid_type_error: "Data inválida" })
+		.refine((d) => d.getTime() <= Date.now() + 60_000, "A data de fechamento não pode ser futura"),
+});
+
+/** O lead respondeu: registra e define o próximo passo (uma tarefa), a menos que já exista tarefa ou reunião. */
+export const cadenceReplySchema = z.object({
+	note: optionalText(2000),
+	nextTask: z
+		.object({
+			title: z.string().trim().min(1, "Título é obrigatório").max(160),
+			dueAt: z.coerce.date({ required_error: "Data é obrigatória", invalid_type_error: "Data inválida" }),
+		})
+		.nullish(),
+});
 
 const bulkIds = z.array(z.coerce.number().int().positive()).min(1, "Selecione ao menos um lead").max(500);
 

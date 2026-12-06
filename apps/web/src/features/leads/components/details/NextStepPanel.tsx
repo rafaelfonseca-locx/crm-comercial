@@ -1,13 +1,16 @@
+import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { STAGE_META } from "@/features/leads/constants";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
-import type { LeadPlaybook, StepChannel } from "@/store/api/@types/playbook.types";
+import type { CadenceTouch, LeadPlaybook, StepChannel } from "@/store/api/@types/playbook.types";
 import {
 	useCancelCadenceMutation,
 	useCompleteCadenceTouchMutation,
 	useGetLeadPlaybookQuery,
 	useLogLeadObjectionMutation,
+	usePostponeCadenceTouchMutation,
 	useReplyCadenceMutation,
+	useSkipCadenceTouchMutation,
 	useStartCadenceMutation,
 	useToggleChecklistItemMutation,
 	useToggleLeadScriptItemMutation,
@@ -19,7 +22,9 @@ import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import Collapse from "@mui/material/Collapse";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Tab from "@mui/material/Tab";
@@ -27,6 +32,7 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import {
+	CalendarClock,
 	Check,
 	ChevronDown,
 	ChevronUp,
@@ -37,6 +43,7 @@ import {
 	MessageSquareReply,
 	Phone,
 	Repeat,
+	SkipForward,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLeadDialogs } from "../dialogs/LeadDialogsProvider";
@@ -114,9 +121,8 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 	const run = useRun();
 	const dialogs = useLeadDialogs();
 	const [startCadence, { isLoading: isStarting }] = useStartCadenceMutation();
-	const [completeTouch, { isLoading: isCompleting }] = useCompleteCadenceTouchMutation();
-	const [replyCadence, { isLoading: isReplying }] = useReplyCadenceMutation();
 	const [cancelCadence, { isLoading: isCanceling }] = useCancelCadenceMutation();
+	const [replyOpen, setReplyOpen] = useState(false);
 	const cadence = playbook.cadence;
 	const [key, setKey] = useState(cadence?.key ?? playbook.suggestion.key);
 	useEffect(() => setKey(cadence?.key ?? playbook.suggestion.key), [cadence?.key, playbook.suggestion.key]);
@@ -174,16 +180,8 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 	}
 
 	const touch = cadence.today ?? cadence.next;
-	const channel = touch ? CHANNEL_META[touch.channel] : null;
-	const ChannelIcon = channel?.icon ?? MessageCircle;
 	const meetingCadence = cadence.anchor === "meeting";
-	const waHref =
-		lead.phone && touch ? `${whatsappLink(lead.phone)}?text=${encodeURIComponent(touch.message)}` : undefined;
-
-	const copy = async () => {
-		if (!touch) return;
-		await run(() => navigator.clipboard.writeText(touch.message), "Mensagem copiada");
-	};
+	const switchTo = cadence.switchTo;
 
 	return (
 		<div className="space-y-3">
@@ -191,7 +189,7 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 				<Chip
 					size="small"
 					color="primary"
-					label={`Dia ${Math.min(cadence.dayNumber, cadence.totalDays)} de ${cadence.totalDays}`}
+					label={`Toque ${Math.min(cadence.doneCount + 1, cadence.totalCount)} de ${cadence.totalCount}`}
 				/>
 				<Typography variant="body2" className="font-medium">
 					{cadence.today
@@ -204,6 +202,30 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 					{cadence.doneCount} de {cadence.totalCount} toques feitos · iniciada em {formatShortDate(cadence.startedAt)}
 				</Typography>
 			</div>
+
+			{switchTo && (
+				<Alert
+					severity="info"
+					data-cy="cadence-switch-suggestion"
+					action={
+						<Button
+							size="small"
+							color="inherit"
+							loading={isStarting}
+							onClick={() =>
+								run(
+									() => startCadence({ id: lead.id, key: switchTo.key, replace: true }).unwrap(),
+									`Cadência trocada para "${switchTo.name}"`,
+								)
+							}
+						>
+							Trocar
+						</Button>
+					}
+				>
+					A situação mudou: {switchTo.reason.toLowerCase()}. Sugestão: trocar para <strong>{switchTo.name}</strong>.
+				</Alert>
+			)}
 
 			{cadence.finished && (
 				<Alert
@@ -218,64 +240,18 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 				>
 					{meetingCadence
 						? "A reunião já passou. Se ele faltou, troque para a cadência de recuperação."
-						: 'A cadência terminou sem resposta. Sugestão: marcar como perdido com motivo "Sem resposta".'}
+						: 'A cadência terminou sem resposta. Sugestão: marcar como perdido com motivo "Sem resposta" ou mover para nutrição.'}
 				</Alert>
 			)}
 
-			{touch && (
-				<Box className="rounded-lg p-3 space-y-2" sx={{ backgroundColor: "action.hover" }}>
-					<div className="flex items-center gap-2">
-						<ChannelIcon size={16} strokeWidth={1.5} aria-hidden />
-						<Typography variant="caption" color="text.secondary">
-							{channel?.label}
-							{touch.overdue ? " · atrasado" : ""}
-						</Typography>
-					</div>
-					<Typography variant="body2" className="whitespace-pre-wrap">
-						{touch.message}
-					</Typography>
-				</Box>
-			)}
+			{touch && <TouchCard key={touch.activityId} lead={lead} touch={touch} />}
 
 			<div className="flex flex-wrap items-center gap-2">
-				{touch && (
-					<Button variant="outlined" color="inherit" size="small" startIcon={<Copy size={14} />} onClick={copy}>
-						Copiar mensagem
-					</Button>
-				)}
-				{touch && (
-					<Button
-						variant="outlined"
-						color="success"
-						size="small"
-						startIcon={<MessageCircle size={14} />}
-						href={waHref ?? "#"}
-						target="_blank"
-						rel="noreferrer"
-						disabled={!waHref}
-						title={lead.phone ? undefined : "Lead sem telefone"}
-					>
-						Abrir no WhatsApp
-					</Button>
-				)}
-				{touch && (
-					<Button
-						variant="contained"
-						size="small"
-						startIcon={<Check size={14} />}
-						loading={isCompleting}
-						onClick={() => run(() => completeTouch(lead.id).unwrap(), "Toque registrado")}
-						data-cy="lead-action-cadence-done"
-					>
-						Feito
-					</Button>
-				)}
 				<Button
 					variant="outlined"
 					size="small"
 					startIcon={<MessageSquareReply size={14} />}
-					loading={isReplying}
-					onClick={() => run(() => replyCadence({ id: lead.id }).unwrap(), "Resposta registrada e cadência encerrada")}
+					onClick={() => setReplyOpen(true)}
 					data-cy="lead-action-cadence-reply"
 				>
 					Ele respondeu
@@ -286,7 +262,7 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 					loading={isCanceling}
 					onClick={() => run(() => cancelCadence(lead.id).unwrap(), "Cadência cancelada")}
 				>
-					Cancelar
+					Cancelar cadência
 				</Button>
 			</div>
 
@@ -303,8 +279,227 @@ function CadenceSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook
 					Trocar
 				</Button>
 			</div>
+			<CadenceReplyDialog lead={lead} open={replyOpen} onClose={() => setReplyOpen(false)} />
 		</div>
 	);
+}
+
+/** Toque da vez: a mensagem sugerida pode ser ajustada antes de copiar, abrir no WhatsApp ou marcar como feita. */
+function TouchCard({ lead, touch }: { lead: Lead; touch: CadenceTouch }) {
+	const run = useRun();
+	const [completeTouch, { isLoading: isCompleting }] = useCompleteCadenceTouchMutation();
+	const [skipTouch, { isLoading: isSkipping }] = useSkipCadenceTouchMutation();
+	const [postponeTouch] = usePostponeCadenceTouchMutation();
+	const [message, setMessage] = useState(touch.message);
+	const [postponeAnchor, setPostponeAnchor] = useState<HTMLElement | null>(null);
+	const channel = CHANNEL_META[touch.channel];
+	const ChannelIcon = channel?.icon ?? MessageCircle;
+	const edited = message !== touch.message;
+	const waHref = lead.phone ? `${whatsappLink(lead.phone)}?text=${encodeURIComponent(message)}` : undefined;
+
+	const postpone = (days: number) => {
+		setPostponeAnchor(null);
+		const dueAt = new Date();
+		dueAt.setDate(dueAt.getDate() + days);
+		dueAt.setHours(9, 0, 0, 0);
+		run(
+			() => postponeTouch({ leadId: lead.id, dueAt: dueAt.toISOString() }).unwrap(),
+			`Toque adiado para ${formatShortDate(dueAt.toISOString())}`,
+		);
+	};
+
+	return (
+		<Box className="rounded-lg p-3 space-y-2" sx={{ backgroundColor: "action.hover" }}>
+			<div className="flex items-center gap-2">
+				<ChannelIcon size={16} strokeWidth={1.5} aria-hidden />
+				<Typography variant="caption" color="text.secondary">
+					{channel?.label}
+					{touch.overdue ? " · atrasado" : ""}
+					{edited ? " · mensagem ajustada" : ""}
+				</Typography>
+				{edited && (
+					<Button size="small" color="inherit" className="ml-auto" onClick={() => setMessage(touch.message)}>
+						Voltar ao texto sugerido
+					</Button>
+				)}
+			</div>
+			<TextField
+				value={message}
+				onChange={(e) => setMessage(e.target.value)}
+				multiline
+				minRows={2}
+				fullWidth
+				size="small"
+				label="Mensagem (ajuste ao contexto da conversa)"
+				data-cy="cadence-touch-message"
+			/>
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					variant="outlined"
+					color="inherit"
+					size="small"
+					startIcon={<Copy size={14} />}
+					onClick={() => run(() => navigator.clipboard.writeText(message), "Mensagem copiada")}
+				>
+					Copiar
+				</Button>
+				<Button
+					variant="outlined"
+					color="success"
+					size="small"
+					startIcon={<MessageCircle size={14} />}
+					href={waHref ?? "#"}
+					target="_blank"
+					rel="noreferrer"
+					disabled={!waHref}
+					title={lead.phone ? undefined : "Lead sem telefone"}
+				>
+					Abrir no WhatsApp
+				</Button>
+				<Button
+					variant="contained"
+					size="small"
+					startIcon={<Check size={14} />}
+					loading={isCompleting}
+					onClick={() =>
+						run(
+							() => completeTouch({ leadId: lead.id, message: message.trim() || null }).unwrap(),
+							"Toque registrado. O próximo conta a partir de hoje.",
+						)
+					}
+					data-cy="lead-action-cadence-done"
+				>
+					Feito
+				</Button>
+				<Button
+					size="small"
+					color="inherit"
+					startIcon={<CalendarClock size={14} />}
+					onClick={(e) => setPostponeAnchor(e.currentTarget)}
+				>
+					Adiar
+				</Button>
+				<Menu anchorEl={postponeAnchor} open={!!postponeAnchor} onClose={() => setPostponeAnchor(null)}>
+					<MenuItem dense onClick={() => postpone(1)}>
+						Amanhã
+					</MenuItem>
+					<MenuItem dense onClick={() => postpone(2)}>
+						Em 2 dias
+					</MenuItem>
+					<MenuItem dense onClick={() => postpone(7)}>
+						Em 1 semana
+					</MenuItem>
+				</Menu>
+				<Button
+					size="small"
+					color="inherit"
+					startIcon={<SkipForward size={14} />}
+					loading={isSkipping}
+					onClick={() => run(() => skipTouch(lead.id).unwrap(), "Toque pulado")}
+					title="Este toque não faz sentido para este lead: segue para o próximo"
+				>
+					Pular
+				</Button>
+			</div>
+		</Box>
+	);
+}
+
+/** "Ele respondeu": encerra a cadência e já define o próximo passo, para o lead não ficar sem ação. */
+function CadenceReplyDialog({ lead, open, onClose }: { lead: Lead; open: boolean; onClose: () => void }) {
+	const run = useRun();
+	const [replyCadence, { isLoading }] = useReplyCadenceMutation();
+	const [note, setNote] = useState("");
+	const [withTask, setWithTask] = useState(true);
+	const [title, setTitle] = useState("Retomar contato");
+	const [dueAt, setDueAt] = useState("");
+
+	useEffect(() => {
+		if (!open) return;
+		const tomorrow = new Date();
+		tomorrow.setDate(tomorrow.getDate() + 1);
+		tomorrow.setHours(9, 0, 0, 0);
+		setNote("");
+		setWithTask(true);
+		setTitle("Retomar contato");
+		setDueAt(toLocalInput(tomorrow));
+	}, [open]);
+
+	const save = () =>
+		run(async () => {
+			await replyCadence({
+				id: lead.id,
+				note: note.trim() || null,
+				nextTask:
+					withTask && title.trim() && dueAt ? { title: title.trim(), dueAt: new Date(dueAt).toISOString() } : null,
+			}).unwrap();
+			onClose();
+		}, "Resposta registrada e cadência encerrada");
+
+	return (
+		<Dialog open={open} onClose={isLoading ? undefined : onClose} maxWidth="xs" data-cy="cadence-reply-dialog">
+			<DialogTitle onClose={onClose} subtitle={lead.companyName ?? lead.name}>
+				Ele respondeu
+			</DialogTitle>
+			<DialogContent>
+				<div className="space-y-3 pt-1">
+					<TextField
+						label="O que ele disse"
+						value={note}
+						onChange={(e) => setNote(e.target.value)}
+						multiline
+						minRows={2}
+						fullWidth
+						size="small"
+						autoFocus
+					/>
+					<FormControlLabel
+						control={<Checkbox checked={withTask} onChange={(e) => setWithTask(e.target.checked)} />}
+						label="Criar tarefa de próximo passo"
+					/>
+					{withTask ? (
+						<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+							<TextField
+								label="Tarefa"
+								value={title}
+								onChange={(e) => setTitle(e.target.value)}
+								size="small"
+								fullWidth
+							/>
+							<TextField
+								label="Quando"
+								type="datetime-local"
+								value={dueAt}
+								onChange={(e) => setDueAt(e.target.value)}
+								size="small"
+								fullWidth
+								slotProps={{ inputLabel: { shrink: true } }}
+							/>
+						</div>
+					) : (
+						<Typography variant="caption" color="text.secondary" component="p">
+							Sem tarefa nova, o lead precisa já ter uma tarefa ou reunião agendada. Se a conversa avançou para a
+							demonstração, use Agendar reunião.
+						</Typography>
+					)}
+				</div>
+			</DialogContent>
+			<DialogActions>
+				<Button variant="outlined" color="inherit" onClick={onClose} disabled={isLoading}>
+					Cancelar
+				</Button>
+				<Button onClick={save} loading={isLoading} disabled={withTask && (!title.trim() || !dueAt)}>
+					Registrar resposta
+				</Button>
+			</DialogActions>
+		</Dialog>
+	);
+}
+
+/** Date → valor de <input type="datetime-local"> no horário local. */
+function toLocalInput(date: Date) {
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function ScriptSection({ lead, playbook }: { lead: Lead; playbook: LeadPlaybook }) {

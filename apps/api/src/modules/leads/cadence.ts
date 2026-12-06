@@ -1,54 +1,61 @@
 import type { Prisma } from "@prisma/client";
 import { HttpError, notFound } from "../../lib/http.js";
+import type { CadenceStep } from "../playbook/playbook.content.js";
 import { fillTemplate, planCadence } from "../playbook/playbook.logic.js";
 import { getCadenceTemplate, leadTemplateVars, loadSituation } from "../playbook/playbook.service.js";
 
 type Tx = Prisma.TransactionClient;
 
-/** Dias da cadência de retomada, contados a partir do início. */
-export const CADENCE_DAYS = [0, 2, 5, 10] as const;
-const LAST_DAY = CADENCE_DAYS[CADENCE_DAYS.length - 1];
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const STEP_TITLES: Record<(typeof CADENCE_DAYS)[number], string> = {
-	0: "Cadência D0: primeiro contato de retomada",
-	2: "Cadência D2: novo contato",
-	5: "Cadência D5: novo contato",
-	10: "Cadência D10: último contato",
-};
-
-/** Tarefas da retomada D0/D2/D5/D10: uma por dia, no mesmo horário do início. */
-export function buildCadenceTasks(start: Date) {
-	return CADENCE_DAYS.map((day) => ({
-		cadenceDay: day,
-		title: STEP_TITLES[day],
-		dueAt: new Date(start.getTime() + day * DAY_MS),
-	}));
-}
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** Toque no mesmo dia do anterior (ex.: "ligar se não respondeu em 1 hora"): vence 1 hora depois. */
+const SAME_DAY_GAP_MS = HOUR_MS;
+/** Depois do último toque, espera um dia antes de sugerir marcar como perdido. */
+const FINISH_GRACE_MS = DAY_MS;
 
 /**
- * Situação da cadência no momento: em qual dia ela está e se já passou do último
- * toque sem resposta (aí o CRM sugere marcar como perdido).
- * `days` são os dias dos toques contados do início (padrão: D0/D2/D5/D10).
+ * Situação da cadência pelo que foi feito, não pelos dias corridos:
+ * `done` toques feitos (ou pulados) de `total`. Termina sem resposta quando todos foram feitos
+ * e o último já tem um dia.
  */
-export function cadenceProgress(startedAt: Date | null, now = new Date(), days: readonly number[] = CADENCE_DAYS) {
-	if (!startedAt) return null;
-	const sorted = [...new Set(days.length > 0 ? days : CADENCE_DAYS)].sort((a, b) => a - b);
-	const lastStep = sorted[sorted.length - 1] ?? LAST_DAY;
-	const elapsedDays = (now.getTime() - startedAt.getTime()) / DAY_MS;
-	const step = [...sorted].reverse().find((day) => elapsedDays >= day) ?? sorted[0] ?? 0;
+export function cadenceProgress(input: {
+	startedAt: Date | null;
+	done: number;
+	total: number;
+	lastDoneAt?: Date | null;
+	now?: Date;
+}) {
+	if (!input.startedAt) return null;
+	const total = Math.max(input.total, 0);
+	const done = Math.min(Math.max(input.done, 0), total);
+	const now = input.now ?? new Date();
+	const allDone = total > 0 && done >= total;
 	return {
-		startedAt,
-		step,
-		lastStep,
-		// Sem resposta depois do último toque: passou o dia inteiro do último contato
-		finished: elapsedDays >= lastStep + 1,
+		startedAt: input.startedAt,
+		done,
+		total,
+		finished: allDone && (!input.lastDoneAt || now.getTime() - input.lastDoneAt.getTime() >= FINISH_GRACE_MS),
 	};
 }
 
 /**
+ * Quando vence o próximo toque, contado a partir do toque que acabou de ser feito
+ * (e não do início): se o D2 foi feito no dia 4, o D5 fica para o dia 7.
+ */
+export function nextTouchDueAt(doneAt: Date, currentDay: number, nextDay: number) {
+	const gapDays = nextDay - currentDay;
+	if (gapDays <= 0) return new Date(doneAt.getTime() + SAME_DAY_GAP_MS);
+	return new Date(doneAt.getTime() + gapDays * DAY_MS);
+}
+
+function touchTitle(day: number, step: CadenceStep) {
+	return `Cadência D${day}: ${step.title}`;
+}
+
+/**
  * Inicia a cadência do playbook: a escolhida (key) ou a sugerida pela situação do lead.
- * Cria uma tarefa por toque para o responsável (ou para quem iniciou, se não houver).
+ * - Contada do início: cria só o primeiro toque; o seguinte nasce quando este for feito ou pulado.
+ * - Contada da reunião (anti-falta): cria todos os toques, porque as datas dependem da reunião.
  */
 export async function startCadence(tx: Tx, leadId: number, userId: string, now = new Date(), key?: string | null) {
 	const lead = await tx.lead.findUnique({
@@ -58,7 +65,9 @@ export async function startCadence(tx: Tx, leadId: number, userId: string, now =
 	if (!lead) throw notFound("Lead");
 	if (lead.kind !== "PROSPECT") throw new HttpError(400, "Parceiros não entram em cadência");
 	if (lead.status !== "OPEN") throw new HttpError(400, "Só leads em aberto podem entrar em cadência");
-	if (lead.cadenceStartedAt) throw new HttpError(409, "Este lead já está em cadência");
+	if (lead.cadenceStartedAt) {
+		throw new HttpError(409, "Este lead já está em cadência. Use Trocar para mudar de cadência.");
+	}
 
 	const situation = await loadSituation(tx, leadId, now);
 	const template = await getCadenceTemplate(tx, key || situation.suggestion.key);
@@ -70,9 +79,10 @@ export async function startCadence(tx: Tx, leadId: number, userId: string, now =
 	const assigneeId = lead.ownerId ?? userId;
 	const author = lead.owner ? null : await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
 	const vars = await leadTemplateVars(tx, leadId, author?.name);
+	const created = template.anchor === "meeting" ? touches : touches.slice(0, 1);
 
 	await tx.activity.createMany({
-		data: touches.map((touch) => ({
+		data: created.map((touch) => ({
 			leadId,
 			type: "TASK" as const,
 			title: `Cadência D${touch.cadenceDay}: ${touch.title}`,
@@ -89,9 +99,58 @@ export async function startCadence(tx: Tx, leadId: number, userId: string, now =
 	});
 	await tx.lead.update({
 		where: { id: leadId },
-		data: { cadenceStartedAt: now, cadenceKey: template.key, cadenceDays: touches.map((t) => t.cadenceDay) },
+		data: {
+			cadenceStartedAt: now,
+			cadenceKey: template.key,
+			cadenceDays: touches.map((t) => t.cadenceDay),
+			cadenceStep: 0,
+		},
 	});
 	return { assigneeId, name: template.name };
+}
+
+/**
+ * Um toque da cadência terminou (feito ou pulado): avança o passo e, nas cadências contadas
+ * do início, cria o próximo toque a partir de agora. Cadências antigas, que já têm todos os
+ * toques criados, só avançam o passo.
+ */
+export async function advanceCadence(
+	tx: Tx,
+	leadId: number,
+	finishedTask: { cadenceDay: number | null },
+	now = new Date(),
+) {
+	const lead = await tx.lead.findUnique({
+		where: { id: leadId },
+		select: { cadenceStartedAt: true, cadenceKey: true, cadenceDays: true, cadenceStep: true, ownerId: true },
+	});
+	if (!lead?.cadenceStartedAt) return null;
+	const step = lead.cadenceStep + 1;
+	await tx.lead.update({ where: { id: leadId }, data: { cadenceStep: step } });
+
+	const pending = await tx.activity.count({ where: { leadId, cadenceDay: { not: null }, completedAt: null } });
+	if (pending > 0 || step >= lead.cadenceDays.length || !lead.cadenceKey) return null;
+	const template = await getCadenceTemplate(tx, lead.cadenceKey);
+	if (!template || template.anchor === "meeting") return null;
+	const steps = [...template.steps].sort((a, b) => a.day - b.day);
+	const next = steps[step];
+	if (!next) return null;
+
+	const currentDay = finishedTask.cadenceDay ?? lead.cadenceDays[step - 1] ?? 0;
+	const nextDay = lead.cadenceDays[step] ?? next.day;
+	const vars = await leadTemplateVars(tx, leadId);
+	return tx.activity.create({
+		data: {
+			leadId,
+			type: "TASK",
+			title: touchTitle(nextDay, next),
+			body: fillTemplate(next.message, vars),
+			dueAt: nextTouchDueAt(now, currentDay, nextDay),
+			cadenceDay: nextDay,
+			metadata: { channel: next.channel, template: next.message, cadenceKey: template.key },
+			assigneeId: lead.ownerId,
+		},
+	});
 }
 
 /** Encerra a cadência e apaga as tarefas que ainda não foram feitas. */
@@ -99,7 +158,10 @@ export async function endCadence(tx: Tx, leadId: number, userId: string | null, 
 	const lead = await tx.lead.findUnique({ where: { id: leadId }, select: { cadenceStartedAt: true } });
 	if (!lead?.cadenceStartedAt) return false;
 	await tx.activity.deleteMany({ where: { leadId, cadenceDay: { not: null }, completedAt: null } });
-	await tx.lead.update({ where: { id: leadId }, data: { cadenceStartedAt: null, cadenceKey: null, cadenceDays: [] } });
+	await tx.lead.update({
+		where: { id: leadId },
+		data: { cadenceStartedAt: null, cadenceKey: null, cadenceDays: [], cadenceStep: 0 },
+	});
 	if (title) await tx.activity.create({ data: { leadId, type: "SYSTEM", title, authorId: userId } });
 	return true;
 }

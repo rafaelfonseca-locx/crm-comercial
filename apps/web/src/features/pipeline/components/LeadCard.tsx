@@ -188,7 +188,7 @@ export function LeadCard({ lead, isDragging, isOverlay, onClaim, style }: LeadCa
 					title={
 						lead.cadence.finished
 							? "Cadência terminou sem resposta. Considere marcar como perdido (Sem resposta)."
-							: "Cadência de retomada D0/D2/D5/D10"
+							: "Toques da cadência feitos (o próximo nasce quando o anterior é feito)"
 					}
 				>
 					<Typography
@@ -200,7 +200,7 @@ export function LeadCard({ lead, isDragging, isOverlay, onClaim, style }: LeadCa
 						<Repeat size={12} strokeWidth={2} />
 						{lead.cadence.finished
 							? "Cadência sem resposta"
-							: `Cadência D${lead.cadence.step} de D${lead.cadence.lastStep}`}
+							: `Cadência: ${lead.cadence.done} de ${lead.cadence.total} toques`}
 					</Typography>
 				</Tooltip>
 			)}
