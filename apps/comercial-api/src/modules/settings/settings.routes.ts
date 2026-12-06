@@ -17,6 +17,12 @@ settingsRouter.put("/", requireManager, async (req, res) => {
 				contractLateDays: z.coerce.number().int().min(1).max(180),
 				proposalNoResponseDays: z.coerce.number().int().min(1).max(60),
 				weeklyReportEnabled: z.boolean(),
+				rdStatusField: z
+					.string()
+					.trim()
+					.regex(/^cf_[a-z0-9_]+$/, "O campo do RD começa com cf_ e usa letras minúsculas, números e _"),
+				rdSyncEnabled: z.boolean(),
+				outreachBaseUrl: z.string().trim().url("Informe o endereço completo, com https://"),
 			})
 			.partial(),
 		req.body,

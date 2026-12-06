@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { getMarker, setMarker } from "../../lib/settings.js";
 import { mapService } from "../imports/sheet-mapping.js";
 import { notifySafely } from "../notifications/notifications.service.js";
+import { type Touch, extractLeads, fromRdLead, isRdLead, touchLabel, touchesFromPayload } from "./tracking.js";
 
 /**
  * Entrada automática de leads (site, RD Station, formulários): cria empresa, contato e negócio em Novo lead,
@@ -24,6 +25,9 @@ const schema = z.object({
 	service: z.string().trim().max(160).nullish(),
 	message: z.string().trim().max(4000).nullish(),
 	source: z.string().trim().max(120).nullish(),
+	jobTitle: z.string().trim().max(120).nullish(),
+	website: z.string().trim().max(300).nullish(),
+	city: z.string().trim().max(120).nullish(),
 });
 
 /** Próximo executivo do rodízio (papel Executivo, ativos, por ordem de cadastro). */
@@ -41,36 +45,84 @@ export async function nextInRotation() {
 	return next.id;
 }
 
-inboundRouter.post("/leads", async (req, res) => {
-	const token = env.INBOUND_LEADS_TOKEN;
-	if (!token) throw new HttpError(404, "Entrada de leads desligada");
-	if ((req.headers["x-webhook-token"] ?? req.query.token) !== token) throw new HttpError(401, "Token inválido");
-	const body = parse(schema, req.body);
+type LeadInput = z.infer<typeof schema>;
+
+/** Cria (ou atualiza) o lead e grava os pontos de contato. Conversão repetida no mesmo serviço não duplica o negócio. */
+async function receiveLead(body: LeadInput, touches: Touch[]) {
 	const cnpj = body.cnpj?.replace(/\D/g, "") || null;
 	const company =
 		(cnpj ? await prisma.company.findUnique({ where: { cnpj } }) : null) ??
 		(await prisma.company.findFirst({ where: { name: { equals: body.company, mode: "insensitive" } } })) ??
 		(await prisma.company.create({
-			data: { name: body.company, cnpj: cnpj && cnpj.length === 14 ? cnpj : null, segment: body.segment ?? null },
+			data: {
+				name: body.company,
+				cnpj: cnpj && cnpj.length === 14 ? cnpj : null,
+				segment: body.segment ?? null,
+				website: body.website ?? null,
+				city: body.city ?? null,
+			},
 		}));
-	const contact = body.contactName
-		? await prisma.contact.create({
-				data: {
-					companyId: company.id,
-					name: body.contactName,
-					phone: body.phone ?? null,
-					email: body.email?.includes("@") ? body.email : null,
-					isPrimary: (await prisma.contact.count({ where: { companyId: company.id } })) === 0,
-				},
+	const email = body.email?.includes("@") ? body.email.toLowerCase() : null;
+	const existingContact = email
+		? await prisma.contact.findFirst({
+				where: { companyId: company.id, email: { equals: email, mode: "insensitive" } },
 			})
 		: null;
+	const contact =
+		existingContact ??
+		(body.contactName || email
+			? await prisma.contact.create({
+					data: {
+						companyId: company.id,
+						name: body.contactName || email?.split("@")[0] || "Contato",
+						jobTitle: body.jobTitle ?? null,
+						phone: body.phone ?? null,
+						email,
+						dataOrigin: `Formulário (${body.source ?? "site"})`,
+						isPrimary: (await prisma.contact.count({ where: { companyId: company.id } })) === 0,
+					},
+				})
+			: null);
 	const serviceName = mapService(body.service ?? "");
 	const service =
 		(await prisma.service.findUnique({ where: { name: serviceName } })) ??
 		(await prisma.service.findFirst({ where: { active: true }, orderBy: { sortOrder: "asc" } }));
 	if (!service) throw new HttpError(500, "Catálogo de serviços vazio");
-	const ownerId = company.ownerId ?? (await nextInRotation());
 	const now = new Date();
+	const last = touches.at(-1);
+	const origin = last ? ` · ${touchLabel(last)}` : "";
+
+	// Já existe negócio aberto (ou em stand by) desse serviço: registra a nova conversão como último toque
+	const open = await prisma.deal.findFirst({
+		where: { companyId: company.id, serviceId: service.id, status: { in: ["OPEN", "STAND_BY"] } },
+		select: { id: true, ownerId: true },
+		orderBy: { createdAt: "desc" },
+	});
+	if (open) {
+		await prisma.$transaction([
+			...touches
+				.slice(-1)
+				.map((t) => prisma.leadTouch.create({ data: { ...t, companyId: company.id, dealId: open.id } })),
+			prisma.activity.create({
+				data: {
+					dealId: open.id,
+					type: "SYSTEM",
+					title: `Nova conversão (${body.source ?? "site"})${origin}`,
+					body: body.message ?? null,
+					completedAt: now,
+				},
+			}),
+		]);
+		notifySafely([open.ownerId], {
+			type: "INBOUND_LEAD",
+			title: `${company.name} converteu de novo`,
+			body: [service.name, last ? touchLabel(last) : null, body.message].filter(Boolean).join(" · "),
+			dealId: open.id,
+		});
+		return { dealId: open.id, ownerId: open.ownerId, updated: true };
+	}
+
+	const ownerId = company.ownerId ?? (await nextInRotation());
 	const deal = await prisma.deal.create({
 		data: {
 			companyId: company.id,
@@ -80,11 +132,18 @@ inboundRouter.post("/leads", async (req, res) => {
 			source: body.source ?? "Site",
 			assumptions: body.service && serviceName !== body.service ? `Serviço pedido: ${body.service}` : null,
 			stageEvents: { create: { toStage: "NEW_LEAD", toStatus: "OPEN" } },
+			touches: {
+				create: touches.map((t, i) => ({
+					...t,
+					companyId: company.id,
+					createdAt: new Date(now.getTime() - (touches.length - 1 - i)),
+				})),
+			},
 			activities: {
 				create: [
 					{
 						type: "SYSTEM",
-						title: `Lead recebido (${body.source ?? "site"})`,
+						title: `Lead recebido (${body.source ?? "site"})${origin}`,
 						body: body.message ?? null,
 						completedAt: now,
 					},
@@ -102,8 +161,26 @@ inboundRouter.post("/leads", async (req, res) => {
 	notifySafely([ownerId], {
 		type: "INBOUND_LEAD",
 		title: `Lead novo: ${company.name}`,
-		body: [service.name, body.message].filter(Boolean).join(" · "),
+		body: [service.name, last ? touchLabel(last) : null, body.message].filter(Boolean).join(" · "),
 		dealId: deal.id,
 	});
-	return ok(res, { dealId: deal.id, ownerId }, undefined, 201);
+	return { dealId: deal.id, ownerId, updated: false };
+}
+
+/**
+ * Aceita um formulário simples (campos acima + utm_source, utm_medium, utm_campaign, utm_content, utm_term, page)
+ * ou o webhook do RD Station Marketing (`{ "leads": [...] }`, com primeira e última conversão).
+ */
+inboundRouter.post("/leads", async (req, res) => {
+	const token = env.INBOUND_LEADS_TOKEN;
+	if (!token) throw new HttpError(404, "Entrada de leads desligada");
+	if ((req.headers["x-webhook-token"] ?? req.query.token) !== token) throw new HttpError(401, "Token inválido");
+	const raws = extractLeads(req.body);
+	if (!raws.length) throw new HttpError(400, "Nenhum lead no corpo da requisição");
+	const results = [];
+	for (const raw of raws.slice(0, 50)) {
+		const body = parse(schema, isRdLead(raw) ? fromRdLead(raw) : raw);
+		results.push(await receiveLead(body, touchesFromPayload(raw)));
+	}
+	return ok(res, results.length === 1 ? results[0] : results, undefined, 201);
 });

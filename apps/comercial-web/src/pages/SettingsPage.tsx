@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
+import { IntegrationsSections } from "@/features/outreach/IntegrationsSections";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import { useGetSettingsQuery, useSaveSettingsMutation, useSendWeeklyReportsMutation } from "@/store/api/contractsApi";
@@ -141,6 +142,7 @@ export function SettingsPage() {
 							</Button>
 						)}
 					</Section>
+					<IntegrationsSections form={form} set={set} />
 				</div>
 			}
 		/>

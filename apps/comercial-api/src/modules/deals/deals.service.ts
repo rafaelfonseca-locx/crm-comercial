@@ -6,6 +6,7 @@ import { closingMoment } from "../../lib/time.js";
 import { onDealEvent } from "../cadences/cadence.service.js";
 import { type Pricing, computeAmount, parsePricing } from "../catalog/pricing.js";
 import { notifySafely } from "../notifications/notifications.service.js";
+import { syncDealToRdSafely } from "../rdstation/rdstation.api.js";
 import { STAGE_LABELS, STAGE_ORDER, missingFor } from "./stage-rules.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -371,6 +372,7 @@ export async function moveStage(dealId: number, toStage: DealStage, user: AuthUs
 	});
 	if (forward) await onEnterStage(dealId, toStage, deal.ownerId, user.id);
 	await onDealEvent(dealId, { stage: toStage }, user.id);
+	syncDealToRdSafely(dealId);
 	return updated;
 }
 
@@ -436,6 +438,8 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 	});
 	await syncCommission(dealId, user);
 	await onDealEvent(dealId, { status: input.status }, user.id);
+	// Toda mudança de situação (inclusive em lote) vai para o RD Station
+	syncDealToRdSafely(dealId);
 	return updated;
 }
 

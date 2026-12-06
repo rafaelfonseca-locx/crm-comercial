@@ -15,6 +15,7 @@ import { isManager } from "../../middlewares/auth.js";
 import { STAGE_ORDER } from "../deals/stage-rules.js";
 import { getStageProbabilities } from "../goals/goals.routes.js";
 import { objectionRanking } from "../playbook/playbook.routes.js";
+import { campaignAttribution } from "./attribution.js";
 import {
 	averageDaysInStage,
 	daysSince,
@@ -182,6 +183,14 @@ dashboardRouter.get("/manager", async (req, res) => {
 			orderBy: { stageChangedAt: "asc" },
 		}),
 	]);
+	const touched = await prisma.deal.findMany({
+		where: { ...scope, createdAt: { gte: since } },
+		select: {
+			status: true,
+			amount: true,
+			touches: { select: { source: true, medium: true, campaign: true }, orderBy: { createdAt: "asc" } },
+		},
+	});
 	const sourceNames = [...new Set(sources.map((r) => r.source ?? "Não informado"))];
 	const overdue = await prisma.activity.groupBy({
 		by: ["assigneeId"],
@@ -253,6 +262,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 				};
 			})
 			.sort((a, b) => b.created - a.created),
+		byCampaign: campaignAttribution(touched).slice(0, 15),
 		contractsPending: signature.map((c) => ({ ...c, daysInStage: daysSince(c.stageChangedAt, now) ?? 0 })),
 		activitiesByUser: users
 			.map((user) => {

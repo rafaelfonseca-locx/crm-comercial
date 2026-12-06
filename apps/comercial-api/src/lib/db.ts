@@ -11,6 +11,7 @@ export type {
 	MeetingChannel,
 	MeetingKind,
 	PlaybookKind,
+	WhatsappConsent,
 	PricingModel,
 	ProposalStatus,
 	Role,

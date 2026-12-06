@@ -23,8 +23,33 @@ const text = (max: number) =>
 		.transform((v) => v || null);
 
 const prospectInclude = {
-	company: { select: { id: true, name: true, segment: true, cnpj: true, contractsQty: true } },
-	contact: { select: { id: true, name: true, phone: true, email: true, jobTitle: true } },
+	company: {
+		select: {
+			id: true,
+			name: true,
+			segment: true,
+			cnpj: true,
+			contractsQty: true,
+			website: true,
+			aiResearch: true,
+			aiResearchAt: true,
+		},
+	},
+	contact: {
+		select: {
+			id: true,
+			name: true,
+			phone: true,
+			phone2: true,
+			phone3: true,
+			email: true,
+			jobTitle: true,
+			dataOrigin: true,
+			whatsappConsent: true,
+			whatsappConsentAt: true,
+			whatsappConsentText: true,
+		},
+	},
 	owner: { select: userSelect },
 	executive: { select: userSelect },
 	service: { select: { id: true, name: true } },

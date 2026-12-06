@@ -135,6 +135,9 @@ export function ContactDialog({
 		name: contact?.name ?? "",
 		jobTitle: contact?.jobTitle ?? "",
 		phone: contact?.phone ?? "",
+		phone2: contact?.phone2 ?? "",
+		phone3: contact?.phone3 ?? "",
+		dataOrigin: contact?.dataOrigin ?? "",
 		email: contact?.email ?? "",
 		birthday: contact?.birthday?.slice(0, 10) ?? "",
 		isPrimary: contact?.isPrimary ?? false,
@@ -144,6 +147,9 @@ export function ContactDialog({
 			...form,
 			jobTitle: form.jobTitle || null,
 			phone: form.phone || null,
+			phone2: form.phone2 || null,
+			phone3: form.phone3 || null,
+			dataOrigin: form.dataOrigin || null,
 			email: form.email || null,
 			birthday: form.birthday || null,
 		};
@@ -184,6 +190,20 @@ export function ContactDialog({
 					value={form.phone}
 					onChange={(e) => setForm({ ...form, phone: e.target.value })}
 				/>
+				<div className="grid grid-cols-2 gap-2">
+					<TextField
+						size="small"
+						label="Telefone 2"
+						value={form.phone2}
+						onChange={(e) => setForm({ ...form, phone2: e.target.value })}
+					/>
+					<TextField
+						size="small"
+						label="Telefone 3"
+						value={form.phone3}
+						onChange={(e) => setForm({ ...form, phone3: e.target.value })}
+					/>
+				</div>
 				<TextField
 					size="small"
 					fullWidth
@@ -199,6 +219,15 @@ export function ContactDialog({
 					value={form.birthday}
 					onChange={(e) => setForm({ ...form, birthday: e.target.value })}
 					slotProps={{ inputLabel: { shrink: true } }}
+				/>
+				<TextField
+					size="small"
+					fullWidth
+					label="Origem do dado"
+					placeholder="Site, Receita, Datastone, feira, indicação..."
+					helperText="Exigência da LGPD: de onde veio este contato."
+					value={form.dataOrigin}
+					onChange={(e) => setForm({ ...form, dataOrigin: e.target.value })}
 				/>
 				<FormControlLabel
 					control={

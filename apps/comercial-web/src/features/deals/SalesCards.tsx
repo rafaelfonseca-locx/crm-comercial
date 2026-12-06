@@ -590,6 +590,40 @@ export function useOpenProposalDocument() {
 	};
 }
 
+const touchText = (t: DealDetail["touches"][number]) =>
+	[[t.source, t.medium].filter(Boolean).join(" / "), t.campaign].filter(Boolean).join(" · ") || "Sem UTM";
+
+/** Primeiro e último ponto de contato (UTMs, página e formulário). */
+function TouchSummary({ deal }: { deal: DealDetail }) {
+	const touches = deal.touches ?? [];
+	if (!touches.length)
+		return (
+			<Typography variant="body2" color="text.secondary">
+				Origem: {deal.source ?? "não informada"} (sem UTMs registrados)
+			</Typography>
+		);
+	const first = touches[0];
+	const last = touches[touches.length - 1];
+	const line = (label: string, t: typeof first) => (
+		<Typography variant="body2" className="break-words">
+			<b>{label}:</b> {touchText(t)}
+			{t.conversion ? ` · ${t.conversion}` : ""}
+			{t.page ? ` · ${t.page}` : ""} <span className="opacity-60">({formatShortDate(t.createdAt)})</span>
+		</Typography>
+	);
+	return (
+		<div className="space-y-1">
+			{line("Primeiro toque", first)}
+			{touches.length > 1 && line("Último toque", last)}
+			{touches.length > 2 && (
+				<Typography variant="caption" color="text.secondary">
+					{touches.length} conversões no total
+				</Typography>
+			)}
+		</div>
+	);
+}
+
 export function OriginCard({ deal }: { deal: DealDetail }) {
 	const notify = useNotify();
 	const { data: events } = useGetEventsQuery();
@@ -622,6 +656,7 @@ export function OriginCard({ deal }: { deal: DealDetail }) {
 				</Button>
 			}
 		>
+			<TouchSummary deal={deal} />
 			<SimpleSelect
 				label="Feira ou evento"
 				value={deal.eventId ? String(deal.eventId) : null}

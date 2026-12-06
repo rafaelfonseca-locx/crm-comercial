@@ -11,6 +11,7 @@ import {
 	PROSPECT_STATUS_ORDER,
 	toOptions,
 } from "@/features/growth/constants";
+import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import { useGetServicesQuery, useGetUsersQuery } from "@/store/api/endpoints";
@@ -137,6 +138,15 @@ function ProspectDialog({ id, onClose }: { id: number; onClose: () => void }) {
 									<b>Observações:</b> {prospect.notes}
 								</Typography>
 							)}
+							<WhatsAppOutreachCard
+								kind="prospects"
+								id={prospect.id}
+								research={prospect.company.aiResearch}
+								researchAt={prospect.company.aiResearchAt}
+								message={prospect.aiMessage}
+								messageAt={prospect.aiMessageAt}
+								contacts={prospect.contact ? [prospect.contact] : []}
+							/>
 							<Divider />
 							<Typography variant="subtitle2" className="font-bold">
 								Registrar tentativa

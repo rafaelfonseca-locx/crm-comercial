@@ -23,6 +23,7 @@ import {
 	STAGE_ORDER,
 	TEMPERATURE_META,
 } from "@/features/deals/constants";
+import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -540,6 +541,17 @@ export function DealPage() {
 					<div className="space-y-4">
 						<ValueCard deal={deal} />
 						<CadenceCard deal={deal} />
+						<WhatsAppOutreachCard
+							kind="deals"
+							id={deal.id}
+							dealId={deal.id}
+							research={deal.company.aiResearch}
+							researchAt={deal.company.aiResearchAt}
+							message={deal.aiMessage}
+							messageAt={deal.aiMessageAt}
+							contacts={deal.company.contacts}
+							defaultContactId={deal.contactId}
+						/>
 						<TrialCard deal={deal} />
 						<ProposalsCard deal={deal} />
 						<OriginCard deal={deal} />

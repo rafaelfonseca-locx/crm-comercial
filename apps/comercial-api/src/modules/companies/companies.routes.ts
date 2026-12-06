@@ -42,6 +42,9 @@ export const contactSchema = z.object({
 	name: z.string({ required_error: "Nome do contato é obrigatório" }).trim().min(1, "Nome do contato é obrigatório"),
 	jobTitle: optionalText(80),
 	phone: optionalText(30),
+	phone2: optionalText(30),
+	phone3: optionalText(30),
+	dataOrigin: optionalText(120),
 	email: z
 		.string()
 		.trim()

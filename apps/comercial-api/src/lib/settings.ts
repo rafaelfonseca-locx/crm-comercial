@@ -11,6 +11,12 @@ export type AppSettings = {
 	proposalNoResponseDays: number;
 	/** Relatório semanal por e-mail na segunda às 00h01. */
 	weeklyReportEnabled: boolean;
+	/** Campo personalizado do RD Station que recebe a situação do negócio (crie no RD com este nome). */
+	rdStatusField: string;
+	/** Envia ao RD Station cada mudança de situação (quando o app estiver conectado). */
+	rdSyncEnabled: boolean;
+	/** Página usada no link da mensagem de WhatsApp (recebe os UTMs). */
+	outreachBaseUrl: string;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -19,6 +25,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	contractLateDays: 10,
 	proposalNoResponseDays: 7,
 	weeklyReportEnabled: true,
+	rdStatusField: "cf_situacao_crm_comercial",
+	rdSyncEnabled: true,
+	outreachBaseUrl: "https://www.locx.com.br",
 };
 
 const KEY = "app";

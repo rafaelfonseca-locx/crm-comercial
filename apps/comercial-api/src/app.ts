@@ -18,11 +18,13 @@ import { goalsRouter } from "./modules/goals/goals.routes.js";
 import { googlePublicRouter, googleRouter } from "./modules/google/google.routes.js";
 import { inboundRouter } from "./modules/inbound/inbound.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { outreachRouter } from "./modules/outreach/outreach.routes.js";
 import { partnersRouter } from "./modules/partners/partners.routes.js";
 import { playbookRouter } from "./modules/playbook/playbook.routes.js";
 import { portfolioRouter } from "./modules/portfolio/portfolio.routes.js";
 import { proposalsRouter } from "./modules/proposals/proposals.routes.js";
 import { prospectsRouter } from "./modules/prospects/prospects.routes.js";
+import { rdPublicRouter, rdRouter } from "./modules/rdstation/rdstation.routes.js";
 import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { trialsRouter } from "./modules/trials/trials.routes.js";
@@ -42,6 +44,7 @@ export function createApp() {
 	app.use("/api/auth", authRouter);
 	app.use("/api/integrations/google", googlePublicRouter);
 	app.use("/api/integrations/google", googleRouter);
+	app.use("/api/integrations/rd-station", rdPublicRouter);
 	app.use("/api/integrations", inboundRouter);
 
 	const protectedApi = express.Router();
@@ -56,6 +59,7 @@ export function createApp() {
 	protectedApi.use("/notifications", notificationsRouter);
 	protectedApi.use("/reports", reportsRouter);
 	protectedApi.use("/settings", settingsRouter);
+	protectedApi.use("/integrations/rd-station", rdRouter);
 	protectedApi.use("/portfolio", portfolioRouter);
 	protectedApi.use("/prospects", prospectsRouter);
 	protectedApi.use("/views", viewsRouter);
@@ -67,6 +71,7 @@ export function createApp() {
 	protectedApi.use(cadencesRouter);
 	protectedApi.use(trialsRouter);
 	protectedApi.use(playbookRouter);
+	protectedApi.use(outreachRouter);
 	app.use("/api", protectedApi);
 
 	app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "Rota não encontrada" }));

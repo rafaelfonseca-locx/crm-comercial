@@ -169,7 +169,12 @@ model Company {
   nextStepAt      DateTime?
   healthUpdatedAt DateTime?
 
+  // Pesquisa da empresa feita com IA (fatos públicos e fontes)
+  aiResearch   String?   @db.Text
+  aiResearchAt DateTime?
+
   contacts     Contact[]
+  touches      LeadTouch[]
   deals        Deal[]
   contracts    Contract[]
   documents    Document[]
@@ -180,17 +185,26 @@ model Company {
 }
 
 model Contact {
-  id        Int       @id @default(autoincrement())
-  companyId Int
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String
-  jobTitle  String?
-  phone     String?
-  email     String?
-  birthday  DateTime? @db.Date
-  isPrimary Boolean   @default(false)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                  Int             @id @default(autoincrement())
+  companyId           Int
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name                String
+  jobTitle            String?
+  phone               String?
+  email               String?
+  birthday            DateTime?       @db.Date
+  isPrimary           Boolean         @default(false)
+  // Telefones extras (tentados um de cada vez, nunca juntos)
+  phone2              String?
+  phone3              String?
+  // Aceite do WhatsApp (opt-in): situação, data e o texto exato da resposta
+  whatsappConsent     WhatsappConsent @default(PENDING)
+  whatsappConsentAt   DateTime?
+  whatsappConsentText String?
+  // Origem do dado (LGPD): site, Receita, Datastone, evento, indicação...
+  dataOrigin          String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
   deals     Deal[]
   prospects Prospect[]
@@ -269,6 +283,9 @@ model Deal {
   partnerId         Int?
   partner           Partner?  @relation(fields: [partnerId], references: [id], onDelete: SetNull)
   commissionPercent Decimal?  @db.Decimal(5, 2)
+  // Mensagem personalizada sugerida pela IA (o executivo revisa e envia)
+  aiMessage         String?   @db.Text
+  aiMessageAt       DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -283,6 +300,8 @@ model Deal {
   commission      Commission?
   objections      DealObjection[]
   cadences        DealCadence[]
+  touches         LeadTouch[]
+  integrationLogs IntegrationLog[]
 
   @@index([status, stage])
   @@index([ownerId, status])
@@ -588,10 +607,13 @@ model Prospect {
   importRef     String?        @unique
   eventId       Int?
   event         Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  aiMessage     String?        @db.Text
+  aiMessageAt   DateTime?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
   attempts ProspectAttempt[]
+  touches  LeadTouch[]
 
   @@index([status, ownerId])
   @@index([category])
@@ -825,4 +847,47 @@ model DealCadence {
   activities Activity[]
 
   @@index([dealId, status])
+}
+
+enum WhatsappConsent {
+  PENDING
+  OPTED_IN
+  OPTED_OUT
+  WRONG_NUMBER
+}
+
+// Ponto de contato com origem (UTMs, página e conversão): o primeiro é a origem, o último é o "último toque"
+model LeadTouch {
+  id         String    @id @default(cuid())
+  companyId  Int
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  dealId     Int?
+  deal       Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  prospectId Int?
+  prospect   Prospect? @relation(fields: [prospectId], references: [id], onDelete: SetNull)
+  source     String?
+  medium     String?
+  campaign   String?
+  content    String?
+  term       String?
+  page       String?
+  conversion String?
+  createdAt  DateTime  @default(now())
+
+  @@index([dealId, createdAt])
+  @@index([prospectId, createdAt])
+  @@index([companyId])
+}
+
+// Registro das integrações (RD Station etc.): o que foi enviado e o que falhou
+model IntegrationLog {
+  id        String   @id @default(cuid())
+  source    String
+  status    String
+  message   String
+  dealId    Int?
+  deal      Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([source, createdAt])
 }

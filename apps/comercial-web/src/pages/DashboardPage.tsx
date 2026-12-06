@@ -412,6 +412,36 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						</TableBody>
 					</Table>
 				</Card>
+				{d.byCampaign.some((c) => c.label !== "Sem origem") && (
+					<Card title="Origem por campanha (primeiro e último toque)">
+						<div className="overflow-x-auto">
+							<Table size="small">
+								<TableHead>
+									<TableRow>
+										<TableCell>Fonte / mídia · campanha</TableCell>
+										<TableCell align="right">1º toque</TableCell>
+										<TableCell align="right">Ganhos (1º)</TableCell>
+										<TableCell align="right">Último toque</TableCell>
+										<TableCell align="right">Ganhos (último)</TableCell>
+										<TableCell align="right">Valor ganho (1º)</TableCell>
+									</TableRow>
+								</TableHead>
+								<TableBody>
+									{d.byCampaign.map((c) => (
+										<TableRow key={c.label}>
+											<TableCell className="break-words">{c.label}</TableCell>
+											<TableCell align="right">{c.firstCreated}</TableCell>
+											<TableCell align="right">{c.firstWon}</TableCell>
+											<TableCell align="right">{c.lastCreated}</TableCell>
+											<TableCell align="right">{c.lastWon}</TableCell>
+											<TableCell align="right">{formatCompactCurrency(c.firstWonAmount)}</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</div>
+					</Card>
+				)}
 				<Card title={`Contratos pendentes de assinatura (${d.contractsPending.length})`}>
 					<SimpleList
 						items={d.contractsPending}

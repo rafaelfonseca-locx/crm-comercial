@@ -19,7 +19,10 @@ const envSchema = z.object({
 	// Google (Agenda, Meet e transcrições), opcional
 	GOOGLE_CLIENT_ID: z.string().optional(),
 	GOOGLE_CLIENT_SECRET: z.string().optional(),
-	// IA para resumir transcrições, opcional
+	// App do RD Station Marketing (OAuth), opcional: devolve ao RD a situação de cada negócio
+	RD_CLIENT_ID: z.string().optional(),
+	RD_CLIENT_SECRET: z.string().optional(),
+	// IA para resumir transcrições, pesquisar empresas e sugerir mensagens, opcional
 	ANTHROPIC_API_KEY: z.string().optional(),
 	// Token do webhook de entrada de leads (site, RD Station). Vazio = entrada desligada
 	INBOUND_LEADS_TOKEN: z.string().optional(),

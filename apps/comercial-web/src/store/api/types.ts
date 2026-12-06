@@ -74,6 +74,26 @@ export type Contact = {
 	email: string | null;
 	birthday: string | null;
 	isPrimary: boolean;
+	phone2?: string | null;
+	phone3?: string | null;
+	dataOrigin?: string | null;
+	whatsappConsent?: WhatsappConsent;
+	whatsappConsentAt?: string | null;
+	whatsappConsentText?: string | null;
+};
+
+export type WhatsappConsent = "PENDING" | "OPTED_IN" | "OPTED_OUT" | "WRONG_NUMBER";
+
+export type LeadTouch = {
+	id: string;
+	source: string | null;
+	medium: string | null;
+	campaign: string | null;
+	content: string | null;
+	term: string | null;
+	page: string | null;
+	conversion: string | null;
+	createdAt: string;
 };
 
 export type Company = {
@@ -91,6 +111,8 @@ export type Company = {
 	ownerId: string | null;
 	owner: UserSummary | null;
 	createdAt: string;
+	aiResearch?: string | null;
+	aiResearchAt?: string | null;
 };
 
 export type CompanyListItem = Company & {
@@ -189,6 +211,9 @@ export type DealDetail = Omit<DealListItem, "company" | "service" | "contact" | 
 	service: Service;
 	contact: Contact | null;
 	proposals: Proposal[];
+	aiMessage: string | null;
+	aiMessageAt: string | null;
+	touches: LeadTouch[];
 	requirements: { nextStage: DealStage | null; missingForNext: string[]; missingForWon: string[] };
 };
 
@@ -293,6 +318,14 @@ export type ManagerDashboard = {
 		declined: number;
 		wonAmount: number;
 		rate: number | null;
+	}[];
+	byCampaign: {
+		label: string;
+		firstCreated: number;
+		firstWon: number;
+		firstWonAmount: number;
+		lastCreated: number;
+		lastWon: number;
 	}[];
 	contractsPending: {
 		id: number;
@@ -418,6 +451,39 @@ export type AppSettings = {
 	contractLateDays: number;
 	proposalNoResponseDays: number;
 	weeklyReportEnabled: boolean;
+	rdStatusField: string;
+	rdSyncEnabled: boolean;
+	outreachBaseUrl: string;
+};
+
+export type RdStatus = {
+	configured: boolean;
+	connected: boolean;
+	connectedAt: string | null;
+	callbackUrl: string;
+	statusField: string;
+	syncEnabled: boolean;
+	logs: { id: string; status: string; message: string; dealId: number | null; createdAt: string }[];
+};
+
+export type OutreachResult = {
+	research: string;
+	researchAt: string;
+	message: string;
+	messageAt: string;
+	suggestedService: string;
+};
+
+export type QueueImportSummary = {
+	rows: number;
+	updated: number;
+	skipped: number;
+	optedIn: number;
+	optedOut: number;
+	wrong: number;
+	questions: number;
+	errors: string[];
+	applied: boolean;
 };
 
 export type WeeklyReport = {
@@ -480,8 +546,19 @@ export type Prospect = {
 	nextAttemptAt: string | null;
 	handedOffAt: string | null;
 	discardReason: string | null;
-	company: { id: number; name: string; segment: string | null; cnpj: string | null; contractsQty: number | null };
-	contact: { id: number; name: string; phone: string | null; email: string | null; jobTitle: string | null } | null;
+	aiMessage: string | null;
+	aiMessageAt: string | null;
+	company: {
+		id: number;
+		name: string;
+		segment: string | null;
+		cnpj: string | null;
+		contractsQty: number | null;
+		website: string | null;
+		aiResearch: string | null;
+		aiResearchAt: string | null;
+	};
+	contact: (Contact & { jobTitle: string | null }) | null;
 	owner: UserSummary | null;
 	executive: UserSummary | null;
 	service: { id: number; name: string } | null;
