@@ -102,8 +102,55 @@ type LeadForRd = {
 	kind?: string;
 	estimatedValue: Prisma.Decimal | number | null;
 	lostReason: string | null;
+	plan?: string | null;
+	health?: string | null;
 	owner: { email: string } | null;
 };
+
+/**
+ * Campo personalizado do RD com a situação atual do lead no CRM RE Patrimonial (crie no RD com este nome,
+ * mais os sufixos _motivo e _plano). O campo é sobrescrito a cada mudança; as tags ficam como histórico,
+ * porque a API do RD não remove tags. Assim o RD separa nutrição, perda por motivo, cliente e ex-cliente.
+ */
+export const RD_RE_STATUS_FIELD = "cf_situacao_crm_re";
+
+const slugify = (text: string) =>
+	text
+		.normalize("NFD")
+		.replace(/\p{Diacritic}/gu, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, 40);
+
+type SituationInput = Pick<LeadForRd, "stage" | "status" | "lostReason" | "plan" | "health">;
+
+/** Situação do lead para o RD: em-andamento, trial, nutricao, perdido, cliente ou ex-cliente. */
+export function rdSituationFor(lead: SituationInput) {
+	if (lead.status === "WON") return lead.health === "CHURNED" ? "ex-cliente" : "cliente";
+	if (lead.status === "LOST") return "perdido";
+	if (lead.status === "NURTURING") return "nutricao";
+	if (lead.stage === "TRIAL") return "trial";
+	return "em-andamento";
+}
+
+/** Campos personalizados enviados ao contato do RD. */
+export function rdReFieldsFor(lead: SituationInput) {
+	return {
+		[RD_RE_STATUS_FIELD]: rdSituationFor(lead),
+		[`${RD_RE_STATUS_FIELD}_motivo`]: lead.status === "LOST" && lead.lostReason ? lead.lostReason : "",
+		[`${RD_RE_STATUS_FIELD}_plano`]: lead.plan ?? "",
+	};
+}
+
+/** Tags de histórico: crm-re-<situação>, mais o motivo na perda e o plano no ganho. */
+export function rdReTagsFor(lead: SituationInput) {
+	const situation = rdSituationFor(lead);
+	const tags = [`crm-re-${situation}`];
+	if (situation === "perdido" && lead.lostReason) tags.push(`crm-re-perdido-${slugify(lead.lostReason)}`);
+	if (situation === "cliente" && lead.plan) tags.push(`crm-re-plano-${slugify(lead.plan)}`);
+	return tags;
+}
 
 /** Etapa do CRM → funil do RD. */
 export function rdFunnelFor(lead: Pick<LeadForRd, "stage" | "status">) {
@@ -129,6 +176,8 @@ export async function syncLeadToRd(leadId: number) {
 			kind: true,
 			estimatedValue: true,
 			lostReason: true,
+			plan: true,
+			health: true,
 			owner: { select: { email: true } },
 		},
 	})) as LeadForRd | null;
@@ -153,6 +202,25 @@ export async function syncLeadToRd(leadId: number) {
 		await logSync("ERROR", `Funil não atualizado no RD (${res.status})`, lead.id, lead.email);
 		return;
 	}
+
+	// Situação (campo) e histórico (tags): é o que separa nutrição de perda no RD. Falha aqui não trava o resto.
+	const fieldRes = await rdFetch(`/platform/contacts/${identifier}`, {
+		method: "PATCH",
+		body: JSON.stringify(rdReFieldsFor(lead)),
+	});
+	if (fieldRes && !fieldRes.ok)
+		await logSync(
+			"ERROR",
+			`Campo ${RD_RE_STATUS_FIELD} não atualizado no RD (${fieldRes.status}; confira se ele existe no RD)`,
+			lead.id,
+			lead.email,
+		);
+	const tagRes = await rdFetch(`/platform/contacts/${identifier}/tag`, {
+		method: "POST",
+		body: JSON.stringify({ tags: rdReTagsFor(lead) }),
+	});
+	if (tagRes && !tagRes.ok)
+		await logSync("ERROR", `Tags não atualizadas no RD (${tagRes.status})`, lead.id, lead.email);
 
 	if (lead.status === "WON" || lead.status === "LOST") {
 		const event =
@@ -181,12 +249,7 @@ export async function syncLeadToRd(leadId: number) {
 			return;
 		}
 	}
-	await logSync(
-		"PROCESSED",
-		`RD atualizado: ${lead.status === "WON" ? "venda" : lead.status === "LOST" ? "perdido" : funnel.lifecycle_stage}`,
-		lead.id,
-		lead.email,
-	);
+	await logSync("PROCESSED", `RD atualizado: ${rdSituationFor(lead)}`, lead.id, lead.email);
 }
 
 /** Não deixa uma falha no RD atrapalhar a ação no CRM. */

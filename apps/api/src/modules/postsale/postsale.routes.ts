@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
+import { syncLeadToRdSafely } from "../integrations/rdstation.api.js";
 import { leadListInclude, serializeLead, userSummarySelect } from "../leads/leads.include.js";
 import { HEALTH_LABELS, healthSchema, pendingPostSaleTasks } from "./postsale.js";
 
@@ -147,6 +148,9 @@ postsaleRouter.patch("/postsale/:leadId/health", async (req, res) => {
 			},
 		});
 	});
+
+	// Cancelou ou voltou: o RD passa a tratar como ex-cliente (ou cliente de novo)
+	if (churned !== (lead.health === "CHURNED")) syncLeadToRdSafely(leadId);
 
 	const updated = await prisma.lead.findUnique({ where: { id: leadId }, include: leadListInclude });
 	if (!updated) throw notFound("Lead");
