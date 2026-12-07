@@ -1,7 +1,17 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
+import { ExportMenu } from "@/features/charts/ExportMenu";
+import { DrillDialog, ViewChart, describeView, useExportRecords } from "@/features/charts/ViewPanel";
+import {
+	DATE_LABELS,
+	GROUP_LABELS,
+	MEASURE_LABELS,
+	SUBJECT_LABELS,
+	formatMeasure,
+	viewToTable,
+} from "@/features/charts/measures";
 import { SimpleSelect } from "@/features/deals/components";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -13,8 +23,7 @@ import {
 	useRunViewQuery,
 	useSaveViewMutation,
 } from "@/store/api/growthApi";
-import type { SavedView, ViewConfig, ViewGroup } from "@/store/api/types";
-import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/formatters";
+import type { SavedView, ViewConfig } from "@/store/api/types";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
@@ -23,190 +32,70 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { ChartColumn, Pin, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 
-const SUBJECT_LABELS: Record<string, string> = {
-	deals: "Negócios",
-	meetings: "Reuniões",
-	tasks: "Tarefas",
-	contracts: "Contratos",
-	companies: "Empresas",
-};
-const MEASURE_LABELS: Record<string, string> = {
-	count: "Quantidade",
-	amount: "Valor",
-	weighted: "Valor ponderado",
-	avgDays: "Média de dias",
-	conversion: "Taxa de ganho",
-};
-const GROUP_LABELS: Record<string, string> = {
-	none: "Sem agrupar",
-	service: "Serviço",
-	line: "Linha",
-	owner: "Responsável",
-	stage: "Etapa",
-	status: "Situação",
-	temperature: "Farol",
-	segment: "Segmento",
-	source: "Origem",
-	month: "Mês",
-	customerType: "Novo ou retomada",
-	franchisee: "Franqueado",
-	contractStage: "Etapa do contrato",
-	meetingKind: "Tipo de reunião",
-	meetingChannel: "Online ou presencial",
-	health: "Saúde do cliente",
-	taskState: "Situação da tarefa",
-};
-const CHART_LABELS: Record<string, string> = {
-	number: "Número",
-	bars: "Barras",
-	line: "Linha",
-	funnel: "Funil",
-	table: "Tabela",
-};
-const DATE_LABELS: Record<string, string> = {
-	createdAt: "Data de criação",
-	wonAt: "Data do ganho",
-	closedAt: "Data de fechamento",
-	expectedMonth: "Mês previsto",
-};
 const opts = (labels: Record<string, string>, keys?: string[]) =>
 	(keys ?? Object.keys(labels)).map((k) => ({ value: k, label: labels[k] ?? k }));
 
 const DEFAULT: ViewConfig = {
 	subject: "deals",
 	measure: "amount",
-	groupBy: "service",
+	groupBy: "stage",
+	breakdownBy: "none",
 	chart: "bars",
 	dateField: "createdAt",
 	period: { lastDays: 90 },
 	filters: {},
 };
 
-function formatValue(value: number, measure: string) {
-	if (measure === "amount" || measure === "weighted") return formatCompactCurrency(value);
-	if (measure === "conversion") return formatPercent(value);
-	if (measure === "avgDays") return `${value.toFixed(1)} d`;
-	return String(Math.round(value * 100) / 100);
-}
-
-function Chart({
-	groups,
-	config,
-	onDrill,
-}: { groups: ViewGroup[]; config: ViewConfig; onDrill: (key: string) => void }) {
-	const max = Math.max(1, ...groups.map((g) => g.value));
-	if (config.chart === "table")
-		return (
-			<table className="w-full text-sm">
-				<thead>
-					<tr className="text-left opacity-70">
-						<th className="py-1">{GROUP_LABELS[config.groupBy]}</th>
-						<th className="py-1 text-right">Registros</th>
-						<th className="py-1 text-right">{MEASURE_LABELS[config.measure]}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{groups.map((g) => (
-						<tr key={g.key} className="border-t border-gray-500/15 hover:bg-gray-500/5">
-							<td className="py-1">
-								<button type="button" className="hover:underline text-left" onClick={() => onDrill(g.key)}>
-									{g.label}
-								</button>
-							</td>
-							<td className="py-1 text-right">{g.count}</td>
-							<td className="py-1 text-right">{formatValue(g.value, config.measure)}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		);
-	if (config.chart === "line") {
-		const w = 600;
-		const h = 180;
-		const step = groups.length > 1 ? w / (groups.length - 1) : w;
-		const points = groups.map((g, i) => `${i * step},${h - (g.value / max) * (h - 10)}`).join(" ");
-		return (
-			<div>
-				<svg viewBox={`-10 0 ${w + 20} ${h + 10}`} className="w-full h-48" role="img" aria-label="Gráfico de linha">
-					<polyline points={points} fill="none" stroke="currentColor" strokeWidth={2} className="text-sky-600" />
-					{groups.map((g, i) => (
-						<circle
-							key={g.key}
-							cx={i * step}
-							cy={h - (g.value / max) * (h - 10)}
-							r={4}
-							className="fill-sky-600 cursor-pointer"
-							// biome-ignore lint/a11y/useSemanticElements: ponto clicável dentro do SVG (não cabe um <button>)
-							role="button"
-							tabIndex={0}
-							onClick={() => onDrill(g.key)}
-							onKeyDown={(e) => e.key === "Enter" && onDrill(g.key)}
-						>
-							<title>{`${g.label}: ${formatValue(g.value, config.measure)}`}</title>
-						</circle>
-					))}
-				</svg>
-				<div className="flex justify-between text-xs opacity-70">
-					{groups.map((g) => (
-						<span key={g.key}>{g.label}</span>
-					))}
-				</div>
-			</div>
-		);
-	}
-	const funnel = config.chart === "funnel";
-	return (
-		<div className="flex flex-col gap-2">
-			{groups.map((g) => (
-				<button
-					type="button"
-					key={g.key}
-					onClick={() => onDrill(g.key)}
-					className="grid grid-cols-[160px_1fr_auto] items-center gap-3 text-sm text-left hover:opacity-80"
-				>
-					<span className="truncate">{g.label}</span>
-					<div className={`h-6 rounded bg-gray-500/10 overflow-hidden ${funnel ? "flex justify-center" : ""}`}>
-						<div className="h-full rounded bg-sky-600" style={{ width: `${(g.value / max) * 100}%` }} />
-					</div>
-					<span className="whitespace-nowrap">
-						{formatValue(g.value, config.measure)} <span className="opacity-60">({g.count})</span>
-					</span>
-				</button>
-			))}
-		</div>
-	);
-}
-
-function DrillDialog({ config, drillKey, onClose }: { config: ViewConfig; drillKey: string; onClose: () => void }) {
-	const { data, isLoading } = useRunViewQuery({ config, drillKey });
-	const rows = data?.data.drill ?? [];
-	return (
-		<Dialog open onClose={onClose} maxWidth="sm">
-			<DialogTitle onClose={onClose} subtitle={`${rows.length} registro(s)`}>
-				Detalhe
-			</DialogTitle>
-			<DialogContent>
-				{isLoading ? (
-					<LoadingContent />
-				) : (
-					<div className="divide-y divide-gray-500/15">
-						{rows.map((r) => (
-							<div key={`${r.id}`} className="py-1.5 text-sm flex justify-between gap-2">
-								<Link to={r.link} className="hover:underline truncate">
-									{r.label}
-								</Link>
-								{r.amount !== null && <span className="opacity-70">{formatCurrency(r.amount)}</span>}
-							</div>
-						))}
-					</div>
-				)}
-			</DialogContent>
-		</Dialog>
-	);
-}
+/** Modelos prontos para começar: perguntas comuns da gestão comercial. */
+const PRESETS: { label: string; config: Partial<ViewConfig> }[] = [
+	{
+		label: "Pipeline por etapa",
+		config: { measure: "amount", groupBy: "stage", chart: "funnel", filters: { statuses: ["OPEN"] }, period: {} },
+	},
+	{
+		label: "Onde o negócio trava",
+		config: {
+			measure: "stageDays",
+			groupBy: "stage",
+			breakdownBy: "owner",
+			chart: "heatmap",
+			filters: { statuses: ["OPEN"] },
+			period: {},
+		},
+	},
+	{
+		label: "Vendas por mês e linha",
+		config: {
+			measure: "wonAmount",
+			groupBy: "month",
+			breakdownBy: "line",
+			chart: "stacked",
+			dateField: "wonAt",
+			period: { lastDays: 365 },
+		},
+	},
+	{
+		label: "Taxa de ganho por executivo",
+		config: { measure: "conversion", groupBy: "owner", chart: "hbars", dateField: "closedAt" },
+	},
+	{
+		label: "Motivos de perda",
+		config: {
+			measure: "count",
+			groupBy: "declineReason",
+			chart: "donut",
+			dateField: "closedAt",
+			filters: { statuses: ["DECLINED"] },
+		},
+	},
+	{
+		label: "Ciclo de venda por serviço",
+		config: { measure: "cycleDays", groupBy: "service", chart: "hbars", dateField: "wonAt", period: { lastDays: 365 } },
+	},
+];
 
 /** Visões personalizadas (T28): cada pessoa monta seus gráficos, salva, compartilha e o gestor fixa visões padrão. */
 export function ViewsPage() {
@@ -217,17 +106,34 @@ export function ViewsPage() {
 	const [name, setName] = useState("");
 	const [shared, setShared] = useState(false);
 	const [pinned, setPinned] = useState(false);
-	const [drillKey, setDrillKey] = useState<string | null>(null);
+	const [drill, setDrill] = useState<{ key: string; series?: string } | null>(null);
+	const chartRef = useRef<HTMLDivElement>(null);
+	const [params, setParams] = useSearchParams();
 	const { data: options } = useGetViewOptionsQuery();
 	const { data: saved } = useGetSavedViewsQuery();
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
 	const { data: services } = useGetServicesQuery();
-	const { data, isFetching } = useRunViewQuery({ config });
+	const { data, isFetching } = useRunViewQuery({ config: { ...config, chart: "table" } }); // o tipo de gráfico não muda os dados
 	const [save, { isLoading: saving }] = useSaveViewMutation();
 	const [remove] = useDeleteViewMutation();
 	const subjectOptions = options?.data[config.subject];
 	const result = data?.data;
 	const set = (patch: Partial<ViewConfig>) => setConfig((c) => ({ ...c, ...patch }));
+	const title = current?.name ?? (name.trim() || "Nova visão");
+	const exportRecords = useExportRecords(config, title);
+
+	// Abrir uma visão pelo link (vindo do painel "Meus gráficos")
+	const openId = params.get("id");
+	useEffect(() => {
+		const view = openId ? saved?.data.find((v) => v.id === openId) : undefined;
+		if (!view) return;
+		setCurrent(view);
+		setConfig({ ...DEFAULT, ...view.config });
+		setName(view.name);
+		setShared(view.shared);
+		setPinned(view.pinned);
+		setParams({}, { replace: true });
+	}, [openId, saved, setParams]);
 
 	const changeSubject = (subject: string | null) => {
 		const next = options?.data[subject ?? "deals"];
@@ -235,6 +141,7 @@ export function ViewsPage() {
 			subject: (subject ?? "deals") as ViewConfig["subject"],
 			measure: (next?.measures.includes(config.measure) ? config.measure : "count") as ViewConfig["measure"],
 			groupBy: next?.groups.includes(config.groupBy) ? config.groupBy : "none",
+			breakdownBy: next?.groups.includes(config.breakdownBy ?? "none") ? config.breakdownBy : "none",
 		});
 	};
 	const open = (view: SavedView) => {
@@ -266,14 +173,14 @@ export function ViewsPage() {
 
 	return (
 		<>
-			{drillKey !== null && <DrillDialog config={config} drillKey={drillKey} onClose={() => setDrillKey(null)} />}
+			{drill && <DrillDialog config={config} drill={drill} onClose={() => setDrill(null)} />}
 			<PageSimple
 				header={
 					<PageHeader>
 						<PageTitle
 							title="Visões"
 							icon={<ChartColumn size={18} />}
-							subInfo="Monte o seu gráfico: escolha o assunto, a medida e como agrupar"
+							subInfo="Monte o seu gráfico: escolha o assunto, a medida, como agrupar e o tipo de visualização"
 						/>
 					</PageHeader>
 				}
@@ -331,7 +238,7 @@ export function ViewsPage() {
 							))}
 						</Paper>
 						<div className="space-y-4">
-							<Paper variant="outlined" className="p-3 grid gap-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+							<Paper variant="outlined" className="p-3 grid gap-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
 								<SimpleSelect
 									label="Assunto"
 									value={config.subject}
@@ -351,10 +258,13 @@ export function ViewsPage() {
 									options={opts(GROUP_LABELS, subjectOptions?.groups)}
 								/>
 								<SimpleSelect
-									label="Gráfico"
-									value={config.chart}
-									onChange={(v) => set({ chart: (v ?? "bars") as ViewConfig["chart"] })}
-									options={opts(CHART_LABELS)}
+									label="Quebrar por"
+									value={config.breakdownBy ?? "none"}
+									onChange={(v) => set({ breakdownBy: v ?? "none" })}
+									options={opts(
+										{ ...GROUP_LABELS, none: "Sem segunda dimensão" },
+										subjectOptions?.groups.filter((g) => g === "none" || g !== config.groupBy),
+									)}
 								/>
 								<SimpleSelect
 									label="Período por"
@@ -387,34 +297,64 @@ export function ViewsPage() {
 									/>
 								)}
 							</Paper>
+							<div className="flex flex-wrap gap-1 items-center">
+								<Typography variant="caption" color="text.secondary" className="mr-1">
+									Modelos prontos:
+								</Typography>
+								{PRESETS.map((p) => (
+									<Chip
+										key={p.label}
+										size="small"
+										variant="outlined"
+										label={p.label}
+										onClick={() => {
+											setCurrent(null);
+											setName(p.label);
+											setConfig({ ...DEFAULT, ...p.config, filters: { ...DEFAULT.filters, ...p.config.filters } });
+										}}
+									/>
+								))}
+							</div>
 							<Paper variant="outlined" className="p-4 space-y-3">
-								<div className="flex justify-between items-baseline gap-2 flex-wrap">
-									<Typography variant="subtitle1" className="font-bold">
-										{current?.name ?? "Nova visão"}
-									</Typography>
-									{result && (
-										<button type="button" onClick={() => setDrillKey("all")} className="text-sm hover:underline">
-											Total: <b>{formatValue(result.total, config.measure)}</b> em {result.count} registro(s)
-										</button>
+								<div className="flex justify-between items-center gap-2 flex-wrap">
+									<div>
+										<Typography variant="subtitle1" className="font-bold">
+											{title}
+										</Typography>
+										{result && (
+											<button
+												type="button"
+												onClick={() => setDrill({ key: "all" })}
+												className="text-sm hover:underline"
+											>
+												Total: <b>{formatMeasure(result.total, config.measure)}</b> em {result.count} registro(s)
+											</button>
+										)}
+									</div>
+									<div className="flex items-center gap-1 flex-wrap">
+										<ChartTypePicker value={config.chart} onChange={(chart) => set({ chart })} />
+										{result && (
+											<ExportMenu
+												chartRef={chartRef}
+												subtitle={describeView(config)}
+												getTable={() => viewToTable(title, config, result)}
+												extra={[{ label: "Registros (Excel)", onClick: exportRecords }]}
+											/>
+										)}
+									</div>
+								</div>
+								<div ref={chartRef}>
+									{isFetching && !result ? (
+										<LoadingContent />
+									) : !result || result.count === 0 ? (
+										<EmptyState compact title="Nada com esses filtros" />
+									) : (
+										<ViewChart config={config} result={result} onDrill={setDrill} />
 									)}
 								</div>
-								{isFetching && !result ? (
-									<LoadingContent />
-								) : !result || result.count === 0 ? (
-									<EmptyState compact title="Nada com esses filtros" />
-								) : config.chart === "number" || config.groupBy === "none" ? (
-									<button
-										type="button"
-										onClick={() => setDrillKey("all")}
-										className="text-4xl font-bold hover:underline"
-									>
-										{formatValue(result.total, config.measure)}
-									</button>
-								) : (
-									<Chart groups={result.groups} config={config} onDrill={setDrillKey} />
-								)}
 								<Typography variant="caption" color="text.secondary" component="p">
-									Clique numa barra ou número para ver os registros.
+									Clique numa barra, fatia ou célula para ver os registros. Salve a visão para colocá-la em Painéis ›
+									Meus gráficos.
 								</Typography>
 							</Paper>
 							{canEdit && (

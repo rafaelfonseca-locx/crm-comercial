@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Row, aggregate, measureOf } from "./views.engine.js";
+import { type Row, aggregate, measureOf, seriesOf, sortGroups } from "./views.engine.js";
 
 const row = (id: number, line: string, amount: number, outcome: Row["outcome"], days: number): Row => ({
 	id,
@@ -31,5 +31,33 @@ describe("construtor de visões", () => {
 
 	it("registros sem o campo do agrupamento vão para Não informado", () => {
 		expect(aggregate(rows, "owner", "count")).toEqual([{ key: "none", label: "Não informado", value: 3, count: 3 }]);
+	});
+
+	it("quebra cada grupo pela segunda dimensão", () => {
+		const withOwner = rows.map((r, i) => ({
+			...r,
+			keys: { ...r.keys, owner: { key: `u${i % 2}`, label: `U${i % 2}` } },
+		}));
+		const [recovery] = aggregate(withOwner, "line", "amount", "owner");
+		expect(recovery.series).toEqual({ u0: { value: 100, count: 1 }, u1: { value: 50, count: 1 } });
+		expect(seriesOf(withOwner, "owner", "amount")).toEqual([
+			{ key: "u0", label: "U0" },
+			{ key: "u1", label: "U1" },
+		]);
+	});
+
+	it("valor ganho, ticket médio, ciclo e dias na etapa", () => {
+		const list = [{ ...rows[0], cycleDays: 12 }, { ...rows[1] }, { ...rows[2], stageDays: 9 }];
+		expect(measureOf(list, "wonAmount")).toBe(100);
+		expect(measureOf(list, "avgTicket")).toBe(60);
+		expect(measureOf(list, "cycleDays")).toBe(12);
+		expect(measureOf(list, "stageDays")).toBe(9);
+	});
+
+	it("ordena etapas e meses em sequência e deixa Não informado por último", () => {
+		const stages = [{ key: "PROPOSAL" }, { key: "none" }, { key: "NEW_LEAD" }];
+		expect(sortGroups(stages, "stage", () => 0).map((s) => s.key)).toEqual(["NEW_LEAD", "PROPOSAL", "none"]);
+		const months = [{ key: "2026-03" }, { key: "2026-01" }];
+		expect(sortGroups(months, "month", () => 0).map((s) => s.key)).toEqual(["2026-01", "2026-03"]);
 	});
 });
