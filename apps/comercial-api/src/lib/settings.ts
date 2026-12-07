@@ -28,6 +28,10 @@ export type AppSettings = {
 	rdLeadConversions: string[];
 	/** Página usada no link da mensagem de WhatsApp (recebe os UTMs). */
 	outreachBaseUrl: string;
+	/** Números de envio da fila do OpenBot (cada contato fica preso a um deles). */
+	outreachSenders: string[];
+	/** Teto diário de mensagens por número de envio (a trava do OpenBot pergunta antes de passar). */
+	outreachDailyCap: number;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -41,6 +45,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	rdUpdateFunnel: false,
 	rdLeadConversions: [],
 	outreachBaseUrl: "https://www.locx.com.br",
+	outreachSenders: ["A", "B", "C"],
+	outreachDailyCap: 20,
 };
 
 const KEY = "app";

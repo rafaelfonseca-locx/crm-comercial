@@ -1,5 +1,13 @@
 import { apiService } from "./apiService";
-import type { ApiResponse, Contact, OutreachResult, QueueImportSummary, RdStatus, WhatsappConsent } from "./types";
+import type {
+	ApiResponse,
+	Contact,
+	OutreachResult,
+	QueueImportSummary,
+	RdStatus,
+	SenderSummary,
+	WhatsappConsent,
+} from "./types";
 
 export type OutreachKind = "deals" | "prospects";
 
@@ -40,6 +48,10 @@ export const outreachApi = apiService.injectEndpoints({
 			query: (body) => ({ url: "/outreach/queue/import", method: "POST", body }),
 			invalidatesTags: ["Prospect"],
 		}),
+		getSenders: build.query<ApiResponse<{ dailyCap: number; senders: SenderSummary[] }>, void>({
+			query: () => "/outreach/senders",
+			providesTags: ["Prospect"],
+		}),
 		getRdStatus: build.query<ApiResponse<RdStatus>, void>({
 			query: () => "/integrations/rd-station",
 			providesTags: ["Settings"],
@@ -62,6 +74,7 @@ export const {
 	useSetWhatsappConsentMutation,
 	useClassifyReplyMutation,
 	useImportQueueMutation,
+	useGetSendersQuery,
 	useGetRdStatusQuery,
 	useConnectRdMutation,
 	useDisconnectRdMutation,

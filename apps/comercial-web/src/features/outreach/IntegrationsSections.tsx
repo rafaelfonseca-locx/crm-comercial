@@ -4,6 +4,7 @@ import {
 	useConnectRdMutation,
 	useDisconnectRdMutation,
 	useGetRdStatusQuery,
+	useGetSendersQuery,
 	useImportQueueMutation,
 } from "@/store/api/outreachApi";
 import type { AppSettings, QueueImportSummary } from "@/store/api/types";
@@ -49,6 +50,8 @@ export function IntegrationsSections({ form, set }: Props) {
 	const token = useAppSelector((s) => s.auth.token);
 	const [params, setParams] = useSearchParams();
 	const { data: rd } = useGetRdStatusQuery();
+	const { data: senders } = useGetSendersQuery();
+	const [sendersText, setSendersText] = useState(() => (form.outreachSenders ?? ["A", "B", "C"]).join(", "));
 	const [connect, { isLoading: connecting }] = useConnectRdMutation();
 	const [disconnect, { isLoading: disconnecting }] = useDisconnectRdMutation();
 	const [importQueue, { isLoading: importing }] = useImportQueueMutation();
@@ -203,6 +206,72 @@ export function IntegrationsSections({ form, set }: Props) {
 					value={form.outreachBaseUrl}
 					onChange={(e) => set("outreachBaseUrl", e.target.value)}
 				/>
+				<div className="grid gap-3 sm:grid-cols-2">
+					<TextField
+						size="small"
+						label="Números de envio"
+						value={sendersText}
+						onChange={(e) => {
+							setSendersText(e.target.value);
+							set(
+								"outreachSenders",
+								e.target.value
+									.split(/[\s,;]+/)
+									.map((v) => v.trim().toUpperCase())
+									.filter(Boolean),
+							);
+						}}
+						helperText="Cada contato fica preso a um número. Ex.: A, B, C"
+					/>
+					<TextField
+						size="small"
+						type="number"
+						label="Teto por número por dia"
+						value={form.outreachDailyCap ?? 20}
+						onChange={(e) => set("outreachDailyCap", Number(e.target.value))}
+						helperText="Referência para a trava do OpenBot"
+						slotProps={{ htmlInput: { min: 1, max: 60 } }}
+					/>
+				</div>
+				{!!senders?.data.senders.length && (
+					<div className="overflow-x-auto">
+						<table className="w-full text-sm">
+							<thead>
+								<tr className="text-left">
+									<th className="py-1 pr-2">Número</th>
+									<th className="py-1 pr-2 text-right">Contatos</th>
+									<th className="py-1 pr-2 text-right">Hoje</th>
+									<th className="py-1 pr-2 text-right">Enviadas</th>
+									<th className="py-1 pr-2 text-right">Responderam</th>
+									<th className="py-1 pr-2 text-right">Aceites</th>
+									<th className="py-1 pr-2 text-right">Saíram</th>
+									<th className="py-1 text-right">Errados</th>
+								</tr>
+							</thead>
+							<tbody>
+								{senders.data.senders.map((s) => (
+									<tr key={s.sender} className="border-t border-gray-200">
+										<td className="py-1 pr-2 font-bold">{s.sender}</td>
+										<td className="py-1 pr-2 text-right">{s.contacts}</td>
+										<td
+											className={`py-1 pr-2 text-right ${s.sentToday >= senders.data.dailyCap ? "text-red-600 font-bold" : ""}`}
+										>
+											{s.sentToday}/{senders.data.dailyCap}
+										</td>
+										<td className="py-1 pr-2 text-right">{s.sent}</td>
+										<td className="py-1 pr-2 text-right">{s.replied}</td>
+										<td className="py-1 pr-2 text-right">{s.optedIn}</td>
+										<td className="py-1 pr-2 text-right">{s.optedOut}</td>
+										<td className="py-1 text-right">{s.wrong}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+						<Typography variant="caption" color="text.secondary">
+							Números da última fila importada. "Hoje" conta os envios com data de hoje.
+						</Typography>
+					</div>
+				)}
 				<div className="flex gap-2 flex-wrap">
 					<Button
 						variant="outlined"
@@ -210,6 +279,13 @@ export function IntegrationsSections({ form, set }: Props) {
 						onClick={() => downloadFile("/outreach/queue.csv", "fila.csv", token).catch((e) => notify.apiError(e))}
 					>
 						Baixar fila.csv (prospects novos e em contato)
+					</Button>
+					<Button
+						variant="outlined"
+						size="small"
+						onClick={() => downloadFile("/outreach/optout.csv", "optout.csv", token).catch((e) => notify.apiError(e))}
+					>
+						Baixar optout.csv (bloqueados)
 					</Button>
 					<Button variant="outlined" size="small" component="label">
 						Escolher resultado da fila

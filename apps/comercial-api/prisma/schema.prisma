@@ -581,42 +581,50 @@ enum AttemptOutcome {
 }
 
 model Prospect {
-  id            Int            @id @default(autoincrement())
-  companyId     Int
-  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  contactId     Int?
-  contact       Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  id                 Int            @id @default(autoincrement())
+  companyId          Int
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId          Int?
+  contact            Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
   // SDR responsável e executivo que recebe na passagem de bastão
-  ownerId       String?
-  owner         User?          @relation("ProspectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  executiveId   String?
-  executive     User?          @relation("ProspectExecutive", fields: [executiveId], references: [id], onDelete: SetNull)
-  serviceId     Int?
-  service       Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  ownerId            String?
+  owner              User?          @relation("ProspectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  executiveId        String?
+  executive          User?          @relation("ProspectExecutive", fields: [executiveId], references: [id], onDelete: SetNull)
+  serviceId          Int?
+  service            Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   // Ex.: "Clientes em expansão 2026", "Base fria", "Feira APAS"
-  category      String?
-  source        String?
-  status        ProspectStatus @default(NEW)
-  notes         String?
-  lastAttemptAt DateTime?
-  nextAttemptAt DateTime?
-  handedOffAt   DateTime?
-  discardReason String?
-  dealId        Int?           @unique
-  deal          Deal?          @relation(fields: [dealId], references: [id], onDelete: SetNull)
-  importRef     String?        @unique
-  eventId       Int?
-  event         Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  aiMessage     String?        @db.Text
-  aiMessageAt   DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  category           String?
+  source             String?
+  status             ProspectStatus @default(NEW)
+  notes              String?
+  lastAttemptAt      DateTime?
+  nextAttemptAt      DateTime?
+  handedOffAt        DateTime?
+  discardReason      String?
+  dealId             Int?           @unique
+  deal               Deal?          @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  importRef          String?        @unique
+  eventId            Int?
+  event              Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  aiMessage          String?        @db.Text
+  aiMessageAt        DateTime?
+  // Fila do OpenBot: número de envio (A, B, C...) a que o contato fica preso, resumo da pesquisa,
+  // envio, lembrete e situação de cada telefone vindos da fila
+  whatsappSender     String?
+  whatsappResearch   String?        @db.Text
+  whatsappSentAt     DateTime?
+  whatsappReminderAt DateTime?
+  whatsappPhoneState Json?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   attempts ProspectAttempt[]
   touches  LeadTouch[]
 
   @@index([status, ownerId])
   @@index([category])
+  @@index([whatsappSender])
 }
 
 model ProspectAttempt {
