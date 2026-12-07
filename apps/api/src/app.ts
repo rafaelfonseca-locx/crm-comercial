@@ -21,6 +21,7 @@ import { proposalsRouter } from "./modules/proposals/proposals.routes.js";
 import { termsRouter } from "./modules/terms/terms.routes.js";
 import { trialsRouter } from "./modules/trials/trials.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
+import { viewsRouter } from "./modules/views/views.routes.js";
 
 export function createApp() {
 	const app = express();
@@ -56,6 +57,7 @@ export function createApp() {
 	protectedApi.use("/playbook", playbookRouter);
 	protectedApi.use("/users", usersRouter);
 	protectedApi.use("/dashboard", dashboardRouter);
+	protectedApi.use("/views", viewsRouter);
 	protectedApi.use("/notifications", notificationsRouter);
 	protectedApi.use(activitiesRouter);
 	protectedApi.use(trialsRouter);

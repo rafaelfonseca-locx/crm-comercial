@@ -2,6 +2,7 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { MyCharts } from "@/features/charts/MyCharts";
 import {
 	DrillNumber,
 	HorizontalBars,
@@ -886,6 +887,7 @@ export function DashboardPage() {
 								<RequestedFeaturesPanel data={dashboard} />
 							</div>
 						</div>
+						<MyCharts />
 					</div>
 				)
 			}
