@@ -39,6 +39,7 @@ Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX
 - Negócio não é apagado: "Excluir" arquiva (`Deal.archivedAt`) e o gestor restaura em Negócios › Ver arquivados. O client do Prisma (`src/lib/prisma.ts`) esconde arquivados de listas e contagens; para vê-los, cite `archivedAt` no filtro.
 - Data de fechamento: escolhida ao ganhar (padrão hoje, sem data futura) e corrigível por gestores; metas e painéis usam `wonAt`.
 - Importar a planilha CONTROLE COMERCIAL: `npm run comercial:db:import -- planilha.xlsx` (simula) e depois com `--aplicar`. Lê empresas, negócios, contratos, SDR, CLIENTES e FEIRAS E EVENTOS; reimportar não duplica. A planilha tem dados pessoais: nunca no repositório.
+- Tour de primeiro acesso (`src/components/ui/WelcomeTour.tsx`, passos em `src/components/ui/tour/steps.ts`): usa prints reais em `apps/comercial-web/public/tour`. Quando as telas mudarem, regenere com `apps/comercial-web/scripts/tour-screenshots.mjs` (banco local com `--exemplos`, nunca produção).
 - Pendente para produção (TI): nova instância da API, novo banco no mesmo RDS, subdomínio `comercial.locxre.com` e URI de callback do Google `https://comercial.locxre.com/api/integrations/google/callback` e, para o RD Station, `https://comercial.locxre.com/api/integrations/rd-station/callback` no app do RD.
 
 ## Produção (mantida pelo TI)
