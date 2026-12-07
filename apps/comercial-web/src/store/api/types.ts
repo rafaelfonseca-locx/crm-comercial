@@ -453,6 +453,8 @@ export type AppSettings = {
 	weeklyReportEnabled: boolean;
 	rdStatusField: string;
 	rdSyncEnabled: boolean;
+	rdUpdateFunnel: boolean;
+	rdLeadConversions: string[];
 	outreachBaseUrl: string;
 };
 

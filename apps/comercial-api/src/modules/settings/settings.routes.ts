@@ -22,6 +22,8 @@ settingsRouter.put("/", requireManager, async (req, res) => {
 					.trim()
 					.regex(/^cf_[a-z0-9_]+$/, "O campo do RD começa com cf_ e usa letras minúsculas, números e _"),
 				rdSyncEnabled: z.boolean(),
+				rdUpdateFunnel: z.boolean(),
+				rdLeadConversions: z.array(z.string().trim().toLowerCase().min(1).max(120)).max(100),
 				outreachBaseUrl: z.string().trim().url("Informe o endereço completo, com https://"),
 			})
 			.partial(),

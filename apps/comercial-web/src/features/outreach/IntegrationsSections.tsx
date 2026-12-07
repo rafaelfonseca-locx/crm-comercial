@@ -54,6 +54,17 @@ export function IntegrationsSections({ form, set }: Props) {
 	const [importQueue, { isLoading: importing }] = useImportQueueMutation();
 	const [csv, setCsv] = useState<string | null>(null);
 	const [summary, setSummary] = useState<QueueImportSummary | null>(null);
+	const [conversionsText, setConversionsText] = useState(() => (form.rdLeadConversions ?? []).join("\n"));
+	const changeConversions = (text: string) => {
+		setConversionsText(text);
+		set(
+			"rdLeadConversions",
+			text
+				.split(/[\n,;]/)
+				.map((c) => c.trim().toLowerCase())
+				.filter(Boolean),
+		);
+	};
 	const status = rd?.data;
 
 	useEffect(() => {
@@ -100,7 +111,7 @@ export function IntegrationsSections({ form, set }: Props) {
 		<>
 			<Section
 				title="RD Station Marketing"
-				hint="A cada mudança de situação (inclusive em lote), o CRM atualiza o contato no RD: campo de situação, tags que separam nutrição (stand by) de declinado com motivo, etapa do funil e evento de venda ou perda."
+				hint="A cada mudança de situação (inclusive em lote), o CRM atualiza o contato no RD: campo de situação e tags que separam nutrição (stand by) de declinado com motivo. A conta do RD é a mesma do CRM RE Patrimonial."
 			>
 				{!status ? null : !status.configured ? (
 					<Alert severity="info">
@@ -141,11 +152,39 @@ export function IntegrationsSections({ form, set }: Props) {
 					onChange={(e) => set("rdStatusField", e.target.value)}
 					helperText={`Crie no RD os campos ${form.rdStatusField}, ${form.rdStatusField}_motivo e ${form.rdStatusField}_servico. Valores: em-andamento, nutricao, cliente, declinado.`}
 				/>
+				<FormControlLabel
+					control={<Switch checked={!!form.rdUpdateFunnel} onChange={(e) => set("rdUpdateFunnel", e.target.checked)} />}
+					label="Também mudar a etapa do funil padrão e registrar venda e perda"
+				/>
+				<Typography variant="caption" color="text.secondary" component="div">
+					Deixe desligado enquanto o CRM RE Patrimonial usar a mesma conta do RD: o funil padrão (Lead, Lead
+					qualificado, Cliente) é dele, e os dois mexendo no mesmo contato se sobrescrevem.
+				</Typography>
+				<TextField
+					size="small"
+					fullWidth
+					multiline
+					minRows={2}
+					label="Formulários do RD que viram negócio aqui"
+					value={conversionsText}
+					onChange={(e) => changeConversions(e.target.value)}
+					helperText="Identificador da conversão no RD, um por linha. Vazio: todos, menos os do RE Patrimonial (holding, demonstração e WhatsApp da holding). Os ignorados aparecem no registro abaixo."
+				/>
 				{!!status?.logs.length && (
 					<div className="space-y-1 max-h-48 overflow-auto">
 						{status.logs.map((log) => (
 							<Typography key={log.id} variant="caption" component="div" className="break-words">
-								<span className={log.status === "ERROR" ? "text-red-600" : "text-green-700"}>●</span>{" "}
+								<span
+									className={
+										log.status === "ERROR"
+											? "text-red-600"
+											: log.status === "IGNORED"
+												? "text-gray-500"
+												: "text-green-700"
+									}
+								>
+									●
+								</span>{" "}
 								{formatShortDate(log.createdAt)} · {log.dealId ? `#${log.dealId} · ` : ""}
 								{log.message}
 							</Typography>

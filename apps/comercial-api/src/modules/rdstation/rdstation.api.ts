@@ -159,42 +159,45 @@ export async function syncDealToRd(dealId: number) {
 	});
 	if (res && !res.ok) errors.push(`tags (${res.status})`);
 
-	// 3. Funil (o responsável precisa ser usuário do RD; se não for, envia sem ele)
-	const funnel = rdFunnelFor(snapshot);
-	res = await rdFetch(`/platform/contacts/${identifier}/funnels/default`, {
-		method: "PUT",
-		body: JSON.stringify({ ...funnel, contact_owner_email: deal.owner?.email ?? null }),
-	});
-	if (res && res.status >= 400 && res.status < 500 && deal.owner)
+	// 3 e 4. Funil padrão, venda e perda: só se ligado em Configurações (o funil padrão do RD é do CRM RE Patrimonial)
+	if (settings.rdUpdateFunnel) {
+		// 3. Funil (o responsável precisa ser usuário do RD; se não for, envia sem ele)
+		const funnel = rdFunnelFor(snapshot);
 		res = await rdFetch(`/platform/contacts/${identifier}/funnels/default`, {
 			method: "PUT",
-			body: JSON.stringify(funnel),
+			body: JSON.stringify({ ...funnel, contact_owner_email: deal.owner?.email ?? null }),
 		});
-	if (res && !res.ok) errors.push(`funil (${res.status})`);
+		if (res && res.status >= 400 && res.status < 500 && deal.owner)
+			res = await rdFetch(`/platform/contacts/${identifier}/funnels/default`, {
+				method: "PUT",
+				body: JSON.stringify(funnel),
+			});
+		if (res && !res.ok) errors.push(`funil (${res.status})`);
 
-	// 4. Venda ou perda
-	if (deal.status === "WON" || deal.status === "DECLINED") {
-		const won = deal.status === "WON";
-		const event = won
-			? {
-					event_type: "SALE",
-					event_family: "CDP",
-					payload: { email: deal.email, funnel_name: "default", value: Number(deal.amount) },
-				}
-			: {
-					event_type: "OPPORTUNITY_LOST",
-					event_family: "CDP",
-					payload: {
-						email: deal.email,
-						funnel_name: "default",
-						reason: RD_DECLINE_LABEL[deal.declineReason ?? "OTHER"],
-					},
-				};
-		res = await rdFetch(`/platform/events?event_type=${event.event_type}`, {
-			method: "POST",
-			body: JSON.stringify(event),
-		});
-		if (res && !res.ok) errors.push(`${won ? "venda" : "perda"} (${res.status})`);
+		// 4. Venda ou perda
+		if (deal.status === "WON" || deal.status === "DECLINED") {
+			const won = deal.status === "WON";
+			const event = won
+				? {
+						event_type: "SALE",
+						event_family: "CDP",
+						payload: { email: deal.email, funnel_name: "default", value: Number(deal.amount) },
+					}
+				: {
+						event_type: "OPPORTUNITY_LOST",
+						event_family: "CDP",
+						payload: {
+							email: deal.email,
+							funnel_name: "default",
+							reason: RD_DECLINE_LABEL[deal.declineReason ?? "OTHER"],
+						},
+					};
+			res = await rdFetch(`/platform/events?event_type=${event.event_type}`, {
+				method: "POST",
+				body: JSON.stringify(event),
+			});
+			if (res && !res.ok) errors.push(`${won ? "venda" : "perda"} (${res.status})`);
+		}
 	}
 
 	if (errors.length) await logIntegration("ERROR", `RD atualizado em parte. Falhou: ${errors.join(", ")}`, deal.id);

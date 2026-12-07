@@ -15,6 +15,17 @@ export type AppSettings = {
 	rdStatusField: string;
 	/** Envia ao RD Station cada mudança de situação (quando o app estiver conectado). */
 	rdSyncEnabled: boolean;
+	/**
+	 * Mexe no funil padrão do RD (Lead, Lead qualificado, Cliente) e registra venda e perda.
+	 * Desligado por padrão: o funil padrão é do CRM RE Patrimonial, que usa a mesma conta do RD.
+	 * O CRM comercial usa só o campo de situação e as tags crm-comercial-*.
+	 */
+	rdUpdateFunnel: boolean;
+	/**
+	 * Formulários do RD (identificador da conversão) que viram negócio aqui. Vazio = todos, menos os do RE Patrimonial
+	 * (holding, demonstração e WhatsApp da holding), que o CRM do RE já recebe.
+	 */
+	rdLeadConversions: string[];
 	/** Página usada no link da mensagem de WhatsApp (recebe os UTMs). */
 	outreachBaseUrl: string;
 };
@@ -27,6 +38,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	weeklyReportEnabled: true,
 	rdStatusField: "cf_situacao_crm_comercial",
 	rdSyncEnabled: true,
+	rdUpdateFunnel: false,
+	rdLeadConversions: [],
 	outreachBaseUrl: "https://www.locx.com.br",
 };
 

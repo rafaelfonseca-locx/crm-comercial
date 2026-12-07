@@ -34,7 +34,7 @@ rdRouter.get("/", requireManager, async (_req, res) => {
 		getRdConnection(),
 		getSettings(),
 		prisma.integrationLog.findMany({
-			where: { source: "rd-station" },
+			where: { source: { in: ["rd-station", "inbound"] } },
 			orderBy: { createdAt: "desc" },
 			take: 20,
 			select: { id: true, status: true, message: true, dealId: true, createdAt: true },
