@@ -1,6 +1,7 @@
 import { RHFDateField, RHFSelect, RHFTextField } from "@/components/form/fields";
 import { GridForm } from "@/components/layout/Form";
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { FreeBusyHint } from "@/features/google/FreeBusyHint";
 import { useNotify } from "@/hooks/useNotify";
 import type { Lead } from "@/store/api/@types/lead.types";
 import {
@@ -57,6 +58,8 @@ export function ScheduleMeetingDialog({ open, lead, fromStageChange, onClose }: 
 		formState: { errors },
 	} = useForm<Schema>({ resolver: zodResolver(schema) });
 	const syncGoogle = useWatch({ control, name: "syncGoogle" });
+	const dueAt = useWatch({ control, name: "dueAt" });
+	const durationMin = useWatch({ control, name: "durationMin" });
 
 	useEffect(() => {
 		if (open && lead) {
@@ -151,6 +154,7 @@ export function ScheduleMeetingDialog({ open, lead, fromStageChange, onClose }: 
 							options={[30, 45, 60, 90].map((m) => ({ label: `${m} minutos`, value: String(m) }))}
 							disabled={isBusy}
 						/>
+						{googleAvailable && <FreeBusyHint dueAt={dueAt} durationMin={Number(durationMin) || 45} />}
 						{googleAvailable && (
 							<Controller
 								control={control}

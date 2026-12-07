@@ -83,6 +83,8 @@ export const {
 	useGetGoogleConnectUrlMutation,
 	useDisconnectGoogleMutation,
 	useSyncTranscriptMutation,
+	useGetFreeBusyQuery,
+	useSyncGmailMutation,
 } = googleApi;
 export const { useGetPostSaleQuery, useUpdateCustomerHealthMutation } = postsaleApi;
 export const {

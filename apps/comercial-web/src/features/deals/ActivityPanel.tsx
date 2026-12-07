@@ -1,5 +1,6 @@
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { FreeBusyHint } from "@/features/google/FreeBusyHint";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -199,6 +200,11 @@ function Composer({ deal }: { deal: DealDetail }) {
 						value={duration}
 						onChange={(e) => setDuration(e.target.value)}
 					/>
+					{googleReady && dueAt && !Number.isNaN(new Date(dueAt).getTime()) && (
+						<div className="sm:col-span-3">
+							<FreeBusyHint dueAt={new Date(dueAt).toISOString()} durationMin={Number(duration) || 60} />
+						</div>
+					)}
 					{googleReady && (
 						<FormControlLabel
 							className="sm:col-span-3"

@@ -355,6 +355,8 @@ model Activity {
   cadenceId           String?
   cadence             DealCadence?    @relation(fields: [cadenceId], references: [id], onDelete: SetNull)
   cadenceStep         Int?
+  // E-mail lido do Gmail do vendedor (id da mensagem, para não duplicar)
+  gmailMessageId      String?         @unique
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 

@@ -1,4 +1,5 @@
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { GoogleExtras } from "@/features/google/GoogleExtras";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import {
@@ -52,7 +53,7 @@ export function PreferencesDialog({ open, onClose }: { open: boolean; onClose: (
 
 	const connect = async () => {
 		try {
-			const { data } = await getConnectUrl().unwrap();
+			const { data } = await getConnectUrl({}).unwrap();
 			window.location.href = data.url;
 		} catch (error) {
 			notify.apiError(error);
@@ -101,6 +102,7 @@ export function PreferencesDialog({ open, onClose }: { open: boolean; onClose: (
 							O Google ainda não foi configurado no servidor. Veja a seção “Google Agenda e Meet” no README.
 						</Alert>
 					)}
+					<GoogleExtras status={status} />
 				</section>
 
 				<section className="space-y-1">

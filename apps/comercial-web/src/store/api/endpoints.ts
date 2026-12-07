@@ -321,11 +321,28 @@ export const api = apiService.injectEndpoints({
 			invalidatesTags: ["Notification"],
 		}),
 		getGoogleStatus: build.query<
-			ApiResponse<{ configured: boolean; connected: boolean; email: string | null; aiSummaries: boolean }>,
+			ApiResponse<{
+				configured: boolean;
+				connected: boolean;
+				email: string | null;
+				aiSummaries: boolean;
+				freeBusy?: boolean;
+				gmail?: boolean;
+			}>,
 			void
 		>({ query: () => "/integrations/google/status", providesTags: ["Google"] }),
-		getGoogleConnectUrl: build.mutation<ApiResponse<{ url: string }>, void>({
-			query: () => ({ url: "/integrations/google/connect", method: "POST" }),
+		getGoogleConnectUrl: build.mutation<ApiResponse<{ url: string }>, { gmail?: boolean }>({
+			query: (body) => ({ url: "/integrations/google/connect", method: "POST", body }),
+		}),
+		getFreeBusy: build.query<
+			ApiResponse<{ connected: boolean; needsReconnect: boolean; busy: { start: string; end: string }[] }>,
+			{ start: string; end: string }
+		>({
+			query: (params) => ({ url: "/integrations/google/freebusy", params }),
+		}),
+		syncGmail: build.mutation<ApiResponse<{ saved: number }>, void>({
+			query: () => ({ url: "/integrations/google/gmail/sync", method: "POST" }),
+			invalidatesTags: ["Activity", "Deal"],
 		}),
 		disconnectGoogle: build.mutation<ApiResponse<unknown>, void>({
 			query: () => ({ url: "/integrations/google", method: "DELETE" }),
@@ -379,6 +396,8 @@ export const {
 	useGetNotificationsQuery,
 	useMarkNotificationsReadMutation,
 	useGetGoogleStatusQuery,
+	useGetFreeBusyQuery,
+	useSyncGmailMutation,
 	useGetGoogleConnectUrlMutation,
 	useDisconnectGoogleMutation,
 } = api;

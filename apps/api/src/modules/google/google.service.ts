@@ -14,19 +14,29 @@ const SCOPES = [
 	"email",
 	"https://www.googleapis.com/auth/calendar.events",
 	"https://www.googleapis.com/auth/meetings.space.readonly",
+	// Livre/ocupado da agenda do vendedor ao marcar reunião (não lê o conteúdo dos eventos)
+	"https://www.googleapis.com/auth/calendar.freebusy",
 ];
+
+/** Leitura do Gmail (só cabeçalhos e prévia): pedida à parte, quando o vendedor liga "E-mails no histórico". */
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+export const FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy";
+
+/** A conta concedeu este escopo? (o Google devolve os escopos separados por espaço) */
+export const hasScope = (granted: string | null | undefined, scope: string) =>
+	(granted ?? "").split(/\s+/).includes(scope);
 
 export const isGoogleConfigured = () => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 export const googleRedirectUri = () => `${env.PUBLIC_API_URL}/api/integrations/google/callback`;
 
-export function buildGoogleAuthUrl(userId: string) {
+export function buildGoogleAuthUrl(userId: string, options: { gmail?: boolean } = {}) {
 	if (!isGoogleConfigured()) throw new HttpError(400, "O Google ainda não foi configurado no servidor");
 	const state = jwt.sign({ sub: userId, purpose: "google" }, env.JWT_SECRET, { expiresIn: "10m" });
 	const params = new URLSearchParams({
 		client_id: env.GOOGLE_CLIENT_ID ?? "",
 		redirect_uri: googleRedirectUri(),
 		response_type: "code",
-		scope: SCOPES.join(" "),
+		scope: [...SCOPES, ...(options.gmail ? [GMAIL_SCOPE] : [])].join(" "),
 		access_type: "offline",
 		prompt: "consent",
 		include_granted_scopes: "true",
@@ -246,4 +256,77 @@ export async function fetchMeetTranscript(userId: string, meetingCode: string): 
 	} while (pageToken);
 
 	return lines.length ? { status: "ready", text: lines.join("\n") } : { status: "pending" };
+}
+
+// ---------- Livre/ocupado ----------
+
+export type BusySlot = { start: string; end: string };
+
+/**
+ * Horários ocupados na agenda principal do vendedor entre `timeMin` e `timeMax`.
+ * `needsReconnect`: a conta foi conectada antes desta permissão existir e precisa conectar de novo.
+ */
+export async function queryFreeBusy(
+	userId: string,
+	timeMin: Date,
+	timeMax: Date,
+): Promise<{ busy: BusySlot[]; needsReconnect: boolean }> {
+	const account = await prisma.googleAccount.findUnique({ where: { userId }, select: { scope: true } });
+	if (!account) return { busy: [], needsReconnect: false };
+	if (!hasScope(account.scope, FREEBUSY_SCOPE) && !hasScope(account.scope, "https://www.googleapis.com/auth/calendar"))
+		return { busy: [], needsReconnect: true };
+	const result = await googleFetch<{ calendars?: Record<string, { busy?: BusySlot[] }> }>(
+		userId,
+		"https://www.googleapis.com/calendar/v3/freeBusy",
+		{
+			method: "POST",
+			body: JSON.stringify({
+				timeMin: timeMin.toISOString(),
+				timeMax: timeMax.toISOString(),
+				items: [{ id: "primary" }],
+			}),
+		},
+	);
+	return { busy: result?.calendars?.primary?.busy ?? [], needsReconnect: false };
+}
+
+// ---------- Gmail (só cabeçalhos e prévia) ----------
+
+type GmailList = { messages?: { id: string; threadId: string }[]; nextPageToken?: string };
+export type GmailMessageMeta = {
+	id: string;
+	threadId: string;
+	snippet?: string;
+	internalDate?: string;
+	labelIds?: string[];
+	payload?: { headers?: { name: string; value: string }[] };
+};
+
+/** Ids das mensagens recebidas ou enviadas depois de `after` (sem chats, spam e lixeira), até `max`. */
+export async function listGmailMessageIds(userId: string, after: Date, max = 200) {
+	const ids: string[] = [];
+	let pageToken: string | undefined;
+	do {
+		const params = new URLSearchParams({
+			q: `after:${Math.floor(after.getTime() / 1000)} -in:chats`,
+			maxResults: "100",
+			...(pageToken ? { pageToken } : {}),
+		});
+		const page = await googleFetch<GmailList>(
+			userId,
+			`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params}`,
+		);
+		for (const m of page?.messages ?? []) ids.push(m.id);
+		pageToken = page?.nextPageToken;
+	} while (pageToken && ids.length < max);
+	return ids.slice(0, max);
+}
+
+export async function getGmailMessageMeta(userId: string, id: string) {
+	const params = new URLSearchParams({ format: "metadata" });
+	for (const h of ["From", "To", "Cc", "Subject", "Date"]) params.append("metadataHeaders", h);
+	return googleFetch<GmailMessageMeta>(
+		userId,
+		`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${params}`,
+	);
 }
