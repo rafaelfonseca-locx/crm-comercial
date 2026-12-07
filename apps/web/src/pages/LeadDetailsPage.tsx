@@ -17,6 +17,7 @@ import { StagePath } from "@/features/leads/components/details/StagePath";
 import { TeamCard } from "@/features/leads/components/details/TeamCard";
 import { TrialPanel } from "@/features/leads/components/details/TrialPanel";
 import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsProvider";
+import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
 import { AgreementCard } from "@/features/partners/AgreementCard";
 import { PartnerReferrals } from "@/features/partners/PartnerReferrals";
 import { PostSaleCard } from "@/features/postsale/PostSaleCard";
@@ -482,6 +483,7 @@ export function LeadDetailsPage() {
 						{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
 						<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
 						{!isPartner && <OpportunityCard lead={lead} />}
+						{!isPartner && lead.status !== "WON" && <WhatsAppOutreachCard lead={lead} />}
 						{!isPartner && <ProposalsCard lead={lead} />}
 						{!isPartner && <ConditionsCard lead={lead} />}
 						<OriginCard lead={lead} />

@@ -77,6 +77,14 @@ enum ActivityType {
   SYSTEM
 }
 
+// Aceite do WhatsApp (opt-in): só o "sim" claro autoriza mensagens pela API oficial; "não" bloqueia para sempre
+enum WhatsappConsent {
+  PENDING
+  OPTED_IN
+  OPTED_OUT
+  WRONG_NUMBER
+}
+
 enum LeadKind {
   PROSPECT // Cliente em potencial: passa pelo funil de vendas
   PARTNER // Parceiro: vende por nós e indica clientes; fica fora do funil
@@ -167,27 +175,34 @@ model User {
 }
 
 model Lead {
-  id                 Int               @id @default(autoincrement())
-  name               String
-  email              String?
-  phone              String?
-  jobTitle           String?
-  companyName        String?
-  companySize        String?
-  segment            String?
-  website            String?
-  city               String?
-  state              String?
-  stage              LeadStage         @default(NEW)
-  status             LeadStatus        @default(OPEN)
-  kind               LeadKind          @default(PROSPECT)
+  id                  Int               @id @default(autoincrement())
+  name                String
+  email               String?
+  phone               String?
+  jobTitle            String?
+  companyName         String?
+  companySize         String?
+  segment             String?
+  website             String?
+  city                String?
+  state               String?
+  stage               LeadStage         @default(NEW)
+  status              LeadStatus        @default(OPEN)
+  // Abordagem pelo WhatsApp: pesquisa e mensagem da IA, aceite com data e texto exato da resposta
+  whatsappConsent     WhatsappConsent   @default(PENDING)
+  whatsappConsentAt   DateTime?
+  whatsappConsentText String?
+  aiResearch          String?           @db.Text
+  aiMessage           String?           @db.Text
+  aiMessageAt         DateTime?
+  kind                LeadKind          @default(PROSPECT)
   // Parceiro que indicou este lead
-  referredById       Int?
-  referredBy         Lead?             @relation("LeadReferral", fields: [referredById], references: [id], onDelete: SetNull)
-  referrals          Lead[]            @relation("LeadReferral")
+  referredById        Int?
+  referredBy          Lead?             @relation("LeadReferral", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals           Lead[]            @relation("LeadReferral")
   // Indicação interna (CEO, colaboradores), sem acordo de parceria
-  internalReferrerId String?
-  internalReferrer   InternalReferrer? @relation(fields: [internalReferrerId], references: [id], onDelete: SetNull)
+  internalReferrerId  String?
+  internalReferrer    InternalReferrer? @relation(fields: [internalReferrerId], references: [id], onDelete: SetNull)
 
   // Acordo do parceiro (só para kind = PARTNER)
   agreementType          PartnerAgreement?

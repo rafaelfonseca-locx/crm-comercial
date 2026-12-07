@@ -14,6 +14,7 @@ import { googlePublicRouter, googleRouter } from "./modules/google/google.routes
 import { integrationsRouter, rdWebhookRouter } from "./modules/integrations/integrations.routes.js";
 import { leadsRouter } from "./modules/leads/leads.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { outreachRouter } from "./modules/outreach/outreach.routes.js";
 import { playbookRouter } from "./modules/playbook/playbook.routes.js";
 import { postsaleRouter } from "./modules/postsale/postsale.routes.js";
 import { proposalsRouter } from "./modules/proposals/proposals.routes.js";
@@ -60,6 +61,7 @@ export function createApp() {
 	protectedApi.use(trialsRouter);
 	protectedApi.use(postsaleRouter);
 	protectedApi.use(proposalsRouter);
+	protectedApi.use(outreachRouter);
 	app.use("/api", protectedApi);
 
 	app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "Rota não encontrada" }));
