@@ -97,6 +97,31 @@ export type Dashboard = {
 		advancedIds: Ids;
 		droppedIds: Ids;
 	}[];
+	stuck: {
+		rows: {
+			stage: LeadStage;
+			exits: number;
+			conversion: number | null;
+			dropRate: number | null;
+			avgDays: number | null;
+			openNow: number;
+			staleNow: number;
+			openIds: Ids;
+			staleIds: Ids;
+		}[];
+		biggestLoss: LeadStage | null;
+		slowest: LeadStage | null;
+	};
+	origins: {
+		source: string | null;
+		medium: string | null;
+		campaign: string | null;
+		leads: number;
+		won: number;
+		wonValue: number;
+		ids: Ids;
+		wonIds: Ids;
+	}[];
 	activity: {
 		weekStart: string;
 		/** Dias sem toque para contar como parado, por etapa */

@@ -15,8 +15,10 @@ import {
 	FirstContactPanel,
 	ForecastPanel,
 	GoalsPanel,
+	OriginsPanel,
 	PartnersPanel,
 	PostSalePanel,
+	StuckPanel,
 	TrialStatsPanel,
 	VelocityPanel,
 } from "@/features/dashboard/panels";
@@ -123,6 +125,13 @@ function FunnelPanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Funil de conversão"
+			exportTable={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "count", label: "Leads", type: "number" },
+				],
+				rows: data.funnel.map((f) => ({ stage: labelFor(f.stage), count: f.count })),
+			})}
 			info="Dos leads que entraram no período, quantos chegaram a cada etapa. A porcentagem à direita é a conversão a partir da etapa anterior."
 			subtitle={`Leads que entraram nos últimos ${data.period.days} dias e até onde chegaram`}
 		>
@@ -171,6 +180,14 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Pipeline atual"
+			exportTable={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "count", label: "Leads", type: "number" },
+					{ key: "value", label: "Valor/mês", type: "currency" },
+				],
+				rows: data.pipeline.map((p) => ({ ...p, stage: STAGE_META[p.stage].label })),
+			})}
 			info="Todos os leads em aberto agora, por etapa, com o valor mensal estimado."
 			subtitle={`${data.kpis.openLeads} leads em aberto · ${formatCurrency(data.kpis.pipelineValue)}/mês estimado`}
 			action={
@@ -256,6 +273,14 @@ function ChannelsPanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Canal de entrada"
+			exportTable={() => ({
+				columns: [
+					{ key: "channel", label: "Canal" },
+					{ key: "count", label: "Leads", type: "number" },
+					{ key: "won", label: "Vendas", type: "number" },
+				],
+				rows: data.channels.map((c) => ({ ...c, channel: CHANNEL_META[c.channel].label })),
+			})}
 			subtitle="Leads do período e quantos viraram venda"
 			info="Demonstração = agendou pelo Cal.com. WhatsApp e Site = formulários curtos, que precisam de pré-atendimento."
 		>
@@ -328,6 +353,15 @@ function CampaignsPanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Campanhas"
+			exportTable={() => ({
+				columns: [
+					{ key: "name", label: "Campanha" },
+					{ key: "leads", label: "Leads", type: "number" },
+					{ key: "won", label: "Vendas", type: "number" },
+					{ key: "wonValue", label: "Valor ganho/mês", type: "currency" },
+				],
+				rows: data.campaigns.map((c) => ({ ...c, name: c.campaign.name })),
+			})}
 			subtitle="Leads que entraram e vendas fechadas no período"
 			info="Campanha ou oferta escolhida no lead (ex.: Black Friday 2026). A gestão mantém a lista na página Leads. Receita: soma do valor mensal das vendas da campanha."
 		>
@@ -434,6 +468,22 @@ function WonDealsPanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Vendas fechadas"
+			exportTable={() => ({
+				columns: [
+					{ key: "name", label: "Lead" },
+					{ key: "companyName", label: "Empresa" },
+					{ key: "plan", label: "Plano" },
+					{ key: "value", label: "Valor/mês", type: "currency" },
+					{ key: "wonAt", label: "Fechado em" },
+					{ key: "closedBy", label: "Fechado por" },
+					{ key: "cycleDays", label: "Ciclo (dias)", type: "number" },
+				],
+				rows: data.wonDeals.map((d) => ({
+					...d,
+					wonAt: formatShortDate(d.wonAt),
+					closedBy: d.closedBy?.name ?? "",
+				})),
+			})}
 			subtitle={`${data.wonDeals.length} ${data.wonDeals.length === 1 ? "venda" : "vendas"} nos últimos ${data.period.days} dias · ${formatCurrency(total)}/mês`}
 			info="Quem fechou é o responsável pelo lead (ou quem marcou como Ganho, se não havia responsável)."
 			action={
@@ -617,7 +667,17 @@ function TrialsEndingPanel({ data }: { data: Dashboard }) {
 function LostReasonsPanel({ data }: { data: Dashboard }) {
 	const total = data.lostReasons.reduce((a, r) => a + r.count, 0);
 	return (
-		<Panel title="Motivos de perda" subtitle={`${total} ${total === 1 ? "lead perdido" : "leads perdidos"} no período`}>
+		<Panel
+			title="Motivos de perda"
+			exportTable={() => ({
+				columns: [
+					{ key: "reason", label: "Motivo" },
+					{ key: "count", label: "Leads", type: "number" },
+				],
+				rows: data.lostReasons,
+			})}
+			subtitle={`${total} ${total === 1 ? "lead perdido" : "leads perdidos"} no período`}
+		>
 			{total === 0 ? (
 				<EmptyState compact title="Nenhuma perda no período" />
 			) : (
@@ -790,11 +850,13 @@ export function DashboardPage() {
 							<div className="lg:col-span-5">
 								<PipelinePanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-7">
+							<div className="lg:col-span-7 space-y-4">
+								<StuckPanel data={dashboard} />
 								<VelocityPanel data={dashboard} />
 							</div>
-							<div className="lg:col-span-5">
+							<div className="lg:col-span-5 space-y-4">
 								<TrialStatsPanel data={dashboard} />
+								<OriginsPanel data={dashboard} />
 							</div>
 							<div className="lg:col-span-12">
 								<WonDealsPanel data={dashboard} />

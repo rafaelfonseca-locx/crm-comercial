@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_STAGE_PROBABILITIES,
+	bottlenecks,
 	dayKey,
 	firstContactStats,
 	isStale,
@@ -11,6 +12,7 @@ import {
 	startOfWeek,
 	trialAccessed,
 	trialStats,
+	utmOrigins,
 	weightedPipeline,
 } from "./dashboard.metrics.js";
 
@@ -176,5 +178,38 @@ describe("dayKey", () => {
 	it("usa a data local, não a UTC", () => {
 		const local = new Date(2026, 11, 31, 22, 30);
 		expect(dayKey(local)).toBe("2026-12-31");
+	});
+});
+
+describe("onde o lead trava", () => {
+	it("aponta a etapa que mais perde e a mais lenta", () => {
+		const velocity = [
+			{ stage: "NEW" as const, exits: 10, dropped: 2, conversion: 0.8, avgDays: 1 },
+			{ stage: "QUALIFICATION" as const, exits: 8, dropped: 5, conversion: 0.375, avgDays: 4 },
+			{ stage: "MEETING" as const, exits: 4, dropped: 1, conversion: 0.75, avgDays: 9 },
+			{ stage: "TRIAL" as const, exits: 2, dropped: 2, conversion: 0, avgDays: 20 },
+			{ stage: "CLOSING" as const, exits: 0, dropped: 0, conversion: null, avgDays: null },
+		];
+		const open = [
+			{ id: 1, stage: "MEETING" as const, stale: true },
+			{ id: 2, stage: "MEETING" as const, stale: false },
+		];
+		const result = bottlenecks(velocity, open);
+		expect(result.biggestLoss).toBe("QUALIFICATION");
+		expect(result.slowest).toBe("MEETING");
+		const meeting = result.rows.find((r) => r.stage === "MEETING");
+		expect(meeting).toMatchObject({ openNow: 2, staleNow: 1, staleIds: [1] });
+	});
+});
+
+describe("origem por campanha", () => {
+	it("agrupa por UTM e soma vendas", () => {
+		const rows = utmOrigins([
+			{ id: 1, status: "WON", utmSource: "google", utmMedium: "cpc", utmCampaign: "holding", estimatedValue: 490 },
+			{ id: 2, status: "OPEN", utmSource: "Google", utmMedium: "CPC", utmCampaign: "holding", estimatedValue: null },
+			{ id: 3, status: "OPEN", utmSource: null, utmMedium: null, utmCampaign: null, estimatedValue: null },
+		]);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ leads: 2, won: 1, wonValue: 490, wonIds: [1] });
 	});
 });

@@ -276,3 +276,106 @@ export function firstContactStats(
 		pendingIds: pending.map((l) => l.id),
 	};
 }
+
+// ---------- Onde o lead trava ----------
+
+export type BottleneckRow = {
+	stage: LeadStage;
+	exits: number;
+	conversion: number | null;
+	dropRate: number | null;
+	avgDays: number | null;
+	openNow: number;
+	staleNow: number;
+	openIds: number[];
+	staleIds: number[];
+};
+
+/**
+ * Por etapa: taxa de passagem e tempo médio (saídas do período) e quantos estão abertos e parados agora.
+ * Destaca a etapa que mais perde leads e a mais lenta (só com pelo menos 3 saídas, para não alarmar à toa).
+ */
+export function bottlenecks(
+	velocity: { stage: LeadStage; exits: number; dropped: number; conversion: number | null; avgDays: number | null }[],
+	open: { id: number; stage: LeadStage; stale: boolean }[],
+	minExits = 3,
+) {
+	const rows: BottleneckRow[] = STAGE_ORDER.map((stage) => {
+		const v = velocity.find((x) => x.stage === stage);
+		const here = open.filter((l) => l.stage === stage);
+		const stale = here.filter((l) => l.stale);
+		return {
+			stage,
+			exits: v?.exits ?? 0,
+			conversion: v?.conversion ?? null,
+			dropRate: v?.exits ? v.dropped / v.exits : null,
+			avgDays: v?.avgDays ?? null,
+			openNow: here.length,
+			staleNow: stale.length,
+			openIds: here.map((l) => l.id),
+			staleIds: stale.map((l) => l.id),
+		};
+	});
+	const eligible = rows.filter((r) => r.exits >= minExits);
+	const pick = (value: (r: BottleneckRow) => number | null) =>
+		eligible.reduce<BottleneckRow | null>((best, r) => {
+			const v = value(r);
+			if (v === null || v <= 0) return best;
+			return !best || v > (value(best) ?? 0) ? r : best;
+		}, null)?.stage ?? null;
+	return { rows, biggestLoss: pick((r) => r.dropRate), slowest: pick((r) => r.avgDays) };
+}
+
+// ---------- Origem por campanha (UTM) ----------
+
+/** Leads do período por origem / mídia / campanha (UTMs do primeiro toque), com vendas e valor ganho. */
+export function utmOrigins(
+	leads: {
+		id: number;
+		status: string;
+		utmSource: string | null;
+		utmMedium: string | null;
+		utmCampaign: string | null;
+		estimatedValue: number | null;
+	}[],
+) {
+	const map = new Map<
+		string,
+		{
+			source: string | null;
+			medium: string | null;
+			campaign: string | null;
+			leads: number;
+			won: number;
+			wonValue: number;
+			ids: number[];
+			wonIds: number[];
+		}
+	>();
+	for (const l of leads) {
+		if (!l.utmSource && !l.utmMedium && !l.utmCampaign) continue;
+		const key = [l.utmSource, l.utmMedium, l.utmCampaign].map((v) => (v ?? "").toLowerCase()).join("|");
+		let row = map.get(key);
+		if (!row) {
+			row = {
+				source: l.utmSource,
+				medium: l.utmMedium,
+				campaign: l.utmCampaign,
+				leads: 0,
+				won: 0,
+				wonValue: 0,
+				ids: [],
+				wonIds: [],
+			};
+			map.set(key, row);
+		}
+		row.leads++;
+		row.ids.push(l.id);
+		if (l.status === "WON") {
+			row.won++;
+			row.wonValue += l.estimatedValue ?? 0;
+			row.wonIds.push(l.id);
+		}
+	}
+	return [...map.values()].sort((a, b) => b.won - a.won || b.leads - a.leads);
+}

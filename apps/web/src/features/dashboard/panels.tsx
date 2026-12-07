@@ -298,6 +298,17 @@ export function VelocityPanel({ data }: { data: Dashboard }) {
 			title="Velocidade do funil"
 			subtitle={`Saídas de etapa nos últimos ${data.period.days} dias · use o filtro de vendedor no topo`}
 			info="Para cada lead que saiu de uma etapa no período: quanto tempo ficou nela e para onde foi. Conversão = avançou de etapa (ou ganhou) ÷ total que saiu. Perdas e ida para nutrição contam como saída sem conversão."
+			exportTable={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "exits", label: "Saíram", type: "number" },
+					{ key: "avgDays", label: "Tempo médio (dias)", type: "number" },
+					{ key: "advanced", label: "Avançaram", type: "number" },
+					{ key: "dropped", label: "Perdidos/nutrição", type: "number" },
+					{ key: "conversion", label: "Conversão", type: "percent" },
+				],
+				rows: data.velocity.map((v) => ({ ...v, stage: STAGE_META[v.stage].label })),
+			})}
 		>
 			{!hasData ? (
 				<EmptyState compact title="Nenhuma mudança de etapa no período" />
@@ -645,6 +656,160 @@ export function PostSalePanel({ data }: { data: Dashboard }) {
 						</li>
 					))}
 				</ul>
+			)}
+		</Panel>
+	);
+}
+
+// ---------- Onde o lead trava ----------
+
+export function StuckPanel({ data }: { data: Dashboard }) {
+	const { rows, biggestLoss, slowest } = data.stuck;
+	const hasData = rows.some((r) => r.exits > 0 || r.openNow > 0);
+	const maxDays = Math.max(1, ...rows.map((r) => r.avgDays ?? 0));
+	return (
+		<Panel
+			title="Onde o lead trava"
+			subtitle={`Passagem e tempo nos últimos ${data.period.days} dias · abertos e parados agora`}
+			info="Passagem = saiu da etapa avançando (ou ganhando) ÷ total que saiu no período. Perda = foi perdido ou para nutrição a partir da etapa. Parados = abertos sem contato há mais dias que o limite da etapa. Os destaques só aparecem com pelo menos 3 saídas."
+			exportTable={() => ({
+				columns: [
+					{ key: "stage", label: "Etapa" },
+					{ key: "exits", label: "Saíram no período", type: "number" },
+					{ key: "conversion", label: "Passagem", type: "percent" },
+					{ key: "dropRate", label: "Perda", type: "percent" },
+					{ key: "avgDays", label: "Dias médios", type: "number" },
+					{ key: "openNow", label: "Abertos agora", type: "number" },
+					{ key: "staleNow", label: "Parados agora", type: "number" },
+				],
+				rows: rows.map((r) => ({ ...r, stage: STAGE_META[r.stage].label })),
+			})}
+		>
+			{!hasData ? (
+				<EmptyState compact title="Sem movimento no período" />
+			) : (
+				<>
+					{(biggestLoss || slowest) && (
+						<div className="flex flex-wrap gap-2">
+							{biggestLoss && (
+								<Box
+									className="rounded-lg px-3 py-1.5 text-[13px]"
+									sx={{ bgcolor: "error.main", color: "error.contrastText" }}
+								>
+									Maior perda: <b>{STAGE_META[biggestLoss].label}</b>
+								</Box>
+							)}
+							{slowest && (
+								<Box
+									className="rounded-lg px-3 py-1.5 text-[13px]"
+									sx={{ bgcolor: "warning.main", color: "warning.contrastText" }}
+								>
+									Mais lenta: <b>{STAGE_META[slowest].label}</b>
+								</Box>
+							)}
+						</div>
+					)}
+					<div className="overflow-x-auto">
+						<table className="w-full text-[13px]">
+							<TableHead columns={["Etapa", "Passagem", "Perda", "Dias médios", "Abertos", "Parados"]} />
+							<tbody>
+								{rows.map((r) => {
+									const label = STAGE_META[r.stage].label;
+									return (
+										<tr key={r.stage} className="border-b last:border-b-0">
+											<td className="py-2 pr-3">{label}</td>
+											<td className="px-2 text-right tabular-nums font-semibold">{formatPercent(r.conversion)}</td>
+											<td
+												className="px-2 text-right tabular-nums"
+												style={r.stage === biggestLoss ? { fontWeight: 700 } : undefined}
+											>
+												{formatPercent(r.dropRate)}
+											</td>
+											<td className="px-2">
+												<div className="flex items-center justify-end gap-2">
+													<Box
+														className="h-1.5 rounded-full hidden sm:block"
+														sx={{
+															width: `${Math.round(((r.avgDays ?? 0) / maxDays) * 60)}px`,
+															bgcolor: r.stage === slowest ? "warning.main" : "action.disabled",
+														}}
+													/>
+													<span className="tabular-nums">{days(r.avgDays)}</span>
+												</div>
+											</td>
+											<td className="px-2 text-right">
+												<DrillNumber ids={r.openIds} title={`Abertos em ${label}`}>
+													{r.openNow}
+												</DrillNumber>
+											</td>
+											<td className="px-2 text-right">
+												<DrillNumber ids={r.staleIds} title={`Parados em ${label}`}>
+													{r.staleNow}
+												</DrillNumber>
+											</td>
+										</tr>
+									);
+								})}
+							</tbody>
+						</table>
+					</div>
+				</>
+			)}
+		</Panel>
+	);
+}
+
+// ---------- Origem por campanha (UTM) ----------
+
+export function OriginsPanel({ data }: { data: Dashboard }) {
+	const rows = data.origins.slice(0, 15);
+	return (
+		<Panel
+			title="Origem por campanha"
+			subtitle="UTMs dos leads que entraram no período, com vendas"
+			info="Origem, mídia e campanha vêm dos UTMs do link ou do formulário (pelo RD Station). Convenção: utm_source = de onde veio, utm_medium = tipo de mídia, utm_campaign = <produto>-<público>-<aaaa-mm>."
+			exportTable={() => ({
+				columns: [
+					{ key: "source", label: "Origem" },
+					{ key: "medium", label: "Mídia" },
+					{ key: "campaign", label: "Campanha" },
+					{ key: "leads", label: "Leads", type: "number" },
+					{ key: "won", label: "Vendas", type: "number" },
+					{ key: "rate", label: "Conversão", type: "percent" },
+					{ key: "wonValue", label: "Valor ganho/mês", type: "currency" },
+				],
+				rows: data.origins.map((o) => ({ ...o, rate: o.leads ? o.won / o.leads : null })),
+			})}
+		>
+			{!rows.length ? (
+				<EmptyState compact title="Nenhum lead com UTM no período" />
+			) : (
+				<div className="overflow-x-auto">
+					<table className="w-full text-[13px]">
+						<TableHead columns={["Origem / mídia · campanha", "Leads", "Vendas", "Valor/mês"]} />
+						<tbody>
+							{rows.map((o) => {
+								const label = `${[o.source, o.medium].filter(Boolean).join(" / ") || "sem origem"}${o.campaign ? ` · ${o.campaign}` : ""}`;
+								return (
+									<tr key={label} className="border-b last:border-b-0">
+										<td className="py-2 pr-3 break-words">{label}</td>
+										<td className="px-2 text-right">
+											<DrillNumber ids={o.ids} title={`Leads de ${label}`}>
+												{o.leads}
+											</DrillNumber>
+										</td>
+										<td className="px-2 text-right">
+											<DrillNumber ids={o.wonIds} title={`Vendas de ${label}`}>
+												{o.won}
+											</DrillNumber>
+										</td>
+										<td className="px-2 text-right tabular-nums whitespace-nowrap">{formatCurrency(o.wonValue)}</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</div>
 			)}
 		</Panel>
 	);
