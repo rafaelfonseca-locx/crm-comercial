@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma.js";
 import { getSettings } from "../../lib/settings.js";
 import { requireManager } from "../../middlewares/auth.js";
 import { parseCsv, toCsv } from "./csv.js";
+import { humanizeText } from "./humanize.js";
 import { isAiOutreachEnabled, researchAndWrite } from "./outreach.ai.js";
 import { applyLink, classifyReply, outreachLink, whatsappNumber } from "./outreach.text.js";
 import { type QueuePhoneState, assignSenders, parseQueueDate, phoneStateFromRow, summarizeSenders } from "./queue.js";
@@ -81,7 +82,7 @@ async function generate(target: Target, user: AuthUser) {
 	});
 	if (!result) throw new HttpError(502, "A IA não conseguiu gerar agora. Tente de novo em instantes.");
 	const serviceName = catalog.find((s) => s.name === result.suggestedService)?.name ?? row.service?.name ?? null;
-	const message = applyLink(result.message, outreachLink(settings.outreachBaseUrl, serviceName));
+	const message = applyLink(humanizeText(result.message), outreachLink(settings.outreachBaseUrl, serviceName));
 	const now = new Date();
 	const research = `${result.research.trim()}\n\nServiço sugerido: ${result.suggestedService}${result.usedWeb ? "" : "\n(Sem busca na web: só com os dados do CRM)"}`;
 	await prisma.company.update({ where: { id: row.company.id }, data: { aiResearch: research, aiResearchAt: now } });
@@ -166,7 +167,7 @@ outreachRouter.put("/contacts/:id/whatsapp", async (req, res) => {
 	const body = parse(
 		z.object({
 			consent: z.enum(CONSENTS),
-			text: z.string().trim().max(1000).nullish(),
+			text: z.string().trim().max(4000).nullish(),
 			dealId: z.coerce.number().int().nullish(),
 		}),
 		req.body,
@@ -200,8 +201,11 @@ outreachRouter.put("/contacts/:id/whatsapp", async (req, res) => {
 });
 
 outreachRouter.post("/outreach/classify", async (req, res) => {
-	const { text } = parse(z.object({ text: z.string().max(1000) }), req.body);
-	return ok(res, { consent: classifyReply(text) });
+	const { text, contactName } = parse(
+		z.object({ text: z.string().max(4000), contactName: z.string().max(200).nullish() }),
+		req.body,
+	);
+	return ok(res, { consent: classifyReply(text, contactName) });
 });
 
 // ---- Ponte com o OpenBot (fila.csv) ----

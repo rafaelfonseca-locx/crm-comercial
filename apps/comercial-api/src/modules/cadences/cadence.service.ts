@@ -4,6 +4,7 @@ import { HttpError, notFound } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { CADENCES, type CadenceDefinition, cadenceByKey, renderMessage } from "./cadence.defaults.js";
+import { isPaused, pausePlan } from "./cadence.pause.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const STAGES: DealStage[] = ["NEW_LEAD", "PRE_SERVICE", "PRESENTATION", "PROPOSAL", "CONTRACT"];
@@ -129,7 +130,10 @@ export async function onTouchCompleted(activityId: string, user: AuthUser | null
 		});
 		return;
 	}
-	await prisma.dealCadence.update({ where: { id: cadence.id }, data: { doneSteps: done } });
+	await prisma.dealCadence.update({
+		where: { id: cadence.id },
+		data: { doneSteps: done, pausedUntil: null, pausedReason: null },
+	});
 	await createTouch(
 		cadence,
 		done,
@@ -158,6 +162,54 @@ export async function postponeTouch(cadenceId: string, dueAt: Date) {
 	const touch = await openTouch(cadenceId);
 	if (!touch) throw new HttpError(409, "Não há toque em aberto");
 	return prisma.activity.update({ where: { id: touch.id }, data: { dueAt } });
+}
+
+const CONTACT_LABEL: Record<string, string> = {
+	CALL: "ligação",
+	WHATSAPP: "WhatsApp",
+	EMAIL: "e-mail",
+	MEETING: "reunião",
+	FOLLOW_UP: "follow-up",
+};
+const shortDate = (date: Date) =>
+	date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+
+/**
+ * O vendedor registrou um contato direto com o cliente (fora da cadência): pausa a cadência ativa
+ * e empurra o toque em aberto, para o cliente não receber o toque automático logo depois da conversa.
+ */
+export async function pauseForDirectContact(dealId: number, type: string, userId: string | null, now = new Date()) {
+	const cadence = await activeCadence(dealId);
+	if (!cadence) return null;
+	const touch = await openTouch(cadence.id);
+	const plan = pausePlan(now, touch?.dueAt ?? null, cadence.pausedUntil);
+	const reason = `Contato direto (${CONTACT_LABEL[type] ?? "contato"})`;
+	await prisma.dealCadence.update({
+		where: { id: cadence.id },
+		data: { pausedUntil: plan.until, pausedReason: reason },
+	});
+	if (touch) await prisma.activity.update({ where: { id: touch.id }, data: { dueAt: plan.dueAt } });
+	if (!isPaused(cadence.pausedUntil, now))
+		await logSystem(
+			dealId,
+			`Cadência pausada até ${shortDate(plan.until)}: houve ${CONTACT_LABEL[type] ?? "contato"} direto com o cliente`,
+			userId,
+			"Use Retomar na cadência para voltar antes.",
+		);
+	return plan;
+}
+
+/** Retoma a cadência pausada: o toque em aberto fica para agora. */
+export async function resumeCadence(cadenceId: string, user: AuthUser) {
+	const cadence = await prisma.dealCadence.findUnique({ where: { id: cadenceId } });
+	if (!cadence) throw notFound("Cadência");
+	if (cadence.status !== "ACTIVE") throw new HttpError(409, "Esta cadência já foi encerrada");
+	const touch = await openTouch(cadence.id);
+	const now = new Date();
+	if (touch && (!touch.dueAt || touch.dueAt > now))
+		await prisma.activity.update({ where: { id: touch.id }, data: { dueAt: now } });
+	await logSystem(cadence.dealId, `Cadência retomada: ${cadenceByKey(cadence.key)?.name ?? cadence.key}`, user.id);
+	return prisma.dealCadence.update({ where: { id: cadence.id }, data: { pausedUntil: null, pausedReason: null } });
 }
 
 export type RespondInput = {

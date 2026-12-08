@@ -13,6 +13,7 @@ import {
 	useGetTrialQuery,
 	usePostponeTouchMutation,
 	useRespondCadenceMutation,
+	useResumeCadenceMutation,
 	useSkipTouchMutation,
 	useStartCadenceMutation,
 	useStartTrialMutation,
@@ -180,6 +181,7 @@ export function CadenceCard({ deal }: { deal: DealDetail }) {
 	const [skip] = useSkipTouchMutation();
 	const [postpone] = usePostponeTouchMutation();
 	const [cancel] = useCancelCadenceMutation();
+	const [resume] = useResumeCadenceMutation();
 	const [messageOpen, setMessageOpen] = useState(false);
 	const [respondOpen, setRespondOpen] = useState(false);
 	const [choosing, setChoosing] = useState(false);
@@ -189,6 +191,7 @@ export function CadenceCard({ deal }: { deal: DealDetail }) {
 	const { active, suggestion, definitions } = summary;
 	const suggested = definitions.find((d) => d.key === suggestion);
 	const open = active?.activities.find((a) => !a.completedAt) ?? null;
+	const paused = active?.pausedUntil && new Date(active.pausedUntil) > new Date() ? active.pausedUntil : null;
 
 	const run = async (fn: () => Promise<unknown>, message: string) => {
 		try {
@@ -258,6 +261,21 @@ export function CadenceCard({ deal }: { deal: DealDetail }) {
 						</span>
 					</div>
 					<LinearProgress variant="determinate" value={(active.doneSteps / active.totalSteps) * 100} />
+					{paused && (
+						<div className="flex items-center justify-between gap-2 rounded border border-amber-500/40 bg-amber-500/5 p-2">
+							<Typography variant="body2">
+								Pausada até {formatShortDate(paused)}: {active.pausedReason?.toLowerCase() ?? "contato direto"} com o
+								cliente.
+							</Typography>
+							<Button
+								size="small"
+								onClick={() => run(() => resume(active.id).unwrap(), "Cadência retomada")}
+								className="shrink-0"
+							>
+								Retomar
+							</Button>
+						</div>
+					)}
 					{open && (
 						<div className="rounded bg-gray-500/10 p-2 space-y-2">
 							<div className="text-sm">

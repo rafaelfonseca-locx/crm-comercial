@@ -41,8 +41,11 @@ export const outreachApi = apiService.injectEndpoints({
 			query: ({ contactId, ...body }) => ({ url: `/contacts/${contactId}/whatsapp`, method: "PUT", body }),
 			invalidatesTags: ["Deal", "Prospect", "Company", "Activity"],
 		}),
-		classifyReply: build.mutation<ApiResponse<{ consent: WhatsappConsent | null }>, string>({
-			query: (text) => ({ url: "/outreach/classify", method: "POST", body: { text } }),
+		classifyReply: build.mutation<
+			ApiResponse<{ consent: WhatsappConsent | null }>,
+			{ text: string; contactName?: string | null }
+		>({
+			query: (body) => ({ url: "/outreach/classify", method: "POST", body }),
 		}),
 		importQueue: build.mutation<ApiResponse<QueueImportSummary>, { csv: string; apply: boolean }>({
 			query: (body) => ({ url: "/outreach/queue/import", method: "POST", body }),

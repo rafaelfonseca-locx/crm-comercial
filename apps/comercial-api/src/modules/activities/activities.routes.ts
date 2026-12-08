@@ -4,7 +4,7 @@ import type { ActivityType, Prisma } from "../../lib/db.js";
 import { HttpError, notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager } from "../../middlewares/auth.js";
-import { onTouchCompleted } from "../cadences/cadence.service.js";
+import { onTouchCompleted, pauseForDirectContact } from "../cadences/cadence.service.js";
 import { dealTitle } from "../deals/deals.service.js";
 import { createCalendarEvent, deleteCalendarEvent, hasGoogle, updateCalendarEvent } from "../google/google.service.js";
 import { notifySafely } from "../notifications/notifications.service.js";
@@ -122,6 +122,8 @@ activitiesRouter.post("/deals/:id/activities", async (req, res) => {
 		include: activityInclude,
 	});
 	await applyDealDates(activity);
+	// Conversa direta com o cliente (fora da cadência): pausa a cadência para não atropelar a conversa
+	if (isLog && CONTACT_TYPES.includes(activity.type)) await pauseForDirectContact(dealId, activity.type, req.user.id);
 	if (assigneeId && assigneeId !== req.user.id && activity.dueAt) {
 		notifySafely([assigneeId], {
 			type: "TASK_ASSIGNED",

@@ -35,12 +35,54 @@ const OPT_OUT = /\b(sair|pare|parar|remover|descadastr|n[aã]o quero|n[aã]o ten
 const OPT_IN = /^(sim|pode|pode sim|claro|ok|quero|pode mandar|manda|aceito)\b/i;
 const WRONG = /(n[aã]o sou|n[uú]mero errado|engano|n[aã]o conhe[cç]o)/i;
 
-/** Sugere a situação do aceite a partir da resposta colada pelo vendedor (ele confirma na tela). */
-export function classifyReply(text: string): "OPTED_IN" | "OPTED_OUT" | "WRONG_NUMBER" | null {
-	const reply = text.trim();
-	if (!reply) return null;
-	if (WRONG.test(reply)) return "WRONG_NUMBER";
-	if (OPT_OUT.test(reply)) return "OPTED_OUT";
-	if (OPT_IN.test(reply)) return "OPTED_IN";
+/**
+ * Cabeçalho que o WhatsApp põe ao copiar ou exportar mensagens:
+ * "[10:32, 08/12/2026] Marina: oi" ou "08/12/2026 10:32 - Marina: oi".
+ */
+const WA_HEADER =
+	/^\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?,? \d{1,2}\/\d{1,2}\/\d{2,4}\]|\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d{2}(?::\d{2})? -)\s*([^:]{1,60}):\s?(.*)$/;
+
+const normalizeName = (name: string) =>
+	name
+		.normalize("NFD")
+		.replace(/\p{Diacritic}/gu, "")
+		.trim()
+		.toLowerCase()
+		.split(/\s+/)[0] ?? "";
+
+/**
+ * Separa o texto colado em mensagens. Linhas sem cabeçalho continuam a mensagem anterior.
+ * Se vier com cabeçalho e o nome do contato bater, fica só o que o contato escreveu
+ * (a nossa própria mensagem tem "responder sair" e enganaria a sugestão).
+ */
+export function replyMessages(text: string, contactName?: string | null): string[] {
+	const messages: { author: string | null; text: string }[] = [];
+	for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+		const header = WA_HEADER.exec(line);
+		if (header) messages.push({ author: header[1].trim(), text: header[2] });
+		else if (messages.length && messages[messages.length - 1].author !== null)
+			messages[messages.length - 1].text += `\n${line}`;
+		else messages.push({ author: null, text: line });
+	}
+	const contact = contactName ? normalizeName(contactName) : "";
+	const fromContact = contact ? messages.filter((m) => m.author && normalizeName(m.author) === contact) : [];
+	return (fromContact.length ? fromContact : messages).map((m) => m.text.trim()).filter(Boolean);
+}
+
+/**
+ * Sugere a situação do aceite a partir da resposta colada pelo vendedor (ele confirma na tela).
+ * Olha a sequência inteira de mensagens seguidas do contato, não só a primeira linha
+ * ("Oi" / "Quem fala?" / "Pode mandar sim"). Número errado e pedido para sair têm prioridade.
+ * Ideia do ZapFlow OS (https://github.com/matheusmongarde/zapflow): responder a sequência toda de uma vez.
+ */
+export function classifyReply(
+	text: string,
+	contactName?: string | null,
+): "OPTED_IN" | "OPTED_OUT" | "WRONG_NUMBER" | null {
+	const messages = replyMessages(text, contactName);
+	if (!messages.length) return null;
+	if (messages.some((m) => WRONG.test(m))) return "WRONG_NUMBER";
+	if (messages.some((m) => OPT_OUT.test(m))) return "OPTED_OUT";
+	if (messages.some((m) => m.split("\n").some((line) => OPT_IN.test(line.trim())))) return "OPTED_IN";
 	return null;
 }
