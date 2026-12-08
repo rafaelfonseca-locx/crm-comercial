@@ -15,7 +15,17 @@
  * b) regras de endereço abaixo (REGRAS). Página nova que segue o padrão já sai certa.
  * c) se nada bater: PADRAO.
  *
- * Nada de dado pessoal fica guardado: só UTMs e endereços de página.
+ * 3. (Opcional) Envia o formulário do Webflow para o RD Station pela API de conversões, com TODOS os
+ *    campos, o produto e as UTMs. Assim o formulário pode ser do Webflow (bonito e flexível) e o RD
+ *    recebe tudo. Para ligar, defina antes deste script, no próprio Webflow (nunca no repositório):
+ *      window.LOCX_RD_API_KEY = "chave de API do RD (App Store do RD › API Key)";
+ *    (dentro de uma tag script própria, acima desta)
+ *    Nomes dos campos no Webflow (Field settings › Name): email, name, mobile_phone, company_name,
+ *    job_title, city, state; campos personalizados com o identificador do RD (cf_quantos_imoveis...).
+ *    Identificador da conversão: atributo data-conversao no Form Block ou, sem ele, o nome do formulário.
+ *    Formulário com data-rd="nao" não vai para o RD (ex.: busca, login).
+ *
+ * Nada de dado pessoal fica guardado no navegador: só UTMs e endereços de página.
  */
 (function () {
 	// Ajuste aqui quando o site mudar. A primeira regra que bater vale.
@@ -114,11 +124,57 @@
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", todos);
 	else todos();
+	// 3. Envio para o RD Station (só com window.LOCX_RD_API_KEY definido)
+	var PADRAO_RD = ["email", "name", "mobile_phone", "personal_phone", "company_name", "job_title", "city", "state"];
+	var APELIDOS = { nome: "name", telefone: "mobile_phone", whatsapp: "mobile_phone", celular: "mobile_phone", empresa: "company_name", cargo: "job_title", cidade: "city", estado: "state" };
+
+	function slug(texto) {
+		return (texto || "")
+			.toString()
+			.normalize("NFD")
+			.replace(/[\u0300-\u036f]/g, "")
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "");
+	}
+
+	function enviarRd(form) {
+		var chave = window.LOCX_RD_API_KEY;
+		if (!chave || form.getAttribute("data-rd") === "nao") return;
+		var payload = {
+			conversion_identifier:
+				form.getAttribute("data-conversao") || slug(form.getAttribute("data-name") || form.getAttribute("name") || form.id) || "formulario-site",
+		};
+		var dadosForm = new FormData(form);
+		dadosForm.forEach(function (valor, chaveCampo) {
+			if (typeof valor !== "string" || !valor.trim()) return;
+			var nome = APELIDOS[chaveCampo.toLowerCase()] || chaveCampo.toLowerCase();
+			if (PADRAO_RD.indexOf(nome) !== -1 || nome.indexOf("cf_") === 0) payload[nome] = valor.trim();
+		});
+		if (!payload.email) return;
+		var ultimo = dados.ultimo || {};
+		if (ultimo.utm_source) payload.traffic_source = ultimo.utm_source;
+		if (ultimo.utm_medium) payload.traffic_medium = ultimo.utm_medium;
+		if (ultimo.utm_campaign) payload.traffic_campaign = ultimo.utm_campaign;
+		if (ultimo.utm_term) payload.traffic_value = ultimo.utm_term;
+		try {
+			fetch("https://api.rd.services/platform/conversions?api_key=" + encodeURIComponent(chave), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ event_type: "CONVERSION", event_family: "CDP", payload: payload }),
+				keepalive: true,
+			});
+		} catch (e) {}
+	}
+
 	// Formulários que aparecem depois (pop-ups, abas): preenche na hora do envio
 	document.addEventListener(
 		"submit",
 		function (e) {
-			if (e.target && e.target.tagName === "FORM") preencher(e.target);
+			if (e.target && e.target.tagName === "FORM") {
+				preencher(e.target);
+				enviarRd(e.target);
+			}
 		},
 		true,
 	);
