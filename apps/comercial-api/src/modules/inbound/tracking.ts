@@ -21,6 +21,7 @@ export type Touch = {
 };
 
 type Dict = Record<string, unknown>;
+const PRODUCT_FIELD = /^(cf_)?produto(_locx)?$/i;
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function str(...values: unknown[]): string | null {
@@ -129,8 +130,9 @@ export function fromRdLead(raw: Dict) {
 	const content = (pick(conversion, "content") as Dict | undefined) ?? {};
 	const custom = isDict(raw.custom_fields) ? raw.custom_fields : {};
 	const findCustom = (pattern: RegExp) => {
+		// O campo "produto" (patrimonial/corporativo) é da triagem, não o serviço de interesse
 		for (const [key, value] of Object.entries({ ...custom, ...content }))
-			if (pattern.test(key)) return str(Array.isArray(value) ? value.join(", ") : value);
+			if (pattern.test(key) && !PRODUCT_FIELD.test(key)) return str(Array.isArray(value) ? value.join(", ") : value);
 		return null;
 	};
 	return {

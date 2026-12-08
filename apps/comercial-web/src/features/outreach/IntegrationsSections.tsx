@@ -171,7 +171,7 @@ export function IntegrationsSections({ form, set }: Props) {
 					label="Formulários do RD que viram negócio aqui"
 					value={conversionsText}
 					onChange={(e) => changeConversions(e.target.value)}
-					helperText="Identificador da conversão no RD, um por linha. Vazio: todos, menos os do RE Patrimonial (holding, demonstração e WhatsApp da holding). Os ignorados aparecem no registro abaixo."
+					helperText="Só para formulários sem o campo produto (o script do site preenche patrimonial, corporativo ou conteudo e o CRM decide sozinho). Identificador da conversão no RD, um por linha. Vazio: todos, menos os do RE Patrimonial. Os ignorados aparecem no registro abaixo."
 				/>
 				{!!status?.logs.length && (
 					<div className="space-y-1 max-h-48 overflow-auto">

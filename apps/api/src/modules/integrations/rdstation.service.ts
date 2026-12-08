@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { ASSIGNMENT_SETTING_KEY, type AssignmentMode, upsertInboundLead } from "./inbound.service.js";
+import { productOf } from "./product.js";
 import { extractRdLeads, normalizeRdLead } from "./rdstation.mapper.js";
 
 export { ASSIGNMENT_SETTING_KEY, type AssignmentMode };
@@ -62,7 +63,15 @@ export async function handleRdWebhook(payload: unknown) {
 			if (!lead.email && !lead.phone) throw new Error("Lead sem e-mail e sem telefone");
 			const conversion = lead.conversionIdentifier ? ` (${lead.conversionIdentifier})` : "";
 
-			if (!isSalesConversion(lead.conversionIdentifier, lead.channel, allowed)) {
+			// O campo "produto" do formulário decide; sem ele, vale a lista de formulários de venda
+			const product = productOf(raw);
+			const createsLead =
+				lead.channel === "DEMO" || lead.channel === "WHATSAPP"
+					? true
+					: product
+						? product === "patrimonial"
+						: isSalesConversion(lead.conversionIdentifier, lead.channel, allowed);
+			if (!createsLead) {
 				// Fora dos formulários de venda (conteúdo, corporativo): entra no histórico de quem já é lead, mas não cria lead novo
 				const existing = await prisma.lead.findFirst({
 					where: {
@@ -83,7 +92,9 @@ export async function handleRdWebhook(payload: unknown) {
 					leadId: existing?.id ?? null,
 					message: existing
 						? "Conversão fora dos formulários de venda, registrada no histórico do lead"
-						: "Fora dos formulários de venda: não cria lead",
+						: product
+							? `Formulário marcado como ${product}: não cria lead no RE`
+							: "Fora dos formulários de venda: não cria lead",
 				};
 				results.push(ignored);
 				await prisma.webhookLog.create({
