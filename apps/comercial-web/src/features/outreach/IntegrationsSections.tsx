@@ -4,6 +4,7 @@ import {
 	useConnectRdMutation,
 	useDisconnectRdMutation,
 	useGetRdStatusQuery,
+	useGetSendersQuery,
 	useImportQueueMutation,
 } from "@/store/api/outreachApi";
 import type { AppSettings, QueueImportSummary } from "@/store/api/types";
@@ -49,11 +50,24 @@ export function IntegrationsSections({ form, set }: Props) {
 	const token = useAppSelector((s) => s.auth.token);
 	const [params, setParams] = useSearchParams();
 	const { data: rd } = useGetRdStatusQuery();
+	const { data: senders } = useGetSendersQuery();
+	const [sendersText, setSendersText] = useState(() => (form.outreachSenders ?? ["A", "B", "C"]).join(", "));
 	const [connect, { isLoading: connecting }] = useConnectRdMutation();
 	const [disconnect, { isLoading: disconnecting }] = useDisconnectRdMutation();
 	const [importQueue, { isLoading: importing }] = useImportQueueMutation();
 	const [csv, setCsv] = useState<string | null>(null);
 	const [summary, setSummary] = useState<QueueImportSummary | null>(null);
+	const [conversionsText, setConversionsText] = useState(() => (form.rdLeadConversions ?? []).join("\n"));
+	const changeConversions = (text: string) => {
+		setConversionsText(text);
+		set(
+			"rdLeadConversions",
+			text
+				.split(/[\n,;]/)
+				.map((c) => c.trim().toLowerCase())
+				.filter(Boolean),
+		);
+	};
 	const status = rd?.data;
 
 	useEffect(() => {
@@ -100,7 +114,7 @@ export function IntegrationsSections({ form, set }: Props) {
 		<>
 			<Section
 				title="RD Station Marketing"
-				hint="A cada mudança de situação (inclusive em lote), o CRM atualiza o contato no RD: campo de situação, tags que separam nutrição (stand by) de declinado com motivo, etapa do funil e evento de venda ou perda."
+				hint="A cada mudança de situação (inclusive em lote), o CRM atualiza o contato no RD: campo de situação e tags que separam nutrição (stand by) de declinado com motivo. A conta do RD é a mesma do CRM RE Patrimonial."
 			>
 				{!status ? null : !status.configured ? (
 					<Alert severity="info">
@@ -141,11 +155,39 @@ export function IntegrationsSections({ form, set }: Props) {
 					onChange={(e) => set("rdStatusField", e.target.value)}
 					helperText={`Crie no RD os campos ${form.rdStatusField}, ${form.rdStatusField}_motivo e ${form.rdStatusField}_servico. Valores: em-andamento, nutricao, cliente, declinado.`}
 				/>
+				<FormControlLabel
+					control={<Switch checked={!!form.rdUpdateFunnel} onChange={(e) => set("rdUpdateFunnel", e.target.checked)} />}
+					label="Também mudar a etapa do funil padrão e registrar venda e perda"
+				/>
+				<Typography variant="caption" color="text.secondary" component="div">
+					Deixe desligado enquanto o CRM RE Patrimonial usar a mesma conta do RD: o funil padrão (Lead, Lead
+					qualificado, Cliente) é dele, e os dois mexendo no mesmo contato se sobrescrevem.
+				</Typography>
+				<TextField
+					size="small"
+					fullWidth
+					multiline
+					minRows={2}
+					label="Formulários do RD que viram negócio aqui"
+					value={conversionsText}
+					onChange={(e) => changeConversions(e.target.value)}
+					helperText="Só para formulários sem o campo produto (o script do site preenche patrimonial, corporativo ou conteudo e o CRM decide sozinho). Identificador da conversão no RD, um por linha. Vazio: todos, menos os do RE Patrimonial. Os ignorados aparecem no registro abaixo."
+				/>
 				{!!status?.logs.length && (
 					<div className="space-y-1 max-h-48 overflow-auto">
 						{status.logs.map((log) => (
 							<Typography key={log.id} variant="caption" component="div" className="break-words">
-								<span className={log.status === "ERROR" ? "text-red-600" : "text-green-700"}>●</span>{" "}
+								<span
+									className={
+										log.status === "ERROR"
+											? "text-red-600"
+											: log.status === "IGNORED"
+												? "text-gray-500"
+												: "text-green-700"
+									}
+								>
+									●
+								</span>{" "}
 								{formatShortDate(log.createdAt)} · {log.dealId ? `#${log.dealId} · ` : ""}
 								{log.message}
 							</Typography>
@@ -164,6 +206,72 @@ export function IntegrationsSections({ form, set }: Props) {
 					value={form.outreachBaseUrl}
 					onChange={(e) => set("outreachBaseUrl", e.target.value)}
 				/>
+				<div className="grid gap-3 sm:grid-cols-2">
+					<TextField
+						size="small"
+						label="Números de envio"
+						value={sendersText}
+						onChange={(e) => {
+							setSendersText(e.target.value);
+							set(
+								"outreachSenders",
+								e.target.value
+									.split(/[\s,;]+/)
+									.map((v) => v.trim().toUpperCase())
+									.filter(Boolean),
+							);
+						}}
+						helperText="Cada contato fica preso a um número. Ex.: A, B, C"
+					/>
+					<TextField
+						size="small"
+						type="number"
+						label="Teto por número por dia"
+						value={form.outreachDailyCap ?? 20}
+						onChange={(e) => set("outreachDailyCap", Number(e.target.value))}
+						helperText="Referência para a trava do OpenBot"
+						slotProps={{ htmlInput: { min: 1, max: 60 } }}
+					/>
+				</div>
+				{!!senders?.data.senders.length && (
+					<div className="overflow-x-auto">
+						<table className="w-full text-sm">
+							<thead>
+								<tr className="text-left">
+									<th className="py-1 pr-2">Número</th>
+									<th className="py-1 pr-2 text-right">Contatos</th>
+									<th className="py-1 pr-2 text-right">Hoje</th>
+									<th className="py-1 pr-2 text-right">Enviadas</th>
+									<th className="py-1 pr-2 text-right">Responderam</th>
+									<th className="py-1 pr-2 text-right">Aceites</th>
+									<th className="py-1 pr-2 text-right">Saíram</th>
+									<th className="py-1 text-right">Errados</th>
+								</tr>
+							</thead>
+							<tbody>
+								{senders.data.senders.map((s) => (
+									<tr key={s.sender} className="border-t border-gray-200">
+										<td className="py-1 pr-2 font-bold">{s.sender}</td>
+										<td className="py-1 pr-2 text-right">{s.contacts}</td>
+										<td
+											className={`py-1 pr-2 text-right ${s.sentToday >= senders.data.dailyCap ? "text-red-600 font-bold" : ""}`}
+										>
+											{s.sentToday}/{senders.data.dailyCap}
+										</td>
+										<td className="py-1 pr-2 text-right">{s.sent}</td>
+										<td className="py-1 pr-2 text-right">{s.replied}</td>
+										<td className="py-1 pr-2 text-right">{s.optedIn}</td>
+										<td className="py-1 pr-2 text-right">{s.optedOut}</td>
+										<td className="py-1 text-right">{s.wrong}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+						<Typography variant="caption" color="text.secondary">
+							Números da última fila importada. "Hoje" conta os envios com data de hoje.
+						</Typography>
+					</div>
+				)}
 				<div className="flex gap-2 flex-wrap">
 					<Button
 						variant="outlined"
@@ -171,6 +279,13 @@ export function IntegrationsSections({ form, set }: Props) {
 						onClick={() => downloadFile("/outreach/queue.csv", "fila.csv", token).catch((e) => notify.apiError(e))}
 					>
 						Baixar fila.csv (prospects novos e em contato)
+					</Button>
+					<Button
+						variant="outlined"
+						size="small"
+						onClick={() => downloadFile("/outreach/optout.csv", "optout.csv", token).catch((e) => notify.apiError(e))}
+					>
+						Baixar optout.csv (bloqueados)
 					</Button>
 					<Button variant="outlined" size="small" component="label">
 						Escolher resultado da fila

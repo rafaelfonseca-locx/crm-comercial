@@ -1,6 +1,7 @@
 import {
 	BookOpen,
 	CalendarClock,
+	ChartColumn,
 	FileText,
 	FlaskConical,
 	Gauge,
@@ -28,6 +29,7 @@ export const NAVIGATION: NavSection[] = [
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
 			{ id: "partners", label: "Parceiros", to: "/parceiros", icon: Handshake },
 			{ id: "playbook", label: "Playbook", to: "/playbook", icon: BookOpen },
+			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
 		],
 	},
 	{

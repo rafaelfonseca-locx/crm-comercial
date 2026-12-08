@@ -1,4 +1,5 @@
 import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { GoogleExtras } from "@/features/google/GoogleExtras";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import { TAGS, apiService, getApiErrorMessage } from "@/store/api/apiService";
@@ -120,7 +121,7 @@ export function PreferencesDialog({ open, onClose }: { open: boolean; onClose: (
 
 	const handleConnect = async () => {
 		try {
-			const result = await connect().unwrap();
+			const result = await connect({}).unwrap();
 			window.location.href = result.data.url;
 		} catch (err) {
 			notify.apiError(err);
@@ -159,6 +160,7 @@ export function PreferencesDialog({ open, onClose }: { open: boolean; onClose: (
 						</div>
 					)}
 				</section>
+				<GoogleExtras status={status} />
 				<section className="space-y-1">
 					<Typography variant="subtitle2" className="font-bold">
 						E-mails

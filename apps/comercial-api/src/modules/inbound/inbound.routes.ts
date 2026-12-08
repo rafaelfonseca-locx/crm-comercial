@@ -3,9 +3,11 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { HttpError, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
-import { getMarker, setMarker } from "../../lib/settings.js";
+import { getMarker, getSettings, setMarker } from "../../lib/settings.js";
 import { mapService } from "../imports/sheet-mapping.js";
 import { notifySafely } from "../notifications/notifications.service.js";
+import { isCommercialConversion } from "./conversions.js";
+import { productOf } from "./product.js";
 import { type Touch, extractLeads, fromRdLead, isRdLead, touchLabel, touchesFromPayload } from "./tracking.js";
 
 /**
@@ -177,10 +179,31 @@ inboundRouter.post("/leads", async (req, res) => {
 	if ((req.headers["x-webhook-token"] ?? req.query.token) !== token) throw new HttpError(401, "Token inválido");
 	const raws = extractLeads(req.body);
 	if (!raws.length) throw new HttpError(400, "Nenhum lead no corpo da requisição");
+	const { rdLeadConversions } = await getSettings();
 	const results = [];
 	for (const raw of raws.slice(0, 50)) {
+		const touches = touchesFromPayload(raw);
+		const conversion = touches.at(-1)?.conversion ?? null;
+		// O campo "produto" do formulário decide; sem ele, formulários do RE Patrimonial (ou fora da lista) não viram negócio
+		const product = productOf(raw);
+		const accepted = product
+			? product === "corporativo"
+			: !isRdLead(raw) || isCommercialConversion(conversion, rdLeadConversions);
+		if (!accepted) {
+			await prisma.integrationLog.create({
+				data: {
+					source: "inbound",
+					status: "IGNORED",
+					message: product
+						? `Formulário marcado como ${product}${conversion ? ` ("${conversion}")` : ""}: não vira negócio no CRM comercial`
+						: `Conversão "${conversion}" ignorada: não é formulário do CRM comercial`,
+				},
+			});
+			results.push({ ignored: true, conversion, product });
+			continue;
+		}
 		const body = parse(schema, isRdLead(raw) ? fromRdLead(raw) : raw);
-		results.push(await receiveLead(body, touchesFromPayload(raw)));
+		results.push(await receiveLead(body, touches));
 	}
 	return ok(res, results.length === 1 ? results[0] : results, undefined, 201);
 });

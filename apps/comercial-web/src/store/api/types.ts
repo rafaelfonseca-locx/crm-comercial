@@ -453,7 +453,11 @@ export type AppSettings = {
 	weeklyReportEnabled: boolean;
 	rdStatusField: string;
 	rdSyncEnabled: boolean;
+	rdUpdateFunnel: boolean;
+	rdLeadConversions: string[];
 	outreachBaseUrl: string;
+	outreachSenders: string[];
+	outreachDailyCap: number;
 };
 
 export type RdStatus = {
@@ -472,6 +476,17 @@ export type OutreachResult = {
 	message: string;
 	messageAt: string;
 	suggestedService: string;
+};
+
+export type SenderSummary = {
+	sender: string;
+	contacts: number;
+	sent: number;
+	sentToday: number;
+	optedIn: number;
+	optedOut: number;
+	wrong: number;
+	replied: number;
 };
 
 export type QueueImportSummary = {

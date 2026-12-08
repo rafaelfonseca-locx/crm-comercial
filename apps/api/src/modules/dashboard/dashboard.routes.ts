@@ -13,6 +13,7 @@ import {
 	STAGE_PROBABILITIES_KEY,
 	STALE_DAYS_BY_STAGE,
 	average,
+	bottlenecks,
 	dayKey,
 	firstContactStats,
 	goalsBodySchema,
@@ -25,6 +26,7 @@ import {
 	stageVelocity,
 	startOfWeek,
 	trialStats,
+	utmOrigins,
 	weightedPipeline,
 } from "./dashboard.metrics.js";
 
@@ -133,6 +135,10 @@ dashboardRouter.get("/", async (req, res) => {
 				createdAt: true,
 				firstContactAt: true,
 				ownerId: true,
+				utmSource: true,
+				utmMedium: true,
+				utmCampaign: true,
+				estimatedValue: true,
 				stageEvents: { select: { toStage: true } },
 			},
 		}),
@@ -520,6 +526,21 @@ dashboardRouter.get("/", async (req, res) => {
 	}));
 	const staleLeads = openLeads.filter((l) => isStale(l.stage, l.activities[0]?.createdAt ?? l.createdAt, now));
 	const cadenceLeads = openLeads.filter((l) => l.cadenceStartedAt);
+	const staleSet = new Set(staleLeads.map((l) => l.id));
+	const stuck = bottlenecks(
+		velocity,
+		openLeads.map((l) => ({ id: l.id, stage: l.stage, stale: staleSet.has(l.id) })),
+	);
+	const origins = utmOrigins(
+		createdLeads.map((l) => ({
+			id: l.id,
+			status: l.status,
+			utmSource: l.utmSource,
+			utmMedium: l.utmMedium,
+			utmCampaign: l.utmCampaign,
+			estimatedValue: l.estimatedValue === null ? null : Number(l.estimatedValue),
+		})),
+	);
 	const activity = users
 		.filter((u) => !ownerId || u.id === ownerId)
 		.map((user) => {
@@ -674,6 +695,8 @@ dashboardRouter.get("/", async (req, res) => {
 		},
 		firstContact,
 		velocity,
+		stuck,
+		origins,
 		activity: {
 			weekStart,
 			staleDays: STALE_DAYS_BY_STAGE,

@@ -72,6 +72,11 @@ export function RdApiConnection({ status, canEdit }: { status: RdIntegration["rd
 					? `Conectado${status.connectedAt ? ` desde ${formatShortDate(status.connectedAt)}` : ""}. Cada mudança de etapa, venda ou perda atualiza o funil do contato no RD.`
 					: "Com o app do RD conectado, cada mudança de etapa, venda ou perda no CRM atualiza o funil do contato no RD."}
 			</Typography>
+			<Typography variant="caption" color="text.secondary" component="p">
+				Para o RD separar os fluxos, crie no RD os campos personalizados <b>cf_situacao_crm_re</b>,{" "}
+				<b>cf_situacao_crm_re_motivo</b> e <b>cf_situacao_crm_re_plano</b>. Valores da situação: em-andamento, trial,
+				nutricao, perdido, cliente e ex-cliente. O CRM também marca as tags crm-re-* (com o motivo da perda e o plano).
+			</Typography>
 			{!status.configured && (
 				<Alert severity="info">
 					Para conectar, coloque o client id e o client secret do app do RD no arquivo .env da API (veja o README).

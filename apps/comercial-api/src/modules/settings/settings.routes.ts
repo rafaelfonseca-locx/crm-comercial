@@ -22,7 +22,20 @@ settingsRouter.put("/", requireManager, async (req, res) => {
 					.trim()
 					.regex(/^cf_[a-z0-9_]+$/, "O campo do RD começa com cf_ e usa letras minúsculas, números e _"),
 				rdSyncEnabled: z.boolean(),
+				rdUpdateFunnel: z.boolean(),
+				rdLeadConversions: z.array(z.string().trim().toLowerCase().min(1).max(120)).max(100),
 				outreachBaseUrl: z.string().trim().url("Informe o endereço completo, com https://"),
+				outreachSenders: z
+					.array(
+						z
+							.string()
+							.trim()
+							.toUpperCase()
+							.regex(/^[A-Z0-9]{1,3}$/, "Use letras curtas: A, B, C"),
+					)
+					.min(1, "Informe ao menos um número de envio")
+					.max(10),
+				outreachDailyCap: z.coerce.number().int().min(1).max(60),
 			})
 			.partial(),
 		req.body,

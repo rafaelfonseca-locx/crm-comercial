@@ -9,6 +9,7 @@ import { requireManager } from "../../middlewares/auth.js";
 import { parseCsv, toCsv } from "./csv.js";
 import { isAiOutreachEnabled, researchAndWrite } from "./outreach.ai.js";
 import { applyLink, classifyReply, outreachLink, whatsappNumber } from "./outreach.text.js";
+import { type QueuePhoneState, assignSenders, parseQueueDate, phoneStateFromRow, summarizeSenders } from "./queue.js";
 
 /**
  * Prospecção pelo WhatsApp: pesquisa da empresa e mensagem com IA, envio em um clique pelo WhatsApp do vendedor,
@@ -215,12 +216,18 @@ const QUEUE_HEADER = [
 	"telefone_1",
 	"telefone_2",
 	"telefone_3",
+	"telefone_da_vez",
+	"situacao_tel_1",
+	"situacao_tel_2",
+	"situacao_tel_3",
+	"telefone_validado",
 	"solucao",
 	"origem_dado",
 	"status",
+	"resumo",
 	"mensagem",
-	"telefone_validado",
 	"enviado_em",
+	"lembrete_em",
 	"resposta",
 	"resultado",
 	"optin_em",
@@ -240,6 +247,11 @@ outreachRouter.get("/outreach/queue.csv", requireManager, async (req, res) => {
 		select: {
 			id: true,
 			aiMessage: true,
+			whatsappSender: true,
+			whatsappResearch: true,
+			whatsappSentAt: true,
+			whatsappReminderAt: true,
+			whatsappPhoneState: true,
 			company: { select: { name: true, website: true, city: true, state: true } },
 			contact: { select: { name: true, phone: true, phone2: true, phone3: true, dataOrigin: true } },
 			service: { select: { name: true } },
@@ -247,11 +259,37 @@ outreachRouter.get("/outreach/queue.csv", requireManager, async (req, res) => {
 		orderBy: { id: "asc" },
 		take: 500,
 	});
+	const rows = prospects.filter((p) =>
+		[p.contact?.phone, p.contact?.phone2, p.contact?.phone3].some((ph) => whatsappNumber(ph)),
+	);
+	// Cada contato fica preso a um número de envio: quem ainda não tem recebe o número com menos contatos
+	const { outreachSenders } = await getSettings();
+	const missing = rows.filter((p) => !p.whatsappSender || !outreachSenders.includes(p.whatsappSender));
+	if (missing.length) {
+		const load = await prisma.prospect.groupBy({
+			by: ["whatsappSender"],
+			where: { whatsappSender: { in: outreachSenders } },
+			_count: { _all: true },
+		});
+		const counts = Object.fromEntries(load.map((l) => [l.whatsappSender ?? "", l._count._all]));
+		const assigned = assignSenders(
+			missing.map((p) => p.id),
+			outreachSenders,
+			counts,
+		);
+		for (const p of missing) {
+			const sender = assigned.get(p.id) ?? null;
+			if (!sender) continue;
+			p.whatsappSender = sender;
+			await prisma.prospect.update({ where: { id: p.id }, data: { whatsappSender: sender } });
+		}
+	}
+	const iso = (d: Date | null) => (d ? d.toISOString() : null);
 	const csv = toCsv(
 		QUEUE_HEADER,
-		prospects
-			.filter((p) => [p.contact?.phone, p.contact?.phone2, p.contact?.phone3].some((ph) => whatsappNumber(ph)))
-			.map((p) => ({
+		rows.map((p) => {
+			const state = p.whatsappPhoneState as QueuePhoneState | null;
+			return {
 				id_crm: p.id,
 				empresa: p.company.name,
 				site: p.company.website,
@@ -262,9 +300,18 @@ outreachRouter.get("/outreach/queue.csv", requireManager, async (req, res) => {
 				telefone_3: whatsappNumber(p.contact?.phone3),
 				solucao: p.service?.name,
 				origem_dado: p.contact?.dataOrigin,
-				status: p.aiMessage ? "redigido" : "novo",
+				status: p.whatsappSentAt ? "enviado" : p.aiMessage ? "redigido" : "novo",
+				numero_envio: p.whatsappSender,
+				telefone_da_vez: state?.current ?? null,
+				situacao_tel_1: state?.phones[0] ?? null,
+				situacao_tel_2: state?.phones[1] ?? null,
+				situacao_tel_3: state?.phones[2] ?? null,
+				resumo: p.whatsappResearch,
 				mensagem: p.aiMessage,
-			})),
+				enviado_em: iso(p.whatsappSentAt),
+				lembrete_em: iso(p.whatsappReminderAt),
+			};
+		}),
 	);
 	res.setHeader("content-type", "text/csv; charset=utf-8");
 	res.setHeader("content-disposition", 'attachment; filename="fila.csv"');
@@ -328,6 +375,18 @@ outreachRouter.post("/outreach/queue/import", requireManager, async (req, res) =
 		if (row.resultado === "pergunta") summary.questions++;
 		if (!body.apply) continue;
 		const when = row.optin_em ? new Date(row.optin_em) : new Date();
+		// Colunas que os agentes preenchem: número de envio, resumo, envio, lembrete e situação dos telefones
+		const sentAt = parseQueueDate(row.enviado_em);
+		const reminderAt = parseQueueDate(row.lembrete_em);
+		const phoneState = phoneStateFromRow(row);
+		const sender = row.numero_envio?.trim().toUpperCase();
+		const queueFields = {
+			...(sender && /^[A-Z0-9]{1,3}$/.test(sender) ? { whatsappSender: sender } : {}),
+			...(row.resumo?.trim() ? { whatsappResearch: row.resumo.trim().slice(0, 4000) } : {}),
+			...(sentAt ? { whatsappSentAt: sentAt } : {}),
+			...(reminderAt ? { whatsappReminderAt: reminderAt } : {}),
+			...(phoneState ? { whatsappPhoneState: phoneState } : {}),
+		};
 		const validated = row.telefone_validado?.replace(/\D/g, "");
 		if (prospect.contactId) {
 			const phones = [prospect.contact?.phone, prospect.contact?.phone2, prospect.contact?.phone3];
@@ -362,6 +421,7 @@ outreachRouter.post("/outreach/queue/import", requireManager, async (req, res) =
 			prisma.prospect.update({
 				where: { id },
 				data: {
+					...queueFields,
 					lastAttemptAt: new Date(),
 					...(prospect.status === "HANDED_OFF"
 						? {}
@@ -373,4 +433,51 @@ outreachRouter.post("/outreach/queue/import", requireManager, async (req, res) =
 		]);
 	}
 	return ok(res, { ...summary, applied: body.apply });
+});
+
+/** Telefones bloqueados (optout.csv): o agente confere antes de cada envio. */
+outreachRouter.get("/outreach/optout.csv", requireManager, async (_req, res) => {
+	const contacts = await prisma.contact.findMany({
+		where: { whatsappConsent: { in: BLOCKED } },
+		select: { phone: true, phone2: true, phone3: true, whatsappConsentAt: true, whatsappConsentText: true },
+		orderBy: { id: "asc" },
+	});
+	const rows = contacts.flatMap((c) =>
+		[c.phone, c.phone2, c.phone3]
+			.map((ph) => whatsappNumber(ph))
+			.filter((ph): ph is string => !!ph)
+			.map((telefone) => ({
+				telefone,
+				data: c.whatsappConsentAt ? c.whatsappConsentAt.toISOString().slice(0, 10) : null,
+				motivo: c.whatsappConsentText ? `pediu para sair: ${c.whatsappConsentText.slice(0, 120)}` : "pediu para sair",
+			})),
+	);
+	res.setHeader("content-type", "text/csv; charset=utf-8");
+	res.setHeader("content-disposition", 'attachment; filename="optout.csv"');
+	return res.send(`\uFEFF${toCsv(["telefone", "data", "motivo"], rows)}`);
+});
+
+/** Painel por número de envio: contatos presos a cada número, enviados (hoje e total), aceites e recusas. */
+outreachRouter.get("/outreach/senders", requireManager, async (_req, res) => {
+	const { outreachSenders, outreachDailyCap } = await getSettings();
+	const prospects = await prisma.prospect.findMany({
+		where: { whatsappSender: { not: null } },
+		select: {
+			whatsappSender: true,
+			whatsappSentAt: true,
+			contact: { select: { whatsappConsent: true } },
+			attempts: { select: { outcome: true }, orderBy: { createdAt: "desc" }, take: 1 },
+		},
+	});
+	const senders = summarizeSenders(
+		prospects.map((p) => ({
+			sender: p.whatsappSender,
+			sentAt: p.whatsappSentAt,
+			consent: p.contact?.whatsappConsent ?? null,
+			lastOutcome: p.attempts[0]?.outcome ?? null,
+		})),
+		outreachSenders,
+		new Date(),
+	);
+	return ok(res, { dailyCap: outreachDailyCap, senders });
 });

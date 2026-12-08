@@ -26,6 +26,7 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { Download, Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react";
 import {
 	type MRT_ColumnDef,
@@ -48,6 +49,9 @@ type ListFilters = {
 	channel: LeadChannel | "";
 	campaignId?: string;
 };
+
+/** Colunas escondidas no celular. */
+const PHONE_HIDDEN = ["id", "owner", "channel", "createdAt", "wonAt", "lostAt", "resumeAt"];
 
 export function LeadsListingPage() {
 	const navigate = useNavigate();
@@ -148,6 +152,13 @@ export function LeadsListingPage() {
 	const isLost = filters.status === "LOST";
 	const isNurturing = filters.status === "NURTURING";
 
+	// No celular, só empresa, etapa, valor e a coluna da aba (próximo passo, motivo ou plano)
+	const isPhone = useMediaQuery("(max-width:599.95px)");
+	const columnVisibility = useMemo(() => {
+		const hidden: Record<string, boolean> = {};
+		if (isPhone) for (const id of PHONE_HIDDEN) hidden[id] = false;
+		return hidden;
+	}, [isPhone]);
 	const columns = useMemo<MRT_ColumnDef<Lead>[]>(
 		() => [
 			{
@@ -295,7 +306,7 @@ export function LeadsListingPage() {
 		manualPagination: true,
 		manualSorting: true,
 		rowCount: data?.count ?? 0,
-		state: { pagination, sorting, rowSelection, isLoading, showProgressBars: isFetching },
+		state: { pagination, sorting, rowSelection, isLoading, showProgressBars: isFetching, columnVisibility },
 		getRowId: (row) => String(row.id),
 		enableRowSelection: true,
 		onRowSelectionChange: setRowSelection,

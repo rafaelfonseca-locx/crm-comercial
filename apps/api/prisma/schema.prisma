@@ -164,6 +164,7 @@ model User {
   googleAccount     GoogleAccount?
   termsVersions     TermsDocumentVersion[]
   plansUpdated      Plan[]
+  savedViews        SavedView[]
 }
 
 model Lead {
@@ -627,4 +628,19 @@ model Proposal {
 
   @@index([leadId, createdAt])
   @@index([status])
+}
+
+// Visões salvas (construtor de gráficos): da pessoa, compartilhadas com a equipe ou publicadas como padrão
+model SavedView {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shared    Boolean  @default(false)
+  pinned    Boolean  @default(false)
+  config    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
 }

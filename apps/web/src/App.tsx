@@ -17,6 +17,7 @@ import { PostSalePage } from "./pages/PostSalePage";
 import { TeamPage } from "./pages/TeamPage";
 import { TermsPage } from "./pages/TermsPage";
 import { TrialsPage } from "./pages/TrialsPage";
+import { ViewsPage } from "./pages/ViewsPage";
 
 function ProtectedRoutes() {
 	const { token, user, isLoading } = useAuth();
@@ -41,6 +42,7 @@ export function App() {
 						<Route path="agenda" element={<AgendaPage />} />
 						<Route path="parceiros" element={<PartnersPage />} />
 						<Route path="playbook" element={<PlaybookPage />} />
+						<Route path="visoes" element={<ViewsPage />} />
 						<Route path="equipe" element={<TeamPage />} />
 						<Route path="termos" element={<TermsPage />} />
 						<Route path="integracoes" element={<IntegrationsPage />} />

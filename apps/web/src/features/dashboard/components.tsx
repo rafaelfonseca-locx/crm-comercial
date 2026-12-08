@@ -5,8 +5,10 @@ import Paper from "@mui/material/Paper";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { TrendingDown, TrendingUp } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useRef } from "react";
 import { Link, useNavigate } from "react-router";
+import { ExportMenu } from "./export/ExportMenu";
+import type { ExportTable } from "./export/export";
 
 /** Link para a lista de leads com exatamente estes ids (a lista por trás de um número). */
 export function drillHref(ids: number[], title: string) {
@@ -59,9 +61,31 @@ export function Panel({
 	children,
 	className,
 	info,
-}: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode; className?: string; info?: string }) {
+	exportTable,
+}: {
+	title: string;
+	subtitle?: string;
+	action?: ReactNode;
+	children: ReactNode;
+	className?: string;
+	info?: string;
+	/** Monta a tabela do cartão na hora de exportar (Excel, CSV, imagem do gráfico e PDF). */
+	exportTable?: () => Omit<ExportTable, "title"> & { title?: string };
+}) {
+	const ref = useRef<HTMLDivElement>(null);
+	const exportMenu = exportTable && (
+		<ExportMenu
+			chartRef={ref}
+			subtitle={subtitle}
+			getTable={() => {
+				const table = exportTable();
+				return { ...table, title: table.title ?? title };
+			}}
+		/>
+	);
 	return (
 		<Paper
+			ref={ref}
 			className={`rounded-xl p-4 flex flex-col gap-3 min-w-0 ${className ?? ""}`}
 			sx={{ border: 1, borderColor: "divider" }}
 		>
@@ -79,7 +103,12 @@ export function Panel({
 						</Typography>
 					)}
 				</div>
-				{action}
+				{(action || exportMenu) && (
+					<div className="flex items-center gap-1 shrink-0">
+						{action}
+						{exportMenu}
+					</div>
+				)}
 			</div>
 			{children}
 		</Paper>
