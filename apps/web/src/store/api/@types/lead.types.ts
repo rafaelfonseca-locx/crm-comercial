@@ -84,20 +84,11 @@ export type BulkLeadAction =
 	| { action: "setCampaign"; ids: number[]; campaignId: number | null }
 	| { action: "nurture"; ids: number[]; resumeAt: string; note?: string | null };
 
-export type WhatsappConsent = "PENDING" | "OPTED_IN" | "OPTED_OUT" | "WRONG_NUMBER";
-
 export type Lead = {
 	id: number;
 	name: string;
 	email: string | null;
 	phone: string | null;
-	/** Aceite do WhatsApp (opt-in) e abordagem com IA */
-	whatsappConsent?: WhatsappConsent;
-	whatsappConsentAt?: string | null;
-	whatsappConsentText?: string | null;
-	aiResearch?: string | null;
-	aiMessage?: string | null;
-	aiMessageAt?: string | null;
 	jobTitle: string | null;
 	companyName: string | null;
 	companySize: string | null;
