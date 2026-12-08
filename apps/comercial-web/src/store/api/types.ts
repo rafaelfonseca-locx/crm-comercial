@@ -697,6 +697,9 @@ export type DealCadence = {
 	endedReason: string | null;
 	startedAt: string;
 	endedAt: string | null;
+	/** Pausada até esta data porque o vendedor falou direto com o cliente */
+	pausedUntil: string | null;
+	pausedReason: string | null;
 	startedBy: { id: string; name: string } | null;
 	activities: CadenceTouch[];
 };

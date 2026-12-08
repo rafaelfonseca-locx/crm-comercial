@@ -62,13 +62,13 @@ function ReplyDialog({ contact, dealId, onClose }: { contact: OutreachContact; d
 	useEffect(() => {
 		if (!text.trim()) return;
 		const timer = setTimeout(async () => {
-			const res = await classify(text)
+			const res = await classify({ text, contactName: contact.name })
 				.unwrap()
 				.catch(() => null);
 			if (res?.data.consent) setConsent(res.data.consent);
 		}, 400);
 		return () => clearTimeout(timer);
-	}, [text, classify]);
+	}, [text, classify, contact.name]);
 	const submit = async () => {
 		if (!consent) return;
 		try {
@@ -81,7 +81,10 @@ function ReplyDialog({ contact, dealId, onClose }: { contact: OutreachContact; d
 	};
 	return (
 		<Dialog open onClose={onClose} maxWidth="sm">
-			<DialogTitle onClose={onClose} subtitle="Cole a resposta exata: ela fica gravada como prova do aceite.">
+			<DialogTitle
+				onClose={onClose}
+				subtitle="Cole a resposta exata (pode ser a conversa copiada do WhatsApp, com várias mensagens seguidas): ela fica gravada como prova do aceite."
+			>
 				Resposta de {contact.name}
 			</DialogTitle>
 			<DialogContent className="space-y-3">

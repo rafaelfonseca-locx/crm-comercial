@@ -6,6 +6,7 @@ import {
 	cancelCadence,
 	postponeTouch,
 	respondCadence,
+	resumeCadence,
 	skipTouch,
 	startCadence,
 	touchMessage,
@@ -40,6 +41,9 @@ cadencesRouter.post("/cadences/:id/postpone", async (req, res) => {
 	const { dueAt } = parse(z.object({ dueAt: z.coerce.date({ required_error: "Escolha a nova data" }) }), req.body);
 	return ok(res, await postponeTouch(req.params.id, dueAt));
 });
+
+/** Volta a cadência pausada por um contato direto do vendedor. */
+cadencesRouter.post("/cadences/:id/resume", async (req, res) => ok(res, await resumeCadence(req.params.id, req.user)));
 
 cadencesRouter.post("/cadences/:id/respond", async (req, res) => {
 	const body = parse(

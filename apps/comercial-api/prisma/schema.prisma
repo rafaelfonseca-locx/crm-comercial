@@ -840,19 +840,22 @@ enum CadenceStatus {
 
 /// Cadência de follow-up do negócio: um toque por vez, contando a partir do toque anterior.
 model DealCadence {
-  id          String        @id @default(cuid())
-  dealId      Int
-  deal        Deal          @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  key         String
-  status      CadenceStatus @default(ACTIVE)
+  id           String        @id @default(cuid())
+  dealId       Int
+  deal         Deal          @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  key          String
+  status       CadenceStatus @default(ACTIVE)
   // Toques concluídos ou pulados
-  doneSteps   Int           @default(0)
-  totalSteps  Int
-  startedById String?
-  startedBy   User?         @relation(fields: [startedById], references: [id], onDelete: SetNull)
-  endedReason String?
-  startedAt   DateTime      @default(now())
-  endedAt     DateTime?
+  doneSteps    Int           @default(0)
+  totalSteps   Int
+  startedById  String?
+  startedBy    User?         @relation(fields: [startedById], references: [id], onDelete: SetNull)
+  endedReason  String?
+  startedAt    DateTime      @default(now())
+  endedAt      DateTime?
+  // Pausada porque o vendedor falou direto com o cliente fora da cadência (o toque em aberto vai para depois)
+  pausedUntil  DateTime?
+  pausedReason String?
 
   activities Activity[]
 

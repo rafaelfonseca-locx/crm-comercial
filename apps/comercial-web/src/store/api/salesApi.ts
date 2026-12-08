@@ -38,6 +38,10 @@ export const salesApi = apiService.injectEndpoints({
 			query: ({ id, dueAt }) => ({ url: `/cadences/${id}/postpone`, method: "POST", body: { dueAt } }),
 			invalidatesTags: ["Cadence", "Activity"],
 		}),
+		resumeCadence: build.mutation<ApiResponse<unknown>, string>({
+			query: (id) => ({ url: `/cadences/${id}/resume`, method: "POST" }),
+			invalidatesTags: ["Cadence", "Activity"],
+		}),
 		respondCadence: build.mutation<
 			ApiResponse<unknown>,
 			{ id: string; note?: string | null; nextStep: { title: string; dueAt: string; type: string } }
@@ -167,6 +171,7 @@ export const {
 	useSkipTouchMutation,
 	usePostponeTouchMutation,
 	useRespondCadenceMutation,
+	useResumeCadenceMutation,
 	useCancelCadenceMutation,
 	useGetTrialQuery,
 	useStartTrialMutation,
