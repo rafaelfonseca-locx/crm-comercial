@@ -246,10 +246,10 @@ const bucketLabel = (period: string, group: "week" | "month") =>
  * Chegadas de leads por canal ao longo do tempo. Junta a origem do negócio, os pontos de contato (site, RD,
  * WhatsApp/OpenBot) e as ferramentas do CRM (prospecção, base fria, feiras e parceiros).
  */
-export function ArrivalsBlock({ ownerId }: { ownerId?: string }) {
+export function ArrivalsBlock({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.dashboard.arrivalsPeriod", "90");
 	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.arrivalsChart", "bars");
-	const { data } = useGetArrivalsQuery({ period, ownerId });
+	const { data } = useGetArrivalsQuery({ period, ownerId, serviceId });
 	const a = data?.data;
 	const series = (a?.channels ?? []).map((c) => ({ key: c.channel, label: c.channel }));
 	const groups = (a?.periods ?? []).map((p) => ({

@@ -261,7 +261,22 @@ export type AppNotification = {
 	createdAt: string;
 };
 
-export type Goal = { id: string; month: string; line: string; userId: string; amount: number; count: number };
+export type Goal = {
+	id: string;
+	month: string;
+	line: string;
+	userId: string;
+	serviceId: number;
+	amount: number;
+	count: number;
+};
+export type GoalHistory = {
+	serviceId: number;
+	years: {
+		year: number;
+		months: { month: string; goal: number; goalCount: number; won: number; wonCount: number }[];
+	}[];
+};
 export type StageProbabilities = Record<DealStage, number>;
 export type ProbabilityMode = "default" | "historical" | "custom";
 export type StageProbabilityInfo = {

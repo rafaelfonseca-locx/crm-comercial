@@ -102,9 +102,9 @@ function CycleBars({ rows, label }: { rows: CycleGroup[]; label: string }) {
  * Lead time do ciclo de venda: quanto tempo leva para ganhar (e para perder), quanto tempo o negócio fica em
  * cada etapa e como isso muda por serviço e por executivo.
  */
-export function CycleView({ ownerId }: { ownerId?: string }) {
+export function CycleView({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.cycle.period", "365");
-	const { data, isLoading } = useGetCycleDashboardQuery({ period, ownerId });
+	const { data, isLoading } = useGetCycleDashboardQuery({ period, ownerId, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	const o = d.overall;

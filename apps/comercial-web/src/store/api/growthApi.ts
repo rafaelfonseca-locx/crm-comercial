@@ -157,7 +157,7 @@ export const growthApi = apiService.injectEndpoints({
 		}),
 
 		// Dashboard: cascata do pipeline
-		getCascade: build.query<ApiResponse<Cascade>, { month?: string; ownerId?: string }>({
+		getCascade: build.query<ApiResponse<Cascade>, { month?: string; ownerId?: string; serviceId?: number }>({
 			query: (params) => ({ url: "/dashboard/cascade", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),

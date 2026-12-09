@@ -74,8 +74,8 @@ function MeasurePicker({ value, onChange }: { value: Measure; onChange: (m: Meas
  * Visão de clientes: quantos clientes e serviços contratados, qual serviço domina em cada segmento
  * (em valor e em quantidade) e quais mercados são mais atrativos (ticket, conversão e pipeline).
  */
-export function ClientsView() {
-	const { data, isLoading } = useGetClientsDashboardQuery();
+export function ClientsView({ serviceId }: { serviceId?: number }) {
+	const { data, isLoading } = useGetClientsDashboardQuery({ serviceId });
 	const [serviceChart, setServiceChart] = usePersistentState<ViewChart>("comercial.clients.serviceChart", "hbars");
 	const [serviceMeasure, setServiceMeasure] = usePersistentState<Measure>("comercial.clients.serviceMeasure", "amount");
 	const [matrixMeasure, setMatrixMeasure] = usePersistentState<Measure>("comercial.clients.matrixMeasure", "amount");
