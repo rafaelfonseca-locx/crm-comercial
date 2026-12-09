@@ -396,7 +396,9 @@ model Goal {
   line      String   @default("")
   // Id do executivo, ou vazio para a meta da linha/total
   userId    String   @default("")
-  amount    Decimal  @db.Decimal(14, 2)
+  // Meta em reais e/ou em quantidade de negócios ganhos
+  amount    Decimal  @default(0) @db.Decimal(14, 2)
+  count     Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

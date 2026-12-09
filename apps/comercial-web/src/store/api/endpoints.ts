@@ -4,6 +4,8 @@ import type {
 	AgendaItem,
 	ApiResponse,
 	AppNotification,
+	Arrivals,
+	ClientsDashboard,
 	Company,
 	CompanyListItem,
 	Contact,
@@ -17,12 +19,14 @@ import type {
 	Goal,
 	ManagerDashboard,
 	PricingModelInfo,
+	ProbabilityMode,
 	Proposal,
 	ProposalStatus,
 	SellerDashboard,
 	Service,
 	StageEventItem,
 	StageProbabilities,
+	StageProbabilityInfo,
 	TeamUser,
 } from "./types";
 
@@ -291,22 +295,41 @@ export const api = apiService.injectEndpoints({
 			query: (params) => ({ url: "/dashboard/director", params: cleanParams(params) }),
 			providesTags: ["Dashboard", "Goal"],
 		}),
+		getArrivals: build.query<ApiResponse<Arrivals>, { days?: number; ownerId?: string }>({
+			query: (params) => ({ url: "/dashboard/arrivals", params: cleanParams(params) }),
+			providesTags: ["Dashboard"],
+		}),
+		getClientsDashboard: build.query<ApiResponse<ClientsDashboard>, void>({
+			query: () => "/dashboard/clients",
+			providesTags: ["Dashboard"],
+		}),
 		getGoals: build.query<ApiResponse<{ year: number; goals: Goal[] }>, number>({
 			query: (year) => ({ url: "/goals", params: { year } }),
 			providesTags: ["Goal"],
 		}),
 		saveGoals: build.mutation<
 			ApiResponse<unknown>,
-			{ items: { month: string; line: string; userId: string; amount: number | null }[] }
+			{
+				items: {
+					month: string;
+					line: string;
+					userId: string;
+					amount?: number | null;
+					count?: number | null;
+				}[];
+			}
 		>({
 			query: (body) => ({ url: "/goals", method: "PUT", body }),
 			invalidatesTags: ["Goal", "Dashboard"],
 		}),
-		getStageProbabilities: build.query<ApiResponse<StageProbabilities>, void>({
+		getStageProbabilities: build.query<ApiResponse<StageProbabilityInfo>, void>({
 			query: () => "/goals/stage-probabilities",
 			providesTags: ["Goal"],
 		}),
-		saveStageProbabilities: build.mutation<ApiResponse<StageProbabilities>, StageProbabilities>({
+		saveStageProbabilities: build.mutation<
+			ApiResponse<StageProbabilityInfo>,
+			{ mode: ProbabilityMode; values?: StageProbabilities }
+		>({
 			query: (body) => ({ url: "/goals/stage-probabilities", method: "PUT", body }),
 			invalidatesTags: ["Goal", "Dashboard"],
 		}),
@@ -392,6 +415,8 @@ export const {
 	useGetGoalsQuery,
 	useSaveGoalsMutation,
 	useGetStageProbabilitiesQuery,
+	useGetArrivalsQuery,
+	useGetClientsDashboardQuery,
 	useSaveStageProbabilitiesMutation,
 	useGetNotificationsQuery,
 	useMarkNotificationsReadMutation,

@@ -45,3 +45,43 @@ describe("painéis", () => {
 		expect(isWithoutContact({ lastContactAt: null, createdAt: d(1) }, now)).toBe(true);
 	});
 });
+
+describe("histórico e reuniões", () => {
+	it("chance real de fechar por etapa a partir dos negócios encerrados", async () => {
+		const { historicalWinRates } = await import("./metrics.js");
+		const rates = historicalWinRates([
+			{ status: "WON", stage: "CONTRACT", stages: ["NEW_LEAD", "PROPOSAL", "CONTRACT"] },
+			{ status: "DECLINED", stage: "PROPOSAL", stages: ["NEW_LEAD", "PROPOSAL"] },
+			{ status: "DECLINED", stage: "NEW_LEAD", stages: ["NEW_LEAD"] },
+			{ status: "DECLINED", stage: "PRE_SERVICE", stages: [] },
+		]);
+		expect(rates.find((r) => r.stage === "NEW_LEAD")).toMatchObject({ closed: 4, won: 1, rate: 25 });
+		expect(rates.find((r) => r.stage === "PROPOSAL")).toMatchObject({ closed: 2, won: 1, rate: 50 });
+		expect(rates.find((r) => r.stage === "CONTRACT")).toMatchObject({ closed: 1, won: 1, rate: 100 });
+	});
+
+	it("reuniões marcadas, realizadas, não realizadas e futuras", async () => {
+		const { meetingStats } = await import("./metrics.js");
+		const now = d(10);
+		const stats = meetingStats(
+			[
+				{ dueAt: d(2), createdAt: d(1), completedAt: d(2), meetingChannel: "ONLINE" },
+				{ dueAt: d(3), createdAt: d(1), completedAt: d(3), meetingChannel: "IN_PERSON" },
+				{ dueAt: d(5), createdAt: d(1), completedAt: null, meetingChannel: "ONLINE" },
+				{ dueAt: d(12), createdAt: d(1), completedAt: null, meetingChannel: null },
+			],
+			now,
+		);
+		expect(stats).toMatchObject({
+			scheduled: 4,
+			held: 2,
+			notHeld: 1,
+			upcoming: 1,
+			online: 2,
+			inPerson: 1,
+			noChannel: 1,
+			heldOnline: 1,
+			heldInPerson: 1,
+		});
+	});
+});

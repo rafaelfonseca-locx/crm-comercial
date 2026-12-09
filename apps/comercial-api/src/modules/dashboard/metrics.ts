@@ -79,3 +79,54 @@ export function isStalled(deal: { stage: DealStage; stageChangedAt: Date }, now 
 export function isWithoutContact(deal: { lastContactAt: Date | null; createdAt: Date }, now = new Date()) {
 	return (daysSince(deal.lastContactAt ?? deal.createdAt, now) ?? 0) >= NO_CONTACT_DAYS;
 }
+
+/** Mínimo de negócios encerrados que passaram pela etapa para a taxa histórica valer. */
+export const MIN_HISTORY_SAMPLES = 10;
+
+export type ClosedDeal = { status: "WON" | "DECLINED"; stage: DealStage; stages: DealStage[] };
+
+/**
+ * Chance real de fechar a partir de cada etapa: dos negócios já encerrados (ganhos ou declinados) que chegaram
+ * à etapa, quantos % foram ganhos. Pular etapa conta como ter passado pelas anteriores.
+ */
+export function historicalWinRates(deals: ClosedDeal[]) {
+	const reach = deals.map((d) => ({
+		won: d.status === "WON",
+		index: Math.max(STAGE_ORDER.indexOf(d.stage), ...d.stages.map((s) => STAGE_ORDER.indexOf(s))),
+	}));
+	return STAGE_ORDER.map((stage, i) => {
+		const list = reach.filter((r) => r.index >= i);
+		const won = list.filter((r) => r.won).length;
+		return { stage, closed: list.length, won, rate: list.length ? Math.round((won / list.length) * 100) : null };
+	});
+}
+
+export type MeetingRow = {
+	dueAt: Date | null;
+	createdAt: Date;
+	completedAt: Date | null;
+	meetingChannel: "ONLINE" | "IN_PERSON" | null;
+};
+
+/**
+ * Reuniões do período (data da reunião; registro sem data usa a criação):
+ * marcadas, realizadas (marcadas como feitas), não realizadas (já passaram sem baixa) e ainda por vir.
+ */
+export function meetingStats(rows: MeetingRow[], now = new Date()) {
+	const held = rows.filter((r) => r.completedAt);
+	const pending = rows.filter((r) => !r.completedAt);
+	const when = (r: MeetingRow) => r.dueAt ?? r.createdAt;
+	const channel = (list: MeetingRow[], c: MeetingRow["meetingChannel"]) =>
+		list.filter((r) => r.meetingChannel === c).length;
+	return {
+		scheduled: rows.length,
+		held: held.length,
+		notHeld: pending.filter((r) => when(r) < now).length,
+		upcoming: pending.filter((r) => when(r) >= now).length,
+		online: channel(rows, "ONLINE"),
+		inPerson: channel(rows, "IN_PERSON"),
+		noChannel: channel(rows, null),
+		heldOnline: channel(held, "ONLINE"),
+		heldInPerson: channel(held, "IN_PERSON"),
+	};
+}

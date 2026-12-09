@@ -11,25 +11,30 @@ import {
 	useSaveGoalsMutation,
 	useSaveStageProbabilitiesMutation,
 } from "@/store/api/endpoints";
-import type { StageProbabilities } from "@/store/api/types";
-import { formatCompactCurrency } from "@/utils/formatters";
+import type { ProbabilityMode, StageProbabilities } from "@/store/api/types";
+import { formatCurrency } from "@/utils/formatters";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
+import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { ChevronLeft, ChevronRight, Target } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-const keyOf = (month: string, line: string, userId: string) => `${month}|${line}|${userId}`;
+type Metric = "amount" | "count";
+const keyOf = (metric: Metric, month: string, line: string, userId: string) => `${metric}|${month}|${line}|${userId}`;
 
 type Row = { label: string; line: string; userId: string };
 
@@ -37,6 +42,7 @@ function GoalTable({
 	title,
 	rows,
 	year,
+	metric,
 	values,
 	onChange,
 	editable,
@@ -44,6 +50,7 @@ function GoalTable({
 	title: string;
 	rows: Row[];
 	year: number;
+	metric: Metric;
 	values: Record<string, string>;
 	onChange: (key: string, value: string) => void;
 	editable: boolean;
@@ -69,12 +76,15 @@ function GoalTable({
 					</TableHead>
 					<TableBody>
 						{rows.map((row) => {
-							const total = months.reduce((acc, m) => acc + (Number(values[keyOf(m, row.line, row.userId)]) || 0), 0);
+							const total = months.reduce(
+								(acc, m) => acc + (Number(values[keyOf(metric, m, row.line, row.userId)]) || 0),
+								0,
+							);
 							return (
 								<TableRow key={`${row.line}-${row.userId}`}>
 									<TableCell className="font-semibold">{row.label}</TableCell>
 									{months.map((m) => {
-										const key = keyOf(m, row.line, row.userId);
+										const key = keyOf(metric, m, row.line, row.userId);
 										return (
 											<TableCell key={m} sx={{ px: 0.5 }}>
 												<TextField
@@ -83,14 +93,24 @@ function GoalTable({
 													value={values[key] ?? ""}
 													disabled={!editable}
 													onChange={(e) => onChange(key, e.target.value)}
-													sx={{ width: 96 }}
-													slotProps={{ htmlInput: { min: 0, step: 1000, "aria-label": `${row.label} ${m}` } }}
+													sx={{ width: metric === "amount" ? 104 : 72 }}
+													slotProps={{
+														htmlInput: {
+															min: 0,
+															step: metric === "amount" ? 1000 : 1,
+															"aria-label": `${row.label} ${m}`,
+														},
+														input:
+															metric === "amount"
+																? { startAdornment: <InputAdornment position="start">R$</InputAdornment> }
+																: undefined,
+													}}
 												/>
 											</TableCell>
 										);
 									})}
-									<TableCell align="right" className="font-semibold">
-										{formatCompactCurrency(total)}
+									<TableCell align="right" className="font-semibold whitespace-nowrap">
+										{metric === "amount" ? formatCurrency(total) : `${total} negócio(s)`}
 									</TableCell>
 								</TableRow>
 							);
@@ -102,51 +122,138 @@ function GoalTable({
 	);
 }
 
+const ORIGIN_LABELS: Record<ProbabilityMode, string> = {
+	historical: "Histórico real",
+	custom: "Definido pela gestão",
+	default: "Número genérico",
+};
+
+/**
+ * Chance de fechar por etapa. Mostra lado a lado o número genérico, a taxa real dos negócios já encerrados
+ * e o que está em uso, para ninguém tomar o número genérico por dado da casa.
+ */
 function ProbabilitiesCard({ editable }: { editable: boolean }) {
 	const notify = useNotify();
 	const { data } = useGetStageProbabilitiesQuery();
 	const [save, { isLoading }] = useSaveStageProbabilitiesMutation();
+	const [mode, setMode] = useState<ProbabilityMode>("historical");
 	const [values, setValues] = useState<StageProbabilities | null>(null);
+	const info = data?.data;
 	useEffect(() => {
-		if (data) setValues(data.data);
-	}, [data]);
-	if (!values) return null;
+		if (!info) return;
+		setMode(info.mode);
+		setValues(info.values);
+	}, [info]);
+	if (!info || !values) return null;
+	const enoughHistory = info.history.filter((h) => h.closed >= info.minSamples).length;
 	return (
 		<Paper variant="outlined" className="p-4 space-y-3">
 			<Typography variant="subtitle2" className="font-bold">
-				Chance de fechar por etapa
+				Chance de fechar por etapa (previsão ponderada)
 			</Typography>
+			<Typography variant="body2" color="text.secondary">
+				A previsão ponderada é o valor do negócio multiplicado pela chance de fechar da etapa em que ele está.
+			</Typography>
+			{info.usesDefaults && (
+				<Alert severity="warning">
+					{info.mode === "default"
+						? "Hoje a previsão usa números genéricos de mercado, que não vêm dos dados da LocX. Use o histórico real ou defina os números da equipe."
+						: `Algumas etapas ainda usam o número genérico porque têm menos de ${info.minSamples} negócios encerrados nos últimos ${info.historyMonths} meses.`}
+				</Alert>
+			)}
+			<TextField
+				select
+				size="small"
+				label="De onde vem a chance"
+				value={mode}
+				disabled={!editable}
+				onChange={(e) => setMode(e.target.value as ProbabilityMode)}
+				className="w-full md:w-96"
+			>
+				<MenuItem value="historical">Histórico real dos negócios encerrados (recomendado)</MenuItem>
+				<MenuItem value="custom">Definir os números manualmente</MenuItem>
+				<MenuItem value="default">Números genéricos de mercado</MenuItem>
+			</TextField>
+			<TableContainer>
+				<Table size="small">
+					<TableHead>
+						<TableRow>
+							<TableCell>Etapa</TableCell>
+							<TableCell align="right">Histórico real</TableCell>
+							<TableCell align="right">Genérico</TableCell>
+							<TableCell align="right">Em uso</TableCell>
+						</TableRow>
+					</TableHead>
+					<TableBody>
+						{STAGE_ORDER.map((stage) => {
+							const h = info.history.find((r) => r.stage === stage);
+							return (
+								<TableRow key={stage}>
+									<TableCell>{STAGE_META[stage].label}</TableCell>
+									<TableCell align="right">
+										{h?.rate == null ? (
+											"Sem dados"
+										) : (
+											<span>
+												<b>{h.rate}%</b>{" "}
+												<Typography variant="caption" color="text.secondary">
+													({h.won} de {h.closed} ganhos)
+												</Typography>
+											</span>
+										)}
+									</TableCell>
+									<TableCell align="right">{info.defaults[stage]}%</TableCell>
+									<TableCell align="right">
+										{mode === "custom" ? (
+											<TextField
+												size="small"
+												type="number"
+												value={values[stage]}
+												disabled={!editable}
+												onChange={(e) => setValues({ ...values, [stage]: Number(e.target.value) })}
+												sx={{ width: 96 }}
+												slotProps={{
+													htmlInput: { min: 0, max: 100, "aria-label": STAGE_META[stage].label },
+													input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
+												}}
+											/>
+										) : (
+											<span>
+												<b>{info.values[stage]}%</b>{" "}
+												<Typography
+													variant="caption"
+													color={info.origin[stage] === "default" ? "warning.main" : "text.secondary"}
+												>
+													{ORIGIN_LABELS[info.origin[stage]]}
+												</Typography>
+											</span>
+										)}
+									</TableCell>
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</TableContainer>
 			<Typography variant="caption" color="text.secondary" component="p">
-				Usada na previsão ponderada (valor do negócio x chance da etapa).
+				Histórico: dos negócios ganhos ou declinados nos últimos {info.historyMonths} meses que chegaram à etapa,
+				quantos foram ganhos. A etapa precisa de pelo menos {info.minSamples} negócios encerrados ({enoughHistory} de{" "}
+				{STAGE_ORDER.length} etapas têm hoje); as demais usam o número genérico até ter dados.
 			</Typography>
-			<div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-				{STAGE_ORDER.map((stage) => (
-					<TextField
-						key={stage}
-						size="small"
-						type="number"
-						label={STAGE_META[stage].label}
-						value={values[stage]}
-						disabled={!editable}
-						onChange={(e) => setValues({ ...values, [stage]: Number(e.target.value) })}
-						slotProps={{ input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }}
-					/>
-				))}
-			</div>
 			{editable && (
 				<Button
 					size="small"
 					loading={isLoading}
 					onClick={async () => {
 						try {
-							await save(values).unwrap();
+							await save({ mode, ...(mode === "custom" ? { values } : {}) }).unwrap();
 							notify.success("Chances atualizadas");
 						} catch (err) {
 							notify.apiError(err);
 						}
 					}}
 				>
-					Salvar chances
+					Salvar
 				</Button>
 			)}
 		</Paper>
@@ -157,6 +264,7 @@ export function GoalsPage() {
 	const notify = useNotify();
 	const { isManager } = useAuth();
 	const [year, setYear] = useState(new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
+	const [metric, setMetric] = useState<Metric>("amount");
 	const { data, isLoading } = useGetGoalsQuery(year);
 	const { data: services } = useGetServicesQuery();
 	const { data: users } = useGetUsersQuery();
@@ -167,7 +275,13 @@ export function GoalsPage() {
 	const original = useMemo(
 		() =>
 			Object.fromEntries(
-				(data?.data.goals ?? []).map((g) => [keyOf(g.month.slice(0, 7), g.line, g.userId), String(g.amount)]),
+				(data?.data.goals ?? []).flatMap((g) => {
+					const month = g.month.slice(0, 7);
+					return [
+						[keyOf("amount", month, g.line, g.userId), g.amount ? String(g.amount) : ""],
+						[keyOf("count", month, g.line, g.userId), g.count ? String(g.count) : ""],
+					];
+				}),
 			),
 		[data],
 	);
@@ -190,17 +304,26 @@ export function GoalsPage() {
 	};
 
 	const handleSave = async () => {
-		const items = [...dirty].map((key) => {
-			const [month, line, userId] = key.split("|");
-			return { month, line, userId, amount: values[key] ? Number(values[key]) : null };
-		});
+		// Uma meta por mês/linha/executivo, com o valor e/ou a quantidade alterados
+		const cells = new Map<
+			string,
+			{ month: string; line: string; userId: string; amount?: number | null; count?: number | null }
+		>();
+		for (const key of dirty) {
+			const [m, month, line, userId] = key.split("|");
+			const cellKey = `${month}|${line}|${userId}`;
+			const cell = cells.get(cellKey) ?? { month, line, userId };
+			cell[m as Metric] = values[key] ? Number(values[key]) : null;
+			cells.set(cellKey, cell);
+		}
 		try {
-			await save({ items }).unwrap();
+			await save({ items: [...cells.values()] }).unwrap();
 			notify.success("Metas salvas");
 		} catch (err) {
 			notify.apiError(err);
 		}
 	};
+	const unit = metric === "amount" ? "R$" : "nº de negócios ganhos";
 
 	return (
 		<PageSimple
@@ -209,7 +332,7 @@ export function GoalsPage() {
 					<PageTitle
 						title="Metas"
 						icon={<Target size={18} />}
-						subInfo="Meta mensal por linha de serviço e por executivo"
+						subInfo="Meta mensal em reais e em quantidade de negócios, por linha de serviço e por executivo"
 					/>
 					<div className="flex items-center gap-2">
 						<IconButton aria-label="Ano anterior" onClick={() => setYear(year - 1)}>
@@ -232,18 +355,24 @@ export function GoalsPage() {
 					<LoadingContent />
 				) : (
 					<div className="space-y-4">
+						<Tabs value={metric} onChange={(_e, v: Metric) => setMetric(v)}>
+							<Tab value="amount" label="Meta em R$" />
+							<Tab value="count" label="Meta em nº de negócios" />
+						</Tabs>
 						<GoalTable
-							title="Por linha de serviço (R$)"
+							title={`Por linha de serviço (${unit})`}
 							rows={lineRows}
 							year={year}
+							metric={metric}
 							values={values}
 							onChange={handleChange}
 							editable={isManager}
 						/>
 						<GoalTable
-							title="Por executivo (R$)"
+							title={`Por executivo (${unit})`}
 							rows={userRows}
 							year={year}
+							metric={metric}
 							values={values}
 							onChange={handleChange}
 							editable={isManager}
