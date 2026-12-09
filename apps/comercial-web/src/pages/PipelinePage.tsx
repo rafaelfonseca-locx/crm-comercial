@@ -9,7 +9,7 @@ import { STAGE_META, STAGE_ORDER } from "@/features/deals/constants";
 import { useNotify } from "@/hooks/useNotify";
 import { useGetDealsQuery, useMoveDealStageMutation } from "@/store/api/endpoints";
 import type { DealListItem, DealStage } from "@/store/api/types";
-import { daysSince, formatCompactCurrency, formatRelativeDay } from "@/utils/formatters";
+import { daysSince, formatCompactCurrency, formatCurrency, formatRelativeDay } from "@/utils/formatters";
 import {
 	DndContext,
 	type DragEndEvent,
@@ -48,6 +48,9 @@ function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boo
 	const next = deal.activities[0];
 	const overdue = next && new Date(next.dueAt) < new Date();
 	const idleDays = daysSince(deal.stageChangedAt);
+	// Valor de base do cliente (success fee e % por faixa), mostrado junto com o valor do serviço
+	const base = deal.pricing?.baseValue;
+	const baseValue = typeof base === "number" || typeof base === "string" ? Number(base) || 0 : 0;
 	return (
 		<Box
 			className="rounded-lg border p-3 space-y-2 cursor-pointer select-none"
@@ -70,11 +73,23 @@ function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boo
 				</div>
 				<TemperatureDot value={deal.temperature} />
 			</div>
-			<div className="flex items-center justify-between gap-2">
-				<Typography variant="body2" className="font-bold">
-					{toNumber(deal.amount) ? formatCompactCurrency(toNumber(deal.amount)) : "Sem valor"}
-				</Typography>
-				<Typography variant="caption" color="text.secondary">
+			<div className="flex items-end justify-between gap-2">
+				<div className="min-w-0">
+					<Typography
+						variant="body2"
+						className="font-bold"
+						color={toNumber(deal.amount) ? "text.primary" : "warning.main"}
+						title="Valor do serviço (o que a LocX recebe)"
+					>
+						{toNumber(deal.amount) ? formatCurrency(toNumber(deal.amount)) : "Sem valor: preencha"}
+					</Typography>
+					{!!baseValue && (
+						<Typography variant="caption" color="text.secondary" component="div" title="Valor de base do cliente">
+							Base {formatCompactCurrency(baseValue)}
+						</Typography>
+					)}
+				</div>
+				<Typography variant="caption" color="text.secondary" className="whitespace-nowrap">
 					{formatMonth(deal.expectedMonth)}
 				</Typography>
 			</div>
@@ -136,7 +151,7 @@ function StageColumn({ stage, deals }: { stage: DealStage; deals: DealListItem[]
 						{deals.length}
 					</Box>
 				</div>
-				<Typography variant="caption" color="text.secondary" component="div" className="tabular-nums">
+				<Typography variant="body2" component="div" className="tabular-nums font-bold" title={formatCurrency(total)}>
 					{formatCompactCurrency(total)}
 				</Typography>
 			</div>

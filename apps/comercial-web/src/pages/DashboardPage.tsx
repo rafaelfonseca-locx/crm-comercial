@@ -9,6 +9,14 @@ import { SavedViewCard } from "@/features/charts/ViewPanel";
 import type { ExportTable } from "@/features/charts/export";
 import { categoricalColors } from "@/features/charts/palette";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
+import { ClientsView } from "@/features/dashboard/ClientsView";
+import {
+	ArrivalsBlock,
+	MeetingsSummary,
+	ProbabilityNotice,
+	StageMoneyTable,
+	YearDelta,
+} from "@/features/dashboard/blocks";
 import { StageChip, formatMonth } from "@/features/deals/components";
 import { DECLINE_LABELS, STAGE_META } from "@/features/deals/constants";
 import { MEETING_KIND_LABELS } from "@/features/deals/constants";
@@ -63,7 +71,7 @@ function Drill({ to, children }: { to: Record<string, string | undefined>; child
 	);
 }
 
-type View = "seller" | "manager" | "director" | "custom";
+type View = "seller" | "manager" | "director" | "clients" | "custom";
 
 /**
  * Cartão do painel. Com `exportRows`, ganha o botão Exportar (Excel, CSV, imagem do gráfico e PDF).
@@ -179,6 +187,7 @@ function SimpleList<T>({
 // ---------------------------------------------------------------- Vendedor
 
 function SellerView({ userId }: { userId?: string }) {
+	const { user } = useAuth();
 	const { data, isLoading } = useGetSellerDashboardQuery({ userId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
@@ -186,18 +195,55 @@ function SellerView({ userId }: { userId?: string }) {
 		<div className="flex flex-col gap-4">
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 				<Stat
-					label={`Ganho em ${formatMonth(d.month)}`}
+					label={`Ganho em ${formatMonth(d.month)} (R$)`}
 					value={formatCurrency(d.won)}
-					hint={d.goal > 0 ? <Progress value={d.won} goal={d.goal} /> : "Sem meta cadastrada"}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							{d.goal > 0 ? (
+								<>
+									<span>Meta {formatCurrency(d.goal)}</span>
+									<Progress value={d.won} goal={d.goal} />
+								</>
+							) : (
+								<span>Sem meta em R$ cadastrada</span>
+							)}
+							<YearDelta current={d.won} previous={d.lastYear.won} money label="mesmo mês do ano anterior" />
+						</div>
+					}
 				/>
-				<Stat label="Meta do mês" value={formatCurrency(d.goal)} />
 				<Stat
-					label="Previsão do mês"
-					value={formatCurrency(d.forecast)}
-					hint={`${d.forecastCount} negócio(s) com fechamento previsto`}
+					label="Negócios ganhos no mês"
+					value={d.goalCount > 0 ? `${d.wonCount} de ${d.goalCount}` : d.wonCount}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							{d.goalCount > 0 ? (
+								<Progress value={d.wonCount} goal={d.goalCount} />
+							) : (
+								<span>Sem meta de quantidade cadastrada</span>
+							)}
+							<YearDelta current={d.wonCount} previous={d.lastYear.wonCount} label="mesmo mês do ano anterior" />
+						</div>
+					}
 				/>
-				<Stat label="Em aberto" value={formatCurrency(d.openAmount)} hint={`${d.openCount} negócio(s)`} />
+				<Stat
+					label="Previsão do mês (ponderada)"
+					value={formatCurrency(d.forecast)}
+					hint={`${d.forecastCount} negócio(s) com fechamento previsto para o mês`}
+				/>
+				<Stat label="Em andamento (R$)" value={formatCurrency(d.openAmount)} hint={`${d.openCount} negócio(s)`} />
 			</div>
+			<ProbabilityNotice info={d.probabilities} />
+			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+				<Card title="Onde está o meu dinheiro (por etapa)">
+					<StageMoneyTable stages={d.byStage} ownerId={userId ?? user?.id} probabilities={d.probabilities} />
+				</Card>
+				<Card title={`Reuniões em ${formatMonth(d.month)}`}>
+					<MeetingsSummary stats={d.meetings} />
+				</Card>
+			</div>
+			<Card title="Chegada de leads por canal">
+				<ArrivalsBlock ownerId={userId ?? user?.id} />
+			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card
 					title={`Tarefas atrasadas (${d.tasks.overdue.length})`}
@@ -313,17 +359,57 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 				</TextField>
 			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
-				<Stat label="Negócios criados no período" value={d.cohort.created} />
-				<Stat label="Ganhos" value={<Drill to={{ status: "WON", ownerId, label: "Ganhos" }}>{d.cohort.won}</Drill>} />
 				<Stat
-					label="Declinados"
-					value={<Drill to={{ status: "DECLINED", ownerId, label: "Declinados" }}>{d.cohort.declined}</Drill>}
+					label="Negócios criados no período"
+					value={formatCurrency(d.cohort.createdAmount)}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							<span>{d.cohort.created} negócio(s)</span>
+							<YearDelta current={d.cohort.created} previous={d.cohortPrev.created} />
+						</div>
+					}
+				/>
+				<Stat
+					label="Ganhos (dos criados no período)"
+					value={<Drill to={{ status: "WON", ownerId, label: "Ganhos" }}>{formatCurrency(d.cohort.wonAmount)}</Drill>}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							<span>{d.cohort.won} negócio(s)</span>
+							<YearDelta current={d.cohort.wonAmount} previous={d.cohortPrev.wonAmount} money />
+						</div>
+					}
+				/>
+				<Stat
+					label="Declinados (dos criados no período)"
+					value={
+						<Drill to={{ status: "DECLINED", ownerId, label: "Declinados" }}>
+							{formatCurrency(d.cohort.declinedAmount)}
+						</Drill>
+					}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							<span>{d.cohort.declined} negócio(s)</span>
+							<YearDelta current={d.cohort.declined} previous={d.cohortPrev.declined} />
+						</div>
+					}
 				/>
 			</div>
+			<ProbabilityNotice info={d.probabilities} />
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+				<Card title="Dinheiro em cada etapa (e quanto está parado)">
+					<StageMoneyTable stages={d.funnel} ownerId={ownerId} probabilities={d.probabilities} />
+				</Card>
 				<PipelineCard funnel={d.funnel} ownerId={ownerId} />
+			</div>
+			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+				<Card title={`Reuniões nos últimos ${d.days} dias`}>
+					<MeetingsSummary stats={d.meetings} previous={d.meetingsPrev} />
+				</Card>
 				<ConversionFunnelCard conversion={d.conversion} days={d.days} />
 			</div>
+			<Card title="Chegada de leads por canal">
+				<ArrivalsBlock ownerId={ownerId} />
+			</Card>
 			<BottleneckCard conversion={d.conversion} avgDays={d.avgDaysInStage} funnel={d.funnel} stalled={d.stalled} />
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card
@@ -455,7 +541,9 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 					exportRows={() => ({
 						columns: [
 							{ key: "name", label: "Executivo" },
-							{ key: "total", label: "Total", type: "number" },
+							{ key: "total", label: "Marcadas", type: "number" },
+							{ key: "held", label: "Realizadas", type: "number" },
+							{ key: "notHeld", label: "Não realizadas", type: "number" },
 							{ key: "online", label: "Online", type: "number" },
 							{ key: "inPerson", label: "Presencial", type: "number" },
 							...Object.entries(MEETING_KIND_LABELS).map(([k, label]) => ({ key: k, label, type: "number" as const })),
@@ -464,6 +552,8 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 							...m.byKind,
 							name: m.user.name,
 							total: m.total,
+							held: m.held,
+							notHeld: m.notHeld,
 							online: m.online,
 							inPerson: m.inPerson,
 						})),
@@ -473,7 +563,8 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 						<TableHead>
 							<TableRow>
 								<TableCell>Executivo</TableCell>
-								<TableCell align="right">Total</TableCell>
+								<TableCell align="right">Marcadas</TableCell>
+								<TableCell align="right">Realizadas</TableCell>
 								<TableCell align="right">Online</TableCell>
 								<TableCell align="right">Presencial</TableCell>
 								<TableCell>Por tipo</TableCell>
@@ -489,6 +580,12 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 										</div>
 									</TableCell>
 									<TableCell align="right">{m.total}</TableCell>
+									<TableCell align="right">
+										{m.held}
+										{m.notHeld > 0 && (
+											<span className="text-red-600 dark:text-red-400 text-xs"> ({m.notHeld} não)</span>
+										)}
+									</TableCell>
 									<TableCell align="right">{m.online}</TableCell>
 									<TableCell align="right">{m.inPerson}</TableCell>
 									<TableCell className="text-xs">
@@ -775,20 +872,76 @@ function DirectorView() {
 			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 				<Stat
-					label="Ganho no ano"
-					value={formatCompactCurrency(d.totals.wonYear)}
-					hint={<Progress value={d.totals.wonYear} goal={d.totals.goalYear} />}
+					label={`Ganho em ${d.year} (R$)`}
+					value={formatCurrency(d.totals.wonYear)}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							{d.totals.goalYear > 0 && <span>Meta {formatCurrency(d.totals.goalYear)}</span>}
+							<Progress value={d.totals.wonYear} goal={d.totals.goalYear} />
+							<YearDelta
+								current={d.totals.wonYear}
+								previous={d.totals.wonPrevYtd}
+								money
+								label={`${d.year - 1} no mesmo período`}
+							/>
+						</div>
+					}
 				/>
 				<Stat
-					label={`Ganho em ${formatMonth(d.month)}`}
-					value={formatCompactCurrency(d.totals.wonMonth)}
-					hint={<Progress value={d.totals.wonMonth} goal={d.totals.goalMonth} />}
+					label={`Ganho em ${formatMonth(d.month)} (R$)`}
+					value={formatCurrency(d.totals.wonMonth)}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							{d.totals.goalMonth > 0 && <span>Meta {formatCurrency(d.totals.goalMonth)}</span>}
+							<Progress value={d.totals.wonMonth} goal={d.totals.goalMonth} />
+							<YearDelta
+								current={d.totals.wonMonth}
+								previous={d.totals.wonPrevMonth}
+								money
+								label={`mesmo mês de ${d.year - 1}`}
+							/>
+						</div>
+					}
 				/>
-				<Stat label="Pipeline em aberto" value={formatCompactCurrency(d.totals.pipeline)} />
-				<Stat label="Pipeline ponderado" value={formatCompactCurrency(d.totals.weightedPipeline)} />
+				<Stat
+					label={`Negócios ganhos em ${d.year}`}
+					value={
+						d.totals.goalCountYear ? `${d.totals.wonCountYear} de ${d.totals.goalCountYear}` : d.totals.wonCountYear
+					}
+					hint={
+						<div className="flex flex-col gap-0.5">
+							{d.totals.goalCountYear > 0 && <Progress value={d.totals.wonCountYear} goal={d.totals.goalCountYear} />}
+							<YearDelta
+								current={d.totals.wonCountYear}
+								previous={d.totals.wonCountPrevYtd}
+								label={`${d.year - 1} no mesmo período`}
+							/>
+							<span>Novos negócios no ano: {d.totals.createdYtd}</span>
+							<YearDelta
+								current={d.totals.createdYtd}
+								previous={d.totals.createdPrevYtd}
+								label={`${d.year - 1} no mesmo período`}
+							/>
+						</div>
+					}
+				/>
+				<Stat
+					label="Pipeline em andamento (R$)"
+					value={formatCurrency(d.totals.pipeline)}
+					hint={`Ponderado: ${formatCurrency(d.totals.weightedPipeline)}${d.probabilities.usesDefaults ? " (chance genérica)" : ""}`}
+				/>
+			</div>
+			<ProbabilityNotice info={d.probabilities} />
+			<GoalChartCard months={d.months} year={d.year} />
+			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+				<Card title="Dinheiro em cada etapa (e quanto está parado)">
+					<StageMoneyTable stages={d.byStage} probabilities={d.probabilities} />
+				</Card>
+				<Card title={`Reuniões em ${d.year} (até hoje)`}>
+					<MeetingsSummary stats={d.meetings} previous={d.meetingsPrev} />
+				</Card>
 			</div>
 			<CascadeCard />
-			<GoalChartCard months={d.months} year={d.year} />
 			<Card
 				title="Por linha de serviço"
 				exportRows={() => ({
@@ -799,6 +952,8 @@ function DirectorView() {
 						{ key: "forecastMonth", label: "Previsto mês", type: "currency" },
 						{ key: "goalYear", label: "Meta ano", type: "currency" },
 						{ key: "wonYear", label: "Ganho ano", type: "currency" },
+						{ key: "goalCountYear", label: "Meta ano (negócios)", type: "number" },
+						{ key: "wonCountYear", label: "Ganhos ano (negócios)", type: "number" },
 						{ key: "reach", label: "Atingimento ano", type: "percent" },
 						{ key: "pipeline", label: "Pipeline", type: "currency" },
 					],
@@ -816,6 +971,7 @@ function DirectorView() {
 								<TableCell align="right">Meta ano</TableCell>
 								<TableCell align="right">Ganho ano</TableCell>
 								<TableCell>Atingimento ano</TableCell>
+								<TableCell align="right">Negócios (ganhos/meta)</TableCell>
 								<TableCell align="right">Pipeline</TableCell>
 							</TableRow>
 						</TableHead>
@@ -830,6 +986,10 @@ function DirectorView() {
 									<TableCell align="right">{formatCompactCurrency(l.wonYear)}</TableCell>
 									<TableCell>
 										<Progress value={l.wonYear} goal={l.goalYear} />
+									</TableCell>
+									<TableCell align="right">
+										{l.wonCountYear}
+										{l.goalCountYear > 0 && <span className="opacity-60"> / {l.goalCountYear}</span>}
 									</TableCell>
 									<TableCell align="right">{formatCompactCurrency(l.pipeline)}</TableCell>
 								</TableRow>
@@ -1179,6 +1339,14 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 		valueFormatter: fmt,
 	};
 	const hasGoal = months.some((m) => m.goal > 0);
+	const prev = {
+		id: "prev",
+		label: `Ganho em ${year - 1}`,
+		data: months.map((m) => m.wonPrev),
+		color: palette[3],
+		valueFormatter: fmt,
+	};
+	const hasPrev = months.some((m) => m.wonPrev > 0);
 	const goal = {
 		id: "goal",
 		label: "Meta",
@@ -1188,7 +1356,7 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 	};
 	return (
 		<Card
-			title="Meta x realizado por mês"
+			title={`Meta x realizado por mês, comparado com ${year - 1}`}
 			exportRows={() => ({
 				columns: [
 					{ key: "month", label: "Mês" },
@@ -1196,6 +1364,9 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 					{ key: "won", label: "Ganho", type: "currency" },
 					{ key: "forecast", label: "Previsto (ponderado)", type: "currency" },
 					{ key: "reach", label: "Atingimento", type: "percent" },
+					{ key: "wonPrev", label: `Ganho em ${year - 1}`, type: "currency" },
+					{ key: "wonCount", label: "Negócios ganhos", type: "number" },
+					{ key: "goalCount", label: "Meta (negócios)", type: "number" },
 				],
 				rows: months.map((m) => ({ ...m, month: formatMonth(m.month), reach: m.goal ? m.won / m.goal : null })),
 			})}
@@ -1211,6 +1382,8 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 								<TableCell align="right">Ganho</TableCell>
 								<TableCell align="right">Previsto</TableCell>
 								<TableCell>Atingimento</TableCell>
+								<TableCell align="right">{year - 1}</TableCell>
+								<TableCell align="right">Negócios</TableCell>
 							</TableRow>
 						</TableHead>
 						<TableBody>
@@ -1222,6 +1395,11 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 									<TableCell align="right">{formatCompactCurrency(m.forecast)}</TableCell>
 									<TableCell>
 										<Progress value={m.won} goal={m.goal} />
+									</TableCell>
+									<TableCell align="right">{formatCompactCurrency(m.wonPrev)}</TableCell>
+									<TableCell align="right">
+										{m.wonCount}
+										{m.goalCount > 0 && <span className="opacity-60"> / {m.goalCount}</span>}
 									</TableCell>
 								</TableRow>
 							))}
@@ -1240,11 +1418,13 @@ function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; 
 										{ ...won, type: "bar", stack: "done" },
 										{ ...forecast, type: "bar", stack: "done" },
 										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
+										...(hasPrev ? [{ ...prev, type: "line" as const, curve: "linear" as const }] : []),
 									]
 								: [
 										{ ...won, type: "line" },
 										{ ...forecast, type: "line" },
 										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
+										...(hasPrev ? [{ ...prev, type: "line" as const, curve: "linear" as const }] : []),
 									]
 						}
 						margin={{ left: 72, top: 48, right: 16 }}
@@ -1350,7 +1530,7 @@ export function DashboardPage() {
 	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
 	const [userId, setUserId] = useState("");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
-	const current: View = isManager || view === "custom" ? view : "seller";
+	const current: View = isManager || view === "custom" || view === "clients" ? view : "seller";
 
 	return (
 		<PageSimple
@@ -1388,11 +1568,13 @@ export function DashboardPage() {
 						<Tab value="seller" label="Vendedor" />
 						{isManager && <Tab value="manager" label="Gestor" />}
 						{isManager && <Tab value="director" label="Diretoria" />}
+						<Tab value="clients" label="Clientes" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
 					{current === "seller" && <SellerView userId={userId || undefined} />}
 					{current === "manager" && <ManagerView ownerId={userId || undefined} />}
 					{current === "director" && <DirectorView />}
+					{current === "clients" && <ClientsView />}
 					{current === "custom" && <CustomView />}
 				</div>
 			}

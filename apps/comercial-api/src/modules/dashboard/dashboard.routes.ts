@@ -8,19 +8,23 @@ import {
 	localMonthKey,
 	localMonthRange,
 	localMonthStart,
+	localWeekKey,
 	localYearRange,
 	zonedParts,
 } from "../../lib/time.js";
 import { isManager } from "../../middlewares/auth.js";
 import { STAGE_ORDER } from "../deals/stage-rules.js";
-import { getStageProbabilities } from "../goals/goals.routes.js";
+import { getStageProbabilityInfo } from "../goals/goals.routes.js";
 import { objectionRanking } from "../playbook/playbook.routes.js";
 import { campaignAttribution } from "./attribution.js";
+import { leadChannel } from "./channels.js";
+import { clientInsights } from "./clients.js";
 import {
 	averageDaysInStage,
 	daysSince,
 	isStalled,
 	isWithoutContact,
+	meetingStats,
 	monthKey,
 	stageConversion,
 	weightedAmount,
@@ -55,6 +59,61 @@ type DealRow = Prisma.DealGetPayload<{ select: typeof dealSummary }>;
 const toPlain = (deal: DealRow) => ({ ...deal, amount: Number(deal.amount) });
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
+type PlainDeal = ReturnType<typeof toPlain>;
+type ProbabilityInfo = Awaited<ReturnType<typeof getStageProbabilityInfo>>;
+
+/** Resumo de como a previsão ponderada foi calculada, para o painel avisar quando os números são genéricos. */
+const probabilitySummary = (info: ProbabilityInfo) => ({
+	mode: info.mode,
+	usesDefaults: info.usesDefaults,
+	values: info.values,
+	origin: info.origin,
+});
+
+/** Dinheiro em andamento por etapa: total, ponderado e quanto está parado além do prazo da etapa. */
+function moneyByStage(deals: PlainDeal[], probabilities: Record<string, number>, now: Date) {
+	return STAGE_ORDER.map((stage) => {
+		const list = deals.filter((d) => d.stage === stage);
+		const stalled = list.filter((d) => isStalled(d, now));
+		return {
+			stage,
+			count: list.length,
+			amount: sum(list.map((d) => d.amount)),
+			weighted: sum(list.map((d) => weightedAmount(d, probabilities as never))),
+			probability: probabilities[stage],
+			stalledCount: stalled.length,
+			stalledAmount: sum(stalled.map((d) => d.amount)),
+		};
+	});
+}
+
+/** Reuniões com data no intervalo (registro sem data conta pela criação). */
+function loadMeetings(start: Date, end: Date, assigneeId?: string) {
+	return prisma.activity.findMany({
+		where: {
+			type: "MEETING",
+			...(assigneeId ? { assigneeId } : {}),
+			OR: [{ dueAt: { gte: start, lt: end } }, { dueAt: null, createdAt: { gte: start, lt: end } }],
+		},
+		select: {
+			assigneeId: true,
+			authorId: true,
+			dueAt: true,
+			createdAt: true,
+			completedAt: true,
+			meetingChannel: true,
+			meetingKind: true,
+		},
+	});
+}
+
+/** Mesmo instante um ano antes (comparação com o ano anterior). */
+const lastYear = (date: Date) => {
+	const d = new Date(date);
+	d.setUTCFullYear(d.getUTCFullYear() - 1);
+	return d;
+};
+
 function requireManagerView(user: Express.Request["user"]) {
 	if (!isManager(user)) throw new HttpError(403, "Painel disponível para gestores e diretoria");
 }
@@ -67,14 +126,25 @@ dashboardRouter.get("/seller", async (req, res) => {
 	const range = localMonthRange(month.getUTCFullYear(), month.getUTCMonth() + 1, tz);
 	const endOfToday = endOfLocalDay(now, tz);
 
-	const [probabilities, goal, open, wonThisMonth, tasks, proposals] = await Promise.all([
-		getStageProbabilities(),
-		prisma.goal.aggregate({ where: { month, userId }, _sum: { amount: true } }),
+	const [probabilityInfo, goal, open, wonThisMonth, wonLastYear, meetings, tasks, proposals] = await Promise.all([
+		getStageProbabilityInfo(),
+		prisma.goal.aggregate({ where: { month, userId }, _sum: { amount: true, count: true } }),
 		prisma.deal.findMany({ where: { ownerId: userId, status: "OPEN" }, select: dealSummary }),
 		prisma.deal.findMany({
 			where: { ownerId: userId, status: "WON", wonAt: { gte: range.start, lt: range.end } },
 			select: dealSummary,
 		}),
+		// Mesmo mês do ano anterior, até o mesmo dia
+		prisma.deal.aggregate({
+			where: {
+				ownerId: userId,
+				status: "WON",
+				wonAt: { gte: lastYear(range.start), lt: lastYear(now < range.end ? now : range.end) },
+			},
+			_sum: { amount: true },
+			_count: { _all: true },
+		}),
+		loadMeetings(range.start, range.end, userId),
 		prisma.activity.findMany({
 			where: { assigneeId: userId, completedAt: null, dueAt: { lte: endOfToday } },
 			include: {
@@ -99,13 +169,19 @@ dashboardRouter.get("/seller", async (req, res) => {
 			orderBy: { validUntil: "asc" },
 		}),
 	]);
+	const probabilities = probabilityInfo.values;
 	const deals = open.map(toPlain);
 	const thisMonth = deals.filter((d) => d.expectedMonth && monthKey(d.expectedMonth) === monthKey(month));
 	return ok(res, {
 		month: monthKey(month),
 		goal: Number(goal._sum.amount ?? 0),
+		goalCount: goal._sum.count ?? 0,
 		won: sum(wonThisMonth.map((d) => Number(d.amount))),
 		wonCount: wonThisMonth.length,
+		lastYear: { won: Number(wonLastYear._sum.amount ?? 0), wonCount: wonLastYear._count._all },
+		meetings: meetingStats(meetings, now),
+		byStage: moneyByStage(deals, probabilities, now),
+		probabilities: probabilitySummary(probabilityInfo),
 		forecast: sum(thisMonth.map((d) => weightedAmount(d, probabilities))),
 		forecastCount: thisMonth.length,
 		openAmount: sum(deals.map((d) => d.amount)),
@@ -130,13 +206,18 @@ dashboardRouter.get("/manager", async (req, res) => {
 	const since = new Date(now.getTime() - days * DAY);
 	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
 
-	const [probabilities, open, cohort, activities, users] = await Promise.all([
-		getStageProbabilities(),
+	const [probabilityInfo, open, cohort, activities, users] = await Promise.all([
+		getStageProbabilityInfo(),
 		prisma.deal.findMany({ where: { ...scope, status: "OPEN" }, select: dealSummary }),
 		// Negócios criados no período: base da conversão e do tempo por etapa
 		prisma.deal.findMany({
 			where: { ...scope, createdAt: { gte: since } },
-			select: { id: true, status: true, stageEvents: { select: { dealId: true, toStage: true, createdAt: true } } },
+			select: {
+				id: true,
+				status: true,
+				amount: true,
+				stageEvents: { select: { dealId: true, toStage: true, createdAt: true } },
+			},
 		}),
 		prisma.activity.groupBy({
 			by: ["authorId", "type"],
@@ -150,17 +231,16 @@ dashboardRouter.get("/manager", async (req, res) => {
 		}),
 		prisma.user.findMany({ where: { active: true }, select: { id: true, name: true, color: true } }),
 	]);
+	const probabilities = probabilityInfo.values;
 	const deals = open.map(toPlain);
 	const events = cohort.flatMap((d) => d.stageEvents);
-	const [meetings, sources, signature] = await Promise.all([
-		prisma.activity.groupBy({
-			by: ["assigneeId", "meetingChannel", "meetingKind"],
-			where: {
-				type: "MEETING",
-				dueAt: { gte: since, lte: now },
-				...(ownerId ? { assigneeId: ownerId } : {}),
-			},
-			_count: { _all: true },
+	const [meetings, meetingsPrev, previous, sources, signature] = await Promise.all([
+		loadMeetings(since, now, ownerId),
+		loadMeetings(lastYear(since), lastYear(now), ownerId),
+		// Mesmo período do ano anterior
+		prisma.deal.findMany({
+			where: { ...scope, createdAt: { gte: lastYear(since), lt: lastYear(now) } },
+			select: { status: true, amount: true },
 		}),
 		prisma.deal.groupBy({
 			by: ["source", "status"],
@@ -198,25 +278,29 @@ dashboardRouter.get("/manager", async (req, res) => {
 		_count: { _all: true },
 	});
 
+	const cohortSummary = (list: { status: string; amount: unknown }[]) => {
+		const of = (status?: string) => list.filter((d) => !status || d.status === status);
+		const total = (l: { amount: unknown }[]) => sum(l.map((d) => Number(d.amount)));
+		return {
+			created: list.length,
+			createdAmount: total(list),
+			won: of("WON").length,
+			wonAmount: total(of("WON")),
+			declined: of("DECLINED").length,
+			declinedAmount: total(of("DECLINED")),
+		};
+	};
+
 	return ok(res, {
 		days,
-		funnel: STAGE_ORDER.map((stage) => {
-			const list = deals.filter((d) => d.stage === stage);
-			return {
-				stage,
-				count: list.length,
-				amount: sum(list.map((d) => d.amount)),
-				weighted: sum(list.map((d) => weightedAmount(d, probabilities))),
-				probability: probabilities[stage],
-			};
-		}),
+		probabilities: probabilitySummary(probabilityInfo),
+		funnel: moneyByStage(deals, probabilities, now),
+		meetings: meetingStats(meetings, now),
+		meetingsPrev: meetingStats(meetingsPrev, lastYear(now)),
 		conversion: stageConversion(events, new Set(cohort.filter((d) => d.status === "WON").map((d) => d.id))),
 		avgDaysInStage: averageDaysInStage(events),
-		cohort: {
-			created: cohort.length,
-			won: cohort.filter((d) => d.status === "WON").length,
-			declined: cohort.filter((d) => d.status === "DECLINED").length,
-		},
+		cohort: cohortSummary(cohort),
+		cohortPrev: cohortSummary(previous),
 		stalled: deals
 			.filter((d) => isStalled(d, now))
 			.map((d) => ({ ...d, daysInStage: daysSince(d.stageChangedAt, now) }))
@@ -227,12 +311,13 @@ dashboardRouter.get("/manager", async (req, res) => {
 			.sort((a, b) => b.expectedMonthChanges - a.expectedMonthChanges),
 		meetingsByUser: users
 			.map((user) => {
-				const rows = meetings.filter((m) => m.assigneeId === user.id);
-				const count = (filter: (m: (typeof rows)[number]) => boolean) =>
-					sum(rows.filter(filter).map((m) => m._count._all));
+				const rows = meetings.filter((m) => (m.assigneeId ?? m.authorId) === user.id);
+				const count = (filter: (m: (typeof rows)[number]) => boolean) => rows.filter(filter).length;
 				return {
 					user,
 					total: count(() => true),
+					held: count((m) => !!m.completedAt),
+					notHeld: count((m) => !m.completedAt && (m.dueAt ?? m.createdAt) < now),
 					online: count((m) => m.meetingChannel === "ONLINE"),
 					inPerson: count((m) => m.meetingChannel === "IN_PERSON"),
 					byKind: Object.fromEntries(
@@ -296,47 +381,77 @@ dashboardRouter.get("/director", async (req, res) => {
 	const localYear = localYearRange(year, tz);
 	const currentMonth = year === thisYear ? localMonthKey(now, tz) : `${year}-12`;
 
-	const [probabilities, goals, won, open, declined, services] = await Promise.all([
-		getStageProbabilities(),
-		prisma.goal.findMany({ where: { month: { gte: yearStart, lt: yearEnd }, userId: "" } }),
-		prisma.deal.findMany({
-			where: { status: "WON", wonAt: { gte: localYear.start, lt: localYear.end } },
-			select: { ...dealSummary, wonAt: true },
-		}),
-		prisma.deal.findMany({ where: { status: "OPEN" }, select: dealSummary }),
-		prisma.deal.groupBy({
-			by: ["declineReason"],
-			where: { status: "DECLINED", closedAt: { gte: localYear.start, lt: localYear.end } },
-			_count: { _all: true },
-			_sum: { amount: true },
-		}),
-		prisma.service.findMany({ select: { line: true } }),
-	]);
+	const prevYear = localYearRange(year - 1, tz);
+	// Comparação justa no ano corrente: ano anterior até o mesmo dia
+	const prevUntil = year === thisYear ? lastYear(now) : prevYear.end;
+	const yearUntil = year === thisYear ? now : localYear.end;
+	const [probabilityInfo, goals, won, wonPrev, open, declined, services, meetings, meetingsPrev, created, createdPrev] =
+		await Promise.all([
+			getStageProbabilityInfo(),
+			prisma.goal.findMany({ where: { month: { gte: yearStart, lt: yearEnd }, userId: "" } }),
+			prisma.deal.findMany({
+				where: { status: "WON", wonAt: { gte: localYear.start, lt: localYear.end } },
+				select: { ...dealSummary, wonAt: true },
+			}),
+			prisma.deal.findMany({
+				where: { status: "WON", wonAt: { gte: prevYear.start, lt: prevYear.end } },
+				select: { amount: true, wonAt: true },
+			}),
+			prisma.deal.findMany({ where: { status: "OPEN" }, select: dealSummary }),
+			prisma.deal.groupBy({
+				by: ["declineReason"],
+				where: { status: "DECLINED", closedAt: { gte: localYear.start, lt: localYear.end } },
+				_count: { _all: true },
+				_sum: { amount: true },
+			}),
+			prisma.service.findMany({ select: { line: true } }),
+			loadMeetings(localYear.start, yearUntil),
+			loadMeetings(prevYear.start, prevUntil),
+			prisma.deal.count({ where: { createdAt: { gte: localYear.start, lt: yearUntil } } }),
+			prisma.deal.count({ where: { createdAt: { gte: prevYear.start, lt: prevUntil } } }),
+		]);
+	const probabilities = probabilityInfo.values;
+	const prevDeals = wonPrev.map((d) => ({ amount: Number(d.amount), wonAt: d.wonAt as Date }));
+	const prevYtd = prevDeals.filter((d) => d.wonAt < prevUntil);
+	const prevMonthKey = (m: string) => `${Number(m.slice(0, 4)) - 1}${m.slice(4)}`;
 	const wonDeals = won.map((d) => ({ ...toPlain(d), wonAt: d.wonAt }));
 	const openDeals = open.map(toPlain);
 	const lines = [...new Set([...services.map((s) => s.line), ...goals.map((g) => g.line).filter(Boolean)])];
-	const goalFor = (line: string | null, month?: string) =>
+	type GoalField = "amount" | "count";
+	const value = (g: (typeof goals)[number], field: GoalField) =>
+		field === "amount" ? Number(g.amount) : (g.count ?? 0);
+	const goalFor = (line: string | null, month?: string, field: GoalField = "amount") =>
 		sum(
 			goals
 				.filter((g) => (line === null ? true : g.line === line) && (!month || monthKey(g.month) === month))
-				.map((g) => Number(g.amount)),
+				.map((g) => value(g, field)),
 		);
 	// A meta total do mês é a meta sem linha; se não houver, soma as linhas
-	const totalGoal = (month?: string) => {
+	const totalGoal = (month?: string, field: GoalField = "amount") => {
 		const overall = sum(
-			goals.filter((g) => g.line === "" && (!month || monthKey(g.month) === month)).map((g) => Number(g.amount)),
+			goals.filter((g) => g.line === "" && (!month || monthKey(g.month) === month)).map((g) => value(g, field)),
 		);
-		return overall || goalFor(null, month);
+		return overall || goalFor(null, month, field);
 	};
+	const wonIn = (m: string) => wonDeals.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === m);
+	const prevIn = (m: string) => prevDeals.filter((d) => localMonthKey(d.wonAt, tz) === prevMonthKey(m));
 	const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(Date.UTC(year, i, 1))));
 
 	return ok(res, {
 		year,
 		month: currentMonth,
+		probabilities: probabilitySummary(probabilityInfo),
+		byStage: moneyByStage(openDeals, probabilities, now),
+		meetings: meetingStats(meetings, now),
+		meetingsPrev: meetingStats(meetingsPrev, prevUntil),
 		months: months.map((m) => ({
 			month: m,
 			goal: totalGoal(m),
-			won: sum(wonDeals.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === m).map((d) => d.amount)),
+			goalCount: totalGoal(m, "count"),
+			won: sum(wonIn(m).map((d) => d.amount)),
+			wonCount: wonIn(m).length,
+			wonPrev: sum(prevIn(m).map((d) => d.amount)),
+			wonCountPrev: prevIn(m).length,
 			forecast: sum(
 				openDeals
 					.filter((d) => d.expectedMonth && monthKey(d.expectedMonth) === m)
@@ -355,6 +470,8 @@ dashboardRouter.get("/director", async (req, res) => {
 					),
 					goalYear: goalFor(line),
 					wonYear: sum(lineWon.map((d) => d.amount)),
+					goalCountYear: goalFor(line, undefined, "count"),
+					wonCountYear: lineWon.length,
 					forecastMonth: sum(
 						lineOpen
 							.filter((d) => d.expectedMonth && monthKey(d.expectedMonth) === currentMonth)
@@ -368,9 +485,22 @@ dashboardRouter.get("/director", async (req, res) => {
 			goalYear: totalGoal(),
 			wonYear: sum(wonDeals.map((d) => d.amount)),
 			goalMonth: totalGoal(currentMonth),
-			wonMonth: sum(
-				wonDeals.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === currentMonth).map((d) => d.amount),
+			wonMonth: sum(wonIn(currentMonth).map((d) => d.amount)),
+			goalCountYear: totalGoal(undefined, "count"),
+			wonCountYear: wonDeals.length,
+			goalCountMonth: totalGoal(currentMonth, "count"),
+			wonCountMonth: wonIn(currentMonth).length,
+			// Ano anterior até o mesmo dia (ou o ano inteiro, se o ano escolhido já terminou)
+			wonPrevYtd: sum(prevYtd.map((d) => d.amount)),
+			wonCountPrevYtd: prevYtd.length,
+			wonPrevYear: sum(prevDeals.map((d) => d.amount)),
+			wonPrevMonth: sum(
+				prevIn(currentMonth)
+					.filter((d) => d.wonAt < prevUntil)
+					.map((d) => d.amount),
 			),
+			createdYtd: created,
+			createdPrevYtd: createdPrev,
 			pipeline: sum(openDeals.map((d) => d.amount)),
 			weightedPipeline: sum(openDeals.map((d) => weightedAmount(d, probabilities))),
 		},
@@ -443,5 +573,102 @@ dashboardRouter.get("/cascade", async (req, res) => {
 		// Dos negócios previstos para o mês, quantos foram empurrados para depois
 		postponementRate: expected.length ? postponedDeals.length / expected.length : null,
 		expectedInMonth: expected.length,
+	});
+});
+
+/**
+ * Chegadas de negócios por canal ao longo do tempo (semana ou mês), com o total do mesmo período do ano anterior.
+ * O canal junta origem, UTMs/RD/WhatsApp e as ferramentas do CRM (ver `leadChannel`).
+ */
+dashboardRouter.get("/arrivals", async (req, res) => {
+	const tz = env.APP_TIMEZONE;
+	const days = Math.min(Math.max(Number(req.query.days) || 90, 7), 730);
+	const group = req.query.group === "month" || days > 120 ? "month" : "week";
+	// Vendedor vê só os seus; gestor escolhe o executivo ou vê todos
+	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : req.user.id;
+	const now = new Date();
+	const since = new Date(now.getTime() - days * DAY);
+	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
+	const select = {
+		createdAt: true,
+		source: true,
+		eventId: true,
+		partnerId: true,
+		status: true,
+		amount: true,
+		touches: { select: { source: true, medium: true }, orderBy: { createdAt: "asc" }, take: 1 },
+	} satisfies Prisma.DealSelect;
+	const [deals, previous] = await Promise.all([
+		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: since } }, select }),
+		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: lastYear(since), lt: lastYear(now) } }, select }),
+	]);
+	const bucket = (date: Date) => (group === "month" ? localMonthKey(date, tz) : localWeekKey(date, tz));
+	const channelOf = (d: (typeof deals)[number]) => leadChannel({ ...d, touch: d.touches[0] ?? null });
+	const periods: string[] = [];
+	for (let t = since.getTime(); t <= now.getTime(); t += DAY) {
+		const key = bucket(new Date(t));
+		if (!periods.includes(key)) periods.push(key);
+	}
+	const rows = deals.map((d) => ({ period: bucket(d.createdAt), channel: channelOf(d), deal: d }));
+	const channels = [...new Set(rows.map((r) => r.channel))]
+		.map((channel) => {
+			const list = rows.filter((r) => r.channel === channel);
+			const won = list.filter((r) => r.deal.status === "WON");
+			return {
+				channel,
+				count: list.length,
+				amount: sum(list.map((r) => Number(r.deal.amount))),
+				won: won.length,
+				wonAmount: sum(won.map((r) => Number(r.deal.amount))),
+				previous: previous.filter((d) => channelOf(d) === channel).length,
+			};
+		})
+		.sort((a, b) => b.count - a.count);
+	return ok(res, {
+		days,
+		group,
+		periods: periods.map((period) => ({
+			period,
+			total: rows.filter((r) => r.period === period).length,
+			byChannel: Object.fromEntries(
+				channels.map((c) => [c.channel, rows.filter((r) => r.period === period && r.channel === c.channel).length]),
+			),
+		})),
+		channels,
+		total: deals.length,
+		previousTotal: previous.length,
+	});
+});
+
+/** Visão de clientes: serviços contratados, segmentos e qual serviço domina em cada mercado. */
+dashboardRouter.get("/clients", async (_req, res) => {
+	const [deals, health] = await Promise.all([
+		prisma.deal.findMany({
+			select: {
+				companyId: true,
+				status: true,
+				amount: true,
+				company: { select: { segment: true, customerSince: true } },
+				service: { select: { name: true } },
+			},
+		}),
+		prisma.company.groupBy({
+			by: ["health"],
+			where: { customerSince: { not: null } },
+			_count: { _all: true },
+		}),
+	]);
+	return ok(res, {
+		...clientInsights(
+			deals.map((d) => ({
+				companyId: d.companyId,
+				segment: d.company.segment,
+				service: d.service.name,
+				status: d.status,
+				amount: Number(d.amount),
+				isClient: !!d.company.customerSince,
+			})),
+		),
+		byHealth: health.map((h) => ({ health: h.health, count: h._count._all })),
 	});
 });

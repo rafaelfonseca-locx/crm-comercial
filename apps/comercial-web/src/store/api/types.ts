@@ -261,8 +261,82 @@ export type AppNotification = {
 	createdAt: string;
 };
 
-export type Goal = { id: string; month: string; line: string; userId: string; amount: number };
+export type Goal = { id: string; month: string; line: string; userId: string; amount: number; count: number };
 export type StageProbabilities = Record<DealStage, number>;
+export type ProbabilityMode = "default" | "historical" | "custom";
+export type StageProbabilityInfo = {
+	mode: ProbabilityMode;
+	values: StageProbabilities;
+	origin: Record<DealStage, ProbabilityMode>;
+	defaults: StageProbabilities;
+	history: { stage: DealStage; closed: number; won: number; rate: number | null }[];
+	minSamples: number;
+	historyMonths: number;
+	usesDefaults: boolean;
+	updatedAt: string | null;
+};
+export type ProbabilitySummary = Pick<StageProbabilityInfo, "mode" | "usesDefaults" | "values" | "origin">;
+export type MeetingStats = {
+	scheduled: number;
+	held: number;
+	notHeld: number;
+	upcoming: number;
+	online: number;
+	inPerson: number;
+	noChannel: number;
+	heldOnline: number;
+	heldInPerson: number;
+};
+export type StageMoney = {
+	stage: DealStage;
+	count: number;
+	amount: number;
+	weighted: number;
+	probability: number;
+	stalledCount: number;
+	stalledAmount: number;
+};
+export type CohortSummary = {
+	created: number;
+	createdAmount: number;
+	won: number;
+	wonAmount: number;
+	declined: number;
+	declinedAmount: number;
+};
+export type ClientsDashboard = {
+	totals: {
+		clients: number;
+		wonDeals: number;
+		amount: number;
+		avgTicket: number;
+		expansionDeals: number;
+		expansionAmount: number;
+	};
+	byService: { service: string; clients: number; deals: number; amount: number }[];
+	bySegment: {
+		segment: string;
+		clients: number;
+		wonDeals: number;
+		amount: number;
+		avgTicket: number;
+		winRate: number | null;
+		openDeals: number;
+		openAmount: number;
+		topServiceByDeals: string | null;
+		topServiceByAmount: string | null;
+		services: Record<string, { deals: number; amount: number }>;
+	}[];
+	byHealth: { health: CustomerHealth | null; count: number }[];
+};
+export type Arrivals = {
+	days: number;
+	group: "week" | "month";
+	periods: { period: string; total: number; byChannel: Record<string, number> }[];
+	channels: { channel: string; count: number; amount: number; won: number; wonAmount: number; previous: number }[];
+	total: number;
+	previousTotal: number;
+};
 
 export type DashboardDeal = {
 	id: number;
@@ -283,8 +357,13 @@ export type DashboardDeal = {
 export type SellerDashboard = {
 	month: string;
 	goal: number;
+	goalCount: number;
 	won: number;
 	wonCount: number;
+	lastYear: { won: number; wonCount: number };
+	meetings: MeetingStats;
+	byStage: StageMoney[];
+	probabilities: ProbabilitySummary;
 	forecast: number;
 	forecastCount: number;
 	openAmount: number;
@@ -307,6 +386,8 @@ export type ManagerDashboard = {
 	meetingsByUser: {
 		user: UserSummary;
 		total: number;
+		held: number;
+		notHeld: number;
 		online: number;
 		inPerson: number;
 		byKind: Record<string, number>;
@@ -335,10 +416,14 @@ export type ManagerDashboard = {
 		company: { name: string };
 		owner: UserSummary | null;
 	}[];
-	funnel: { stage: DealStage; count: number; amount: number; weighted: number; probability: number }[];
+	funnel: StageMoney[];
+	probabilities: ProbabilitySummary;
+	meetings: MeetingStats;
+	meetingsPrev: MeetingStats;
+	cohortPrev: CohortSummary;
 	conversion: { stage: DealStage; reached: number; advanced: number; rate: number | null }[];
 	avgDaysInStage: { stage: DealStage; days: number | null; samples: number }[];
-	cohort: { created: number; won: number; declined: number };
+	cohort: CohortSummary;
 	stalled: (DashboardDeal & { daysInStage: number })[];
 	postponed: DashboardDeal[];
 	activitiesByUser: {
@@ -356,13 +441,28 @@ export type ManagerDashboard = {
 export type DirectorDashboard = {
 	year: number;
 	month: string;
-	months: { month: string; goal: number; won: number; forecast: number }[];
+	probabilities: ProbabilitySummary;
+	byStage: StageMoney[];
+	meetings: MeetingStats;
+	meetingsPrev: MeetingStats;
+	months: {
+		month: string;
+		goal: number;
+		goalCount: number;
+		won: number;
+		wonCount: number;
+		wonPrev: number;
+		wonCountPrev: number;
+		forecast: number;
+	}[];
 	byLine: {
 		line: string;
 		goalMonth: number;
 		wonMonth: number;
 		goalYear: number;
 		wonYear: number;
+		goalCountYear: number;
+		wonCountYear: number;
 		forecastMonth: number;
 		pipeline: number;
 	}[];
@@ -373,6 +473,16 @@ export type DirectorDashboard = {
 		wonMonth: number;
 		pipeline: number;
 		weightedPipeline: number;
+		goalCountYear: number;
+		wonCountYear: number;
+		goalCountMonth: number;
+		wonCountMonth: number;
+		wonPrevYtd: number;
+		wonCountPrevYtd: number;
+		wonPrevYear: number;
+		wonPrevMonth: number;
+		createdYtd: number;
+		createdPrevYtd: number;
 	};
 	ranking: { user: UserSummary | null; amount: number; count: number }[];
 	declineReasons: { reason: DeclineReason | null; count: number; amount: number }[];
