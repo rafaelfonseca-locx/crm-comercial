@@ -29,6 +29,7 @@ import {
 	stageConversion,
 	weightedAmount,
 } from "./metrics.js";
+import { serviceInsights } from "./services.js";
 
 /**
  * Painéis prontos por público (M12, Fase 1):
@@ -670,5 +671,68 @@ dashboardRouter.get("/clients", async (_req, res) => {
 			})),
 		),
 		byHealth: health.map((h) => ({ health: h.health, count: h._count._all })),
+	});
+});
+
+/** Gestão por serviço no ano escolhido (ano corrente até hoje), com o mesmo período do ano anterior. */
+dashboardRouter.get("/services", async (req, res) => {
+	const tz = env.APP_TIMEZONE;
+	const now = new Date();
+	const thisYear = zonedParts(now, tz).year;
+	const year = Number(req.query.year) || thisYear;
+	const range = localYearRange(year, tz);
+	const prev = localYearRange(year - 1, tz);
+	const end = year === thisYear ? now : range.end;
+	const prevEnd = year === thisYear ? lastYear(now) : prev.end;
+	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : undefined;
+	const [probabilities, deals] = await Promise.all([
+		getStageProbabilityInfo(),
+		prisma.deal.findMany({
+			where: {
+				...(ownerId ? { ownerId } : {}),
+				OR: [
+					{ status: { in: ["OPEN", "STAND_BY"] } },
+					{ createdAt: { gte: prev.start } },
+					{ closedAt: { gte: prev.start } },
+				],
+			},
+			select: {
+				serviceId: true,
+				status: true,
+				stage: true,
+				amount: true,
+				createdAt: true,
+				wonAt: true,
+				closedAt: true,
+				declineReason: true,
+				service: { select: { name: true, line: true } },
+			},
+		}),
+	]);
+	const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(Date.UTC(year, i, 1))));
+	return ok(res, {
+		year,
+		probabilities: probabilitySummary(probabilities),
+		services: serviceInsights(
+			deals.map((d) => {
+				const amount = Number(d.amount);
+				return {
+					serviceId: d.serviceId,
+					service: d.service.name,
+					line: d.service.line,
+					status: d.status,
+					amount,
+					weighted: d.status === "OPEN" ? weightedAmount({ amount, stage: d.stage }, probabilities.values) : 0,
+					createdAt: d.createdAt,
+					wonAt: d.wonAt,
+					closedAt: d.closedAt,
+					declineReason: d.declineReason,
+				};
+			}),
+			{ start: range.start, end },
+			{ start: prev.start, end: prevEnd },
+			(date) => localMonthKey(date, tz),
+			months,
+		),
 	});
 });

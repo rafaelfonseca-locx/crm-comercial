@@ -24,6 +24,7 @@ import type {
 	ProposalStatus,
 	SellerDashboard,
 	Service,
+	ServicesDashboard,
 	StageEventItem,
 	StageProbabilities,
 	StageProbabilityInfo,
@@ -303,6 +304,10 @@ export const api = apiService.injectEndpoints({
 			query: () => "/dashboard/clients",
 			providesTags: ["Dashboard"],
 		}),
+		getServicesDashboard: build.query<ApiResponse<ServicesDashboard>, { year?: number; ownerId?: string }>({
+			query: (params) => ({ url: "/dashboard/services", params: cleanParams(params) }),
+			providesTags: ["Dashboard"],
+		}),
 		getGoals: build.query<ApiResponse<{ year: number; goals: Goal[] }>, number>({
 			query: (year) => ({ url: "/goals", params: { year } }),
 			providesTags: ["Goal"],
@@ -417,6 +422,7 @@ export const {
 	useGetStageProbabilitiesQuery,
 	useGetArrivalsQuery,
 	useGetClientsDashboardQuery,
+	useGetServicesDashboardQuery,
 	useSaveStageProbabilitiesMutation,
 	useGetNotificationsQuery,
 	useMarkNotificationsReadMutation,

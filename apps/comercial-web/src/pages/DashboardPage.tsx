@@ -10,6 +10,7 @@ import type { ExportTable } from "@/features/charts/export";
 import { categoricalColors } from "@/features/charts/palette";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { ClientsView } from "@/features/dashboard/ClientsView";
+import { ServicesView } from "@/features/dashboard/ServicesView";
 import {
 	ArrivalsBlock,
 	MeetingsSummary,
@@ -71,7 +72,7 @@ function Drill({ to, children }: { to: Record<string, string | undefined>; child
 	);
 }
 
-type View = "seller" | "manager" | "director" | "clients" | "custom";
+type View = "seller" | "manager" | "director" | "services" | "clients" | "custom";
 
 /**
  * Cartão do painel. Com `exportRows`, ganha o botão Exportar (Excel, CSV, imagem do gráfico e PDF).
@@ -1530,7 +1531,7 @@ export function DashboardPage() {
 	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
 	const [userId, setUserId] = useState("");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
-	const current: View = isManager || view === "custom" || view === "clients" ? view : "seller";
+	const current: View = isManager || ["custom", "clients", "services"].includes(view) ? view : "seller";
 
 	return (
 		<PageSimple
@@ -1541,7 +1542,7 @@ export function DashboardPage() {
 						icon={<LayoutDashboard size={18} />}
 						subInfo={user ? `Olá, ${user.name.split(" ")[0]}` : undefined}
 					/>
-					{isManager && (current === "seller" || current === "manager") && (
+					{isManager && (current === "seller" || current === "manager" || current === "services") && (
 						<TextField
 							select
 							size="small"
@@ -1568,12 +1569,14 @@ export function DashboardPage() {
 						<Tab value="seller" label="Vendedor" />
 						{isManager && <Tab value="manager" label="Gestor" />}
 						{isManager && <Tab value="director" label="Diretoria" />}
+						<Tab value="services" label="Serviços" />
 						<Tab value="clients" label="Clientes" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
 					{current === "seller" && <SellerView userId={userId || undefined} />}
 					{current === "manager" && <ManagerView ownerId={userId || undefined} />}
 					{current === "director" && <DirectorView />}
+					{current === "services" && <ServicesView ownerId={userId || undefined} />}
 					{current === "clients" && <ClientsView />}
 					{current === "custom" && <CustomView />}
 				</div>
