@@ -301,6 +301,34 @@ export type MeetingStats = {
 	noChannel: number;
 	heldOnline: number;
 	heldInPerson: number;
+	rescheduled?: number;
+};
+export type MeetingStatus = "held" | "notHeld" | "upcoming";
+export type MeetingsDashboard = {
+	period: string;
+	group: "week" | "month";
+	stats: MeetingStats;
+	previous: MeetingStats;
+	series: { period: string; scheduled: number; held: number; notHeld: number }[];
+	byUser: {
+		user: UserSummary;
+		scheduled: number;
+		held: number;
+		notHeld: number;
+		upcoming: number;
+		rescheduled: number;
+	}[];
+	items: {
+		id: number;
+		title: string;
+		date: string;
+		status: MeetingStatus;
+		channel: string | null;
+		kind: string | null;
+		rescheduledCount: number;
+		deal: { id: number; company: { name: string }; service: { name: string } } | null;
+		user: UserSummary | null;
+	}[];
 };
 export type StageMoney = {
 	stage: DealStage;
@@ -378,6 +406,7 @@ export type CycleDashboard = {
 	overall: CycleGroup | null;
 	byService: CycleGroup[];
 	byOwner: CycleGroup[];
+	bySegment: CycleGroup[];
 };
 export type Arrivals = {
 	days: number;
@@ -475,7 +504,7 @@ export type ManagerDashboard = {
 	conversion: { stage: DealStage; reached: number; advanced: number; rate: number | null }[];
 	avgDaysInStage: { stage: DealStage; days: number | null; samples: number }[];
 	cohort: CohortSummary;
-	stalled: (DashboardDeal & { daysInStage: number })[];
+	stalled: (DashboardDeal & { daysInStage: number; stalledLimit: number })[];
 	postponed: DashboardDeal[];
 	activitiesByUser: {
 		user: UserSummary;

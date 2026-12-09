@@ -301,6 +301,8 @@ export async function seedDemoHistory(prisma: PrismaClient) {
 										completedAt: meetingHeld ? meetingAt : null,
 										meetingChannel,
 										meetingKind: "PRESENTATION" as const,
+										// Cerca de 1 em 7 reuniões teve a data trocada (sem mexer na sequência aleatória)
+										rescheduledCount: Math.floor(meetingAt.getTime() / 3_600_000) % 7 === 0 ? 1 : 0,
 										durationMin: 60,
 										authorId: owner.id,
 										assigneeId: owner.id,
