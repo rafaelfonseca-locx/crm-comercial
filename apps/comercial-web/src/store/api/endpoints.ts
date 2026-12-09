@@ -10,6 +10,7 @@ import type {
 	CompanyListItem,
 	Contact,
 	CurrentUser,
+	CycleDashboard,
 	DealDetail,
 	DealListItem,
 	DealStage,
@@ -308,6 +309,10 @@ export const api = apiService.injectEndpoints({
 			query: (params) => ({ url: "/dashboard/services", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
+		getCycleDashboard: build.query<ApiResponse<CycleDashboard>, { days?: number; ownerId?: string }>({
+			query: (params) => ({ url: "/dashboard/cycle", params: cleanParams(params) }),
+			providesTags: ["Dashboard"],
+		}),
 		getGoals: build.query<ApiResponse<{ year: number; goals: Goal[] }>, number>({
 			query: (year) => ({ url: "/goals", params: { year } }),
 			providesTags: ["Goal"],
@@ -423,6 +428,7 @@ export const {
 	useGetArrivalsQuery,
 	useGetClientsDashboardQuery,
 	useGetServicesDashboardQuery,
+	useGetCycleDashboardQuery,
 	useSaveStageProbabilitiesMutation,
 	useGetNotificationsQuery,
 	useMarkNotificationsReadMutation,

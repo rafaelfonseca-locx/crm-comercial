@@ -5,12 +5,14 @@ import { type DealStage, PrismaClient, type Temperature } from "../generated/pri
 import { DEFAULT_SERVICES } from "../src/modules/catalog/catalog.defaults.js";
 import { computeAmount, parsePricing } from "../src/modules/catalog/pricing.js";
 import { DEFAULT_PLAYBOOK } from "../src/modules/playbook/playbook.defaults.js";
+import { seedDemoHistory } from "./demo-history.js";
 
 /**
  * Seed do CRM comercial.
  *   npm run comercial:db:seed                                   → catálogo de serviços (não altera o que já existe)
  *   npm run comercial:db:seed -- --admin email@locx.com.br "Nome" → cria o primeiro acesso (senha temporária na tela)
  *   npm run comercial:db:seed -- --exemplos                      → empresas e negócios fictícios para testar (banco vazio)
+ *   npm run comercial:db:seed -- --historico                     → dois anos de histórico fictício (painéis cheios; só teste)
  */
 
 const prisma = new PrismaClient();
@@ -371,6 +373,7 @@ async function main() {
 	await seedPlaybook();
 	await seedAdmin();
 	await seedExamples();
+	if (args.includes("--historico")) await seedDemoHistory(prisma);
 }
 
 main()

@@ -10,6 +10,7 @@ import type { ExportTable } from "@/features/charts/export";
 import { categoricalColors } from "@/features/charts/palette";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { ClientsView } from "@/features/dashboard/ClientsView";
+import { CycleView } from "@/features/dashboard/CycleView";
 import { ServicesView } from "@/features/dashboard/ServicesView";
 import {
 	ArrivalsBlock,
@@ -72,7 +73,7 @@ function Drill({ to, children }: { to: Record<string, string | undefined>; child
 	);
 }
 
-type View = "seller" | "manager" | "director" | "services" | "clients" | "custom";
+type View = "seller" | "manager" | "director" | "services" | "cycle" | "clients" | "custom";
 
 /**
  * Cartão do painel. Com `exportRows`, ganha o botão Exportar (Excel, CSV, imagem do gráfico e PDF).
@@ -1531,7 +1532,7 @@ export function DashboardPage() {
 	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
 	const [userId, setUserId] = useState("");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
-	const current: View = isManager || ["custom", "clients", "services"].includes(view) ? view : "seller";
+	const current: View = isManager || ["custom", "clients", "services", "cycle"].includes(view) ? view : "seller";
 
 	return (
 		<PageSimple
@@ -1542,25 +1543,26 @@ export function DashboardPage() {
 						icon={<LayoutDashboard size={18} />}
 						subInfo={user ? `Olá, ${user.name.split(" ")[0]}` : undefined}
 					/>
-					{isManager && (current === "seller" || current === "manager" || current === "services") && (
-						<TextField
-							select
-							size="small"
-							label="Executivo"
-							value={userId}
-							onChange={(e) => setUserId(e.target.value)}
-							className="w-52"
-						>
-							<MenuItem value="">{current === "seller" ? "Eu" : "Todos"}</MenuItem>
-							{(users?.data ?? [])
-								.filter((u) => u.active)
-								.map((u) => (
-									<MenuItem key={u.id} value={u.id}>
-										{u.name}
-									</MenuItem>
-								))}
-						</TextField>
-					)}
+					{isManager &&
+						(current === "seller" || current === "manager" || current === "services" || current === "cycle") && (
+							<TextField
+								select
+								size="small"
+								label="Executivo"
+								value={userId}
+								onChange={(e) => setUserId(e.target.value)}
+								className="w-52"
+							>
+								<MenuItem value="">{current === "seller" ? "Eu" : "Todos"}</MenuItem>
+								{(users?.data ?? [])
+									.filter((u) => u.active)
+									.map((u) => (
+										<MenuItem key={u.id} value={u.id}>
+											{u.name}
+										</MenuItem>
+									))}
+							</TextField>
+						)}
 				</PageHeader>
 			}
 			content={
@@ -1570,6 +1572,7 @@ export function DashboardPage() {
 						{isManager && <Tab value="manager" label="Gestor" />}
 						{isManager && <Tab value="director" label="Diretoria" />}
 						<Tab value="services" label="Serviços" />
+						<Tab value="cycle" label="Ciclo de venda" />
 						<Tab value="clients" label="Clientes" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
@@ -1577,6 +1580,7 @@ export function DashboardPage() {
 					{current === "manager" && <ManagerView ownerId={userId || undefined} />}
 					{current === "director" && <DirectorView />}
 					{current === "services" && <ServicesView ownerId={userId || undefined} />}
+					{current === "cycle" && <CycleView ownerId={userId || undefined} />}
 					{current === "clients" && <ClientsView />}
 					{current === "custom" && <CustomView />}
 				</div>

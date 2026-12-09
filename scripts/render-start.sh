@@ -19,7 +19,7 @@ case "$app" in
 comercial)
 	api=apps/comercial-api
 	export WEB_DIST_DIR="$PWD/apps/comercial-web/dist"
-	seed_args=(--admin "$email" "Rafael Fonseca" --exemplos)
+	seed_args=(--admin "$email" "Rafael Fonseca" --exemplos --historico)
 	;;
 re)
 	api=apps/api

@@ -19,6 +19,7 @@ import { objectionRanking } from "../playbook/playbook.routes.js";
 import { campaignAttribution } from "./attribution.js";
 import { leadChannel } from "./channels.js";
 import { clientInsights } from "./clients.js";
+import { cycleInsights } from "./cycle.js";
 import {
 	averageDaysInStage,
 	daysSince,
@@ -733,6 +734,39 @@ dashboardRouter.get("/services", async (req, res) => {
 			{ start: prev.start, end: prevEnd },
 			(date) => localMonthKey(date, tz),
 			months,
+		),
+	});
+});
+
+/** Lead time do ciclo de venda: negócios criados ou encerrados no período, por etapa, serviço e executivo. */
+dashboardRouter.get("/cycle", async (req, res) => {
+	const days = Math.min(Math.max(Number(req.query.days) || 365, 30), 1095);
+	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : undefined;
+	const since = new Date(Date.now() - days * DAY);
+	const deals = await prisma.deal.findMany({
+		where: { ...(ownerId ? { ownerId } : {}), OR: [{ createdAt: { gte: since } }, { closedAt: { gte: since } }] },
+		select: {
+			status: true,
+			createdAt: true,
+			wonAt: true,
+			closedAt: true,
+			service: { select: { name: true } },
+			owner: { select: { name: true } },
+			stageEvents: { select: { toStage: true, createdAt: true } },
+		},
+	});
+	return ok(res, {
+		days,
+		...cycleInsights(
+			deals.map((d) => ({
+				status: d.status,
+				createdAt: d.createdAt,
+				wonAt: d.wonAt,
+				closedAt: d.closedAt,
+				service: d.service.name,
+				owner: d.owner?.name ?? "Sem responsável",
+				events: d.stageEvents,
+			})),
 		),
 	});
 });

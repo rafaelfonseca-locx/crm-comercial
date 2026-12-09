@@ -350,6 +350,20 @@ export type ServiceRow = {
 	monthly: { month: string; won: number; amount: number }[];
 };
 export type ServicesDashboard = { year: number; probabilities: ProbabilitySummary; services: ServiceRow[] };
+export type CycleStats = { avg: number | null; median: number | null; samples: number };
+export type CycleGroup = {
+	name: string;
+	won: CycleStats;
+	lost: CycleStats;
+	byStage: Record<DealStage, CycleStats>;
+	slowestStage: DealStage | null;
+};
+export type CycleDashboard = {
+	days: number;
+	overall: CycleGroup | null;
+	byService: CycleGroup[];
+	byOwner: CycleGroup[];
+};
 export type Arrivals = {
 	days: number;
 	group: "week" | "month";
