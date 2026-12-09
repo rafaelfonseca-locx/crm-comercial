@@ -21,6 +21,7 @@ import Typography from "@mui/material/Typography";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { GoalVsActual } from "./GoalVsActual";
 import { ProbabilityNotice, YearDelta } from "./blocks";
 
 type Measure = "amount" | "avgTicket" | "winRate" | "avgCycleDays" | "openAmount";
@@ -133,16 +134,20 @@ function ServiceDetail({ s, year }: { s: ServiceRow; year: number }) {
  * Gestão por serviço: compara os serviços entre si (receita, ticket, conversão, ciclo e pipeline)
  * e abre cada um individualmente.
  */
-export function ServicesView({ ownerId }: { ownerId?: string }) {
+export function ServicesView({
+	ownerId,
+	serviceId,
+	serviceName,
+}: { ownerId?: string; serviceId?: number; serviceName?: string }) {
 	const [year, setYear] = useState(new Date().getFullYear());
 	const [measure, setMeasure] = usePersistentState<Measure>("comercial.services.measure", "amount");
 	const [chart, setChart] = usePersistentState<ViewChart>("comercial.services.chart", "hbars");
 	const [selected, setSelected] = useState<number | "">("");
-	const { data, isLoading } = useGetServicesDashboardQuery({ year, ownerId });
+	const { data, isLoading } = useGetServicesDashboardQuery({ year, ownerId, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	const rows = d.services;
-	const current = rows.find((s) => s.serviceId === selected) ?? rows[0];
+	const current = rows.find((s) => s.serviceId === (serviceId ?? selected)) ?? rows[0];
 	const values = rows.map((s) => ({ s, v: s[measure] })).filter((r): r is { s: ServiceRow; v: number } => r.v !== null);
 	const additive = measure === "amount" || measure === "openAmount";
 
@@ -157,6 +162,7 @@ export function ServicesView({ ownerId }: { ownerId?: string }) {
 					<ChevronRight size={18} />
 				</button>
 			</div>
+			<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
 			<Alert severity="info" variant="outlined">
 				Aqui está a <b>receita</b> de cada serviço, não o lucro. Para saber qual é mais <b>rentável</b>, falta o custo
 				de entrega de cada serviço (horas da equipe, terceiros, comissão de parceiros), que o CRM ainda não guarda.

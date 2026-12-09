@@ -123,6 +123,7 @@ function random(seed: number) {
 export async function seedDemoHistory(prisma: PrismaClient) {
 	if (await prisma.deal.findFirst({ where: { importRef: { startsWith: "demo-" } } })) {
 		console.info("Histórico fictício já existe.");
+		await seedServiceGoals(prisma);
 		return;
 	}
 	const rnd = random(20261209);
@@ -359,11 +360,43 @@ export async function seedDemoHistory(prisma: PrismaClient) {
 			];
 			for (const item of items)
 				await prisma.goal.upsert({
-					where: { month_line_userId: { month, line: "", userId: item.userId } },
+					where: { month_line_userId_serviceId: { month, line: "", userId: item.userId, serviceId: 0 } },
 					create: { month, line: "", ...item },
 					update: {},
 				});
 		}
 	}
+	await seedServiceGoals(prisma);
 	console.info(`Histórico fictício: ${created} negócios em ${companies.length} empresas, ${users.length} executivos.`);
+}
+
+/** Metas fictícias por serviço (R$ e quantidade), a partir do que cada serviço vendeu no histórico. */
+async function seedServiceGoals(prisma: PrismaClient) {
+	if (await prisma.goal.findFirst({ where: { serviceId: { gt: 0 } } })) return;
+	const won = await prisma.deal.findMany({
+		where: { importRef: { startsWith: "demo-" }, status: "WON" },
+		select: { serviceId: true, amount: true },
+	});
+	const year = new Date().getUTCFullYear();
+	let created = 0;
+	for (const serviceId of new Set(won.map((d) => d.serviceId))) {
+		const list = won.filter((d) => d.serviceId === serviceId);
+		// O histórico cobre dois anos: meta mensal = média mensal vendida + 15%
+		const monthlyAmount = Math.round(((list.reduce((a, d) => a + Number(d.amount), 0) / 24) * 1.15) / 1000) * 1000;
+		const monthlyCount = list.length / 24;
+		for (const y of [year - 1, year, year + 1])
+			for (let m = 0; m < 12; m++) {
+				const count = Math.round(monthlyCount * (m + 1)) - Math.round(monthlyCount * m);
+				await prisma.goal.create({
+					data: {
+						month: new Date(Date.UTC(y, m, 1)),
+						serviceId,
+						amount: monthlyAmount,
+						count: count || null,
+					},
+				});
+				created++;
+			}
+	}
+	console.info(`Metas fictícias por serviço: ${created}.`);
 }

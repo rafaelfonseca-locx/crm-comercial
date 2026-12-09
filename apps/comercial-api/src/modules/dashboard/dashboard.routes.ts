@@ -30,6 +30,7 @@ import {
 	stageConversion,
 	weightedAmount,
 } from "./metrics.js";
+import { requestedMonth, resolvePeriod } from "./period.js";
 import { serviceInsights } from "./services.js";
 
 /**
@@ -89,12 +90,16 @@ function moneyByStage(deals: PlainDeal[], probabilities: Record<string, number>,
 	});
 }
 
+/** Filtro de serviço do painel (vale para todos os gráficos da página). */
+const serviceOf = (req: { query: Record<string, unknown> }) => Number(req.query.serviceId) || undefined;
+
 /** Reuniões com data no intervalo (registro sem data conta pela criação). */
-function loadMeetings(start: Date, end: Date, assigneeId?: string) {
+function loadMeetings(start: Date, end: Date, assigneeId?: string, serviceId?: number) {
 	return prisma.activity.findMany({
 		where: {
 			type: "MEETING",
 			...(assigneeId ? { assigneeId } : {}),
+			...(serviceId ? { deal: { serviceId } } : {}),
 			OR: [{ dueAt: { gte: start, lt: end } }, { dueAt: null, createdAt: { gte: start, lt: end } }],
 		},
 		select: {
@@ -122,31 +127,34 @@ function requireManagerView(user: Express.Request["user"]) {
 
 dashboardRouter.get("/seller", async (req, res) => {
 	const userId = req.query.userId && isManager(req.user) ? String(req.query.userId) : req.user.id;
+	const serviceId = serviceOf(req);
 	const now = new Date();
 	const tz = env.APP_TIMEZONE;
-	const month = localMonthStart(now, tz);
-	const range = localMonthRange(month.getUTCFullYear(), month.getUTCMonth() + 1, tz);
+	const [monthYear, monthNumber] = requestedMonth(req.query.month, now, tz).split("-").map(Number);
+	const month = new Date(Date.UTC(monthYear, monthNumber - 1, 1));
+	const range = localMonthRange(monthYear, monthNumber, tz);
 	const endOfToday = endOfLocalDay(now, tz);
 
 	const [probabilityInfo, goal, open, wonThisMonth, wonLastYear, meetings, tasks, proposals] = await Promise.all([
 		getStageProbabilityInfo(),
-		prisma.goal.aggregate({ where: { month, userId }, _sum: { amount: true, count: true } }),
-		prisma.deal.findMany({ where: { ownerId: userId, status: "OPEN" }, select: dealSummary }),
+		prisma.goal.aggregate({ where: { month, userId, serviceId: serviceId ?? 0 }, _sum: { amount: true, count: true } }),
+		prisma.deal.findMany({ where: { ownerId: userId, serviceId, status: "OPEN" }, select: dealSummary }),
 		prisma.deal.findMany({
-			where: { ownerId: userId, status: "WON", wonAt: { gte: range.start, lt: range.end } },
+			where: { ownerId: userId, serviceId, status: "WON", wonAt: { gte: range.start, lt: range.end } },
 			select: dealSummary,
 		}),
 		// Mesmo mês do ano anterior, até o mesmo dia
 		prisma.deal.aggregate({
 			where: {
 				ownerId: userId,
+				serviceId,
 				status: "WON",
 				wonAt: { gte: lastYear(range.start), lt: lastYear(now < range.end ? now : range.end) },
 			},
 			_sum: { amount: true },
 			_count: { _all: true },
 		}),
-		loadMeetings(range.start, range.end, userId),
+		loadMeetings(range.start, range.end, userId, serviceId),
 		prisma.activity.findMany({
 			where: { assigneeId: userId, completedAt: null, dueAt: { lte: endOfToday } },
 			include: {
@@ -202,18 +210,19 @@ dashboardRouter.get("/seller", async (req, res) => {
 
 dashboardRouter.get("/manager", async (req, res) => {
 	requireManagerView(req.user);
-	const days = Math.min(Math.max(Number(req.query.days) || 90, 7), 730);
 	const ownerId = req.query.ownerId ? String(req.query.ownerId) : undefined;
+	const serviceId = serviceOf(req);
 	const now = new Date();
-	const since = new Date(now.getTime() - days * DAY);
-	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
+	const period = resolvePeriod(req.query.period ?? req.query.days, now, env.APP_TIMEZONE);
+	const { start: since, end: until, days } = period;
+	const scope: Prisma.DealWhereInput = { ...(ownerId ? { ownerId } : {}), ...(serviceId ? { serviceId } : {}) };
 
 	const [probabilityInfo, open, cohort, activities, users] = await Promise.all([
 		getStageProbabilityInfo(),
 		prisma.deal.findMany({ where: { ...scope, status: "OPEN" }, select: dealSummary }),
 		// Negócios criados no período: base da conversão e do tempo por etapa
 		prisma.deal.findMany({
-			where: { ...scope, createdAt: { gte: since } },
+			where: { ...scope, createdAt: { gte: since, lt: until } },
 			select: {
 				id: true,
 				status: true,
@@ -224,10 +233,11 @@ dashboardRouter.get("/manager", async (req, res) => {
 		prisma.activity.groupBy({
 			by: ["authorId", "type"],
 			where: {
-				createdAt: { gte: since },
+				createdAt: { gte: since, lt: until },
 				completedAt: { not: null },
 				type: { in: ["CALL", "EMAIL", "WHATSAPP", "MEETING", "FOLLOW_UP", "NOTE"] },
 				...(ownerId ? { authorId: ownerId } : {}),
+				...(serviceId ? { deal: { serviceId } } : {}),
 			},
 			_count: { _all: true },
 		}),
@@ -237,16 +247,16 @@ dashboardRouter.get("/manager", async (req, res) => {
 	const deals = open.map(toPlain);
 	const events = cohort.flatMap((d) => d.stageEvents);
 	const [meetings, meetingsPrev, previous, sources, signature] = await Promise.all([
-		loadMeetings(since, now, ownerId),
-		loadMeetings(lastYear(since), lastYear(now), ownerId),
+		loadMeetings(since, until, ownerId, serviceId),
+		loadMeetings(lastYear(since), lastYear(until), ownerId, serviceId),
 		// Mesmo período do ano anterior
 		prisma.deal.findMany({
-			where: { ...scope, createdAt: { gte: lastYear(since), lt: lastYear(now) } },
+			where: { ...scope, createdAt: { gte: lastYear(since), lt: lastYear(until) } },
 			select: { status: true, amount: true },
 		}),
 		prisma.deal.groupBy({
 			by: ["source", "status"],
-			where: { ...scope, createdAt: { gte: since } },
+			where: { ...scope, createdAt: { gte: since, lt: until } },
 			_count: { _all: true },
 			_sum: { amount: true },
 		}),
@@ -254,6 +264,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 			where: {
 				stage: { in: ["AWAITING_CLIENT", "AWAITING_LOCX", "CLAUSE_REVIEW", "INITIAL_REVIEW"] },
 				...(ownerId ? { ownerId } : {}),
+				...(serviceId ? { deal: { serviceId } } : {}),
 			},
 			select: {
 				id: true,
@@ -266,7 +277,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 		}),
 	]);
 	const touched = await prisma.deal.findMany({
-		where: { ...scope, createdAt: { gte: since } },
+		where: { ...scope, createdAt: { gte: since, lt: until } },
 		select: {
 			status: true,
 			amount: true,
@@ -276,7 +287,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 	const sourceNames = [...new Set(sources.map((r) => r.source ?? "Não informado"))];
 	const overdue = await prisma.activity.groupBy({
 		by: ["assigneeId"],
-		where: { completedAt: null, dueAt: { lt: now }, deal: { status: "OPEN" } },
+		where: { completedAt: null, dueAt: { lt: now }, deal: { status: "OPEN", serviceId } },
 		_count: { _all: true },
 	});
 
@@ -295,10 +306,11 @@ dashboardRouter.get("/manager", async (req, res) => {
 
 	return ok(res, {
 		days,
+		period: { key: period.key, start: since, end: until },
 		probabilities: probabilitySummary(probabilityInfo),
 		funnel: moneyByStage(deals, probabilities, now),
 		meetings: meetingStats(meetings, now),
-		meetingsPrev: meetingStats(meetingsPrev, lastYear(now)),
+		meetingsPrev: meetingStats(meetingsPrev, lastYear(until)),
 		conversion: stageConversion(events, new Set(cohort.filter((d) => d.status === "WON").map((d) => d.id))),
 		avgDaysInStage: averageDaysInStage(events),
 		cohort: cohortSummary(cohort),
@@ -381,36 +393,41 @@ dashboardRouter.get("/director", async (req, res) => {
 	const yearStart = new Date(Date.UTC(year, 0, 1));
 	const yearEnd = new Date(Date.UTC(year + 1, 0, 1));
 	const localYear = localYearRange(year, tz);
-	const currentMonth = year === thisYear ? localMonthKey(now, tz) : `${year}-12`;
+	const askedMonth =
+		typeof req.query.month === "string" && req.query.month.startsWith(`${year}-`) ? req.query.month : null;
+	const currentMonth = askedMonth ?? (year === thisYear ? localMonthKey(now, tz) : `${year}-12`);
 
 	const prevYear = localYearRange(year - 1, tz);
+	const serviceId = serviceOf(req);
 	// Comparação justa no ano corrente: ano anterior até o mesmo dia
 	const prevUntil = year === thisYear ? lastYear(now) : prevYear.end;
 	const yearUntil = year === thisYear ? now : localYear.end;
 	const [probabilityInfo, goals, won, wonPrev, open, declined, services, meetings, meetingsPrev, created, createdPrev] =
 		await Promise.all([
 			getStageProbabilityInfo(),
-			prisma.goal.findMany({ where: { month: { gte: yearStart, lt: yearEnd }, userId: "" } }),
+			prisma.goal.findMany({
+				where: { month: { gte: yearStart, lt: yearEnd }, userId: "", serviceId: serviceId ?? 0 },
+			}),
 			prisma.deal.findMany({
-				where: { status: "WON", wonAt: { gte: localYear.start, lt: localYear.end } },
+				where: { serviceId, status: "WON", wonAt: { gte: localYear.start, lt: localYear.end } },
 				select: { ...dealSummary, wonAt: true },
 			}),
 			prisma.deal.findMany({
-				where: { status: "WON", wonAt: { gte: prevYear.start, lt: prevYear.end } },
+				where: { serviceId, status: "WON", wonAt: { gte: prevYear.start, lt: prevYear.end } },
 				select: { amount: true, wonAt: true },
 			}),
-			prisma.deal.findMany({ where: { status: "OPEN" }, select: dealSummary }),
+			prisma.deal.findMany({ where: { serviceId, status: "OPEN" }, select: dealSummary }),
 			prisma.deal.groupBy({
 				by: ["declineReason"],
-				where: { status: "DECLINED", closedAt: { gte: localYear.start, lt: localYear.end } },
+				where: { serviceId, status: "DECLINED", closedAt: { gte: localYear.start, lt: localYear.end } },
 				_count: { _all: true },
 				_sum: { amount: true },
 			}),
 			prisma.service.findMany({ select: { line: true } }),
-			loadMeetings(localYear.start, yearUntil),
-			loadMeetings(prevYear.start, prevUntil),
-			prisma.deal.count({ where: { createdAt: { gte: localYear.start, lt: yearUntil } } }),
-			prisma.deal.count({ where: { createdAt: { gte: prevYear.start, lt: prevUntil } } }),
+			loadMeetings(localYear.start, yearUntil, undefined, serviceId),
+			loadMeetings(prevYear.start, prevUntil, undefined, serviceId),
+			prisma.deal.count({ where: { serviceId, createdAt: { gte: localYear.start, lt: yearUntil } } }),
+			prisma.deal.count({ where: { serviceId, createdAt: { gte: prevYear.start, lt: prevUntil } } }),
 		]);
 	const probabilities = probabilityInfo.values;
 	const prevDeals = wonPrev.map((d) => ({ amount: Number(d.amount), wonAt: d.wonAt as Date }));
@@ -535,7 +552,8 @@ dashboardRouter.get("/cascade", async (req, res) => {
 	const { start, end } = localMonthRange(y, m, tz);
 	const monthDate = new Date(Date.UTC(y, m - 1, 1));
 	const ownerId = req.query.ownerId ? String(req.query.ownerId) : undefined;
-	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
+	const serviceId = serviceOf(req);
+	const scope: Prisma.DealWhereInput = { ...(ownerId ? { ownerId } : {}), ...(serviceId ? { serviceId } : {}) };
 	const select = { id: true, amount: true } as const;
 	const [atStart, entered, won, lost, changes, expected] = await Promise.all([
 		prisma.deal.findMany({
@@ -584,13 +602,14 @@ dashboardRouter.get("/cascade", async (req, res) => {
  */
 dashboardRouter.get("/arrivals", async (req, res) => {
 	const tz = env.APP_TIMEZONE;
-	const days = Math.min(Math.max(Number(req.query.days) || 90, 7), 730);
+	const period = resolvePeriod(req.query.period ?? req.query.days, new Date(), tz);
+	const days = period.days;
 	const group = req.query.group === "month" || days > 120 ? "month" : "week";
 	// Vendedor vê só os seus; gestor escolhe o executivo ou vê todos
 	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : req.user.id;
-	const now = new Date();
-	const since = new Date(now.getTime() - days * DAY);
-	const scope: Prisma.DealWhereInput = ownerId ? { ownerId } : {};
+	const { start: since, end: now } = period;
+	const serviceId = serviceOf(req);
+	const scope: Prisma.DealWhereInput = { ...(ownerId ? { ownerId } : {}), ...(serviceId ? { serviceId } : {}) };
 	const select = {
 		createdAt: true,
 		source: true,
@@ -601,7 +620,7 @@ dashboardRouter.get("/arrivals", async (req, res) => {
 		touches: { select: { source: true, medium: true }, orderBy: { createdAt: "asc" }, take: 1 },
 	} satisfies Prisma.DealSelect;
 	const [deals, previous] = await Promise.all([
-		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: since } }, select }),
+		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: since, lt: now } }, select }),
 		prisma.deal.findMany({ where: { ...scope, createdAt: { gte: lastYear(since), lt: lastYear(now) } }, select }),
 	]);
 	const bucket = (date: Date) => (group === "month" ? localMonthKey(date, tz) : localWeekKey(date, tz));
@@ -628,6 +647,7 @@ dashboardRouter.get("/arrivals", async (req, res) => {
 		.sort((a, b) => b.count - a.count);
 	return ok(res, {
 		days,
+		period: period.key,
 		group,
 		periods: periods.map((period) => ({
 			period,
@@ -643,9 +663,11 @@ dashboardRouter.get("/arrivals", async (req, res) => {
 });
 
 /** Visão de clientes: serviços contratados, segmentos e qual serviço domina em cada mercado. */
-dashboardRouter.get("/clients", async (_req, res) => {
+dashboardRouter.get("/clients", async (req, res) => {
+	const serviceId = serviceOf(req);
 	const [deals, health] = await Promise.all([
 		prisma.deal.findMany({
+			where: { serviceId },
 			select: {
 				companyId: true,
 				status: true,
@@ -656,7 +678,7 @@ dashboardRouter.get("/clients", async (_req, res) => {
 		}),
 		prisma.company.groupBy({
 			by: ["health"],
-			where: { customerSince: { not: null } },
+			where: { customerSince: { not: null }, ...(serviceId ? { deals: { some: { serviceId, status: "WON" } } } : {}) },
 			_count: { _all: true },
 		}),
 	]);
@@ -691,6 +713,7 @@ dashboardRouter.get("/services", async (req, res) => {
 		prisma.deal.findMany({
 			where: {
 				...(ownerId ? { ownerId } : {}),
+				serviceId: serviceOf(req),
 				OR: [
 					{ status: { in: ["OPEN", "STAND_BY"] } },
 					{ createdAt: { gte: prev.start } },
@@ -740,11 +763,16 @@ dashboardRouter.get("/services", async (req, res) => {
 
 /** Lead time do ciclo de venda: negócios criados ou encerrados no período, por etapa, serviço e executivo. */
 dashboardRouter.get("/cycle", async (req, res) => {
-	const days = Math.min(Math.max(Number(req.query.days) || 365, 30), 1095);
+	const period = resolvePeriod(req.query.period ?? req.query.days ?? "365", new Date(), env.APP_TIMEZONE);
+	const days = period.days;
 	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : undefined;
-	const since = new Date(Date.now() - days * DAY);
+	const { start: since, end: until } = period;
 	const deals = await prisma.deal.findMany({
-		where: { ...(ownerId ? { ownerId } : {}), OR: [{ createdAt: { gte: since } }, { closedAt: { gte: since } }] },
+		where: {
+			...(ownerId ? { ownerId } : {}),
+			serviceId: serviceOf(req),
+			OR: [{ createdAt: { gte: since, lt: until } }, { closedAt: { gte: since, lt: until } }],
+		},
 		select: {
 			status: true,
 			createdAt: true,
@@ -769,4 +797,70 @@ dashboardRouter.get("/cycle", async (req, res) => {
 			})),
 		),
 	});
+});
+
+/**
+ * Meta x realizado mês a mês em vários anos (para comparar com anos anteriores), no total ou de um serviço.
+ * Sem serviço: meta total da empresa (ou a soma das linhas). Com serviço: a meta cadastrada para o serviço.
+ */
+dashboardRouter.get("/goal-history", async (req, res) => {
+	const tz = env.APP_TIMEZONE;
+	const thisYear = zonedParts(new Date(), tz).year;
+	const years = [
+		...new Set(
+			String(req.query.years ?? `${thisYear - 1},${thisYear}`)
+				.split(",")
+				.map(Number)
+				.filter((y) => y >= 2000 && y <= thisYear + 1),
+		),
+	]
+		.sort()
+		.slice(-6);
+	const serviceId = Number(req.query.serviceId) || 0;
+	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : undefined;
+	const rows = await Promise.all(
+		years.map(async (year) => {
+			const range = localYearRange(year, tz);
+			const [goals, won] = await Promise.all([
+				prisma.goal.findMany({
+					where: {
+						month: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+						userId: ownerId ?? "",
+						serviceId,
+					},
+				}),
+				prisma.deal.findMany({
+					where: {
+						status: "WON",
+						wonAt: { gte: range.start, lt: range.end },
+						...(serviceId ? { serviceId } : {}),
+						...(ownerId ? { ownerId } : {}),
+					},
+					select: { amount: true, wonAt: true },
+				}),
+			]);
+			const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(Date.UTC(year, i, 1))));
+			return {
+				year,
+				months: months.map((m) => {
+					const monthGoals = goals.filter((g) => monthKey(g.month) === m);
+					// Total: a meta sem linha vale; se não houver, soma as linhas
+					const pick = (field: "amount" | "count") => {
+						const value = (g: (typeof goals)[number]) => (field === "amount" ? Number(g.amount) : (g.count ?? 0));
+						const overall = sum(monthGoals.filter((g) => g.line === "").map(value));
+						return overall || sum(monthGoals.map(value));
+					};
+					const list = won.filter((d) => d.wonAt && localMonthKey(d.wonAt, tz) === m);
+					return {
+						month: m,
+						goal: pick("amount"),
+						goalCount: pick("count"),
+						won: sum(list.map((d) => Number(d.amount))),
+						wonCount: list.length,
+					};
+				}),
+			};
+		}),
+	);
+	return ok(res, { serviceId, years: rows });
 });

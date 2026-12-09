@@ -340,7 +340,7 @@ async function seedExamples() {
 		[owner.id, 250_000],
 	] as const) {
 		await prisma.goal.upsert({
-			where: { month_line_userId: { month: month(0), line: "", userId } },
+			where: { month_line_userId_serviceId: { month: month(0), line: "", userId, serviceId: 0 } },
 			create: { month: month(0), userId, amount },
 			update: {},
 		});

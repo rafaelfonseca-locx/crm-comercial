@@ -112,6 +112,7 @@ goalsRouter.put("/", requireManager, async (req, res) => {
 						month: monthSchema,
 						line: z.string().trim().max(60).default(""),
 						userId: z.string().default(""),
+						serviceId: z.coerce.number().int().min(0).default(0),
 						amount: z.coerce.number().min(0, "Meta não pode ser negativa").nullable().optional(),
 						count: z.coerce.number().int().min(0, "Meta não pode ser negativa").nullable().optional(),
 					}),
@@ -121,14 +122,14 @@ goalsRouter.put("/", requireManager, async (req, res) => {
 		req.body,
 	);
 	for (const item of items) {
-		const key = { month: item.month, line: item.line, userId: item.userId };
-		const current = await prisma.goal.findUnique({ where: { month_line_userId: key } });
+		const key = { month: item.month, line: item.line, userId: item.userId, serviceId: item.serviceId };
+		const current = await prisma.goal.findUnique({ where: { month_line_userId_serviceId: key } });
 		const amount = item.amount === undefined ? Number(current?.amount ?? 0) : (item.amount ?? 0);
 		const count = item.count === undefined ? (current?.count ?? 0) : (item.count ?? 0);
 		if (!amount && !count) await prisma.goal.deleteMany({ where: key });
 		else
 			await prisma.goal.upsert({
-				where: { month_line_userId: key },
+				where: { month_line_userId_serviceId: key },
 				create: { ...key, amount, count: count || null },
 				update: { amount, count: count || null },
 			});

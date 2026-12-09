@@ -11,6 +11,8 @@ import { categoricalColors } from "@/features/charts/palette";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { ClientsView } from "@/features/dashboard/ClientsView";
 import { CycleView } from "@/features/dashboard/CycleView";
+import { ForecastSimulator } from "@/features/dashboard/ForecastSimulator";
+import { GoalVsActual } from "@/features/dashboard/GoalVsActual";
 import { ServicesView } from "@/features/dashboard/ServicesView";
 import {
 	ArrivalsBlock,
@@ -19,6 +21,7 @@ import {
 	StageMoneyTable,
 	YearDelta,
 } from "@/features/dashboard/blocks";
+import { MonthPicker, PeriodPicker, periodLabel, recentMonths } from "@/features/dashboard/period";
 import { StageChip, formatMonth } from "@/features/deals/components";
 import { DECLINE_LABELS, STAGE_META } from "@/features/deals/constants";
 import { MEETING_KIND_LABELS } from "@/features/deals/constants";
@@ -29,11 +32,13 @@ import {
 	useGetDirectorDashboardQuery,
 	useGetManagerDashboardQuery,
 	useGetSellerDashboardQuery,
+	useGetServicesQuery,
 	useGetUsersQuery,
 } from "@/store/api/endpoints";
 import { useGetCascadeQuery, useGetSavedViewsQuery } from "@/store/api/growthApi";
-import type { DealStage, DirectorDashboard, ManagerDashboard, MeetingKind, ViewChart } from "@/store/api/types";
+import type { DealStage, ManagerDashboard, MeetingKind, ViewChart } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate } from "@/utils/formatters";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import Menu from "@mui/material/Menu";
@@ -49,15 +54,6 @@ import TableRow from "@mui/material/TableRow";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { BarPlot } from "@mui/x-charts/BarChart";
-import { ChartsAxisHighlight } from "@mui/x-charts/ChartsAxisHighlight";
-import { ChartsGrid } from "@mui/x-charts/ChartsGrid";
-import { ChartsLegend } from "@mui/x-charts/ChartsLegend";
-import { ChartsTooltip } from "@mui/x-charts/ChartsTooltip";
-import { ChartsXAxis } from "@mui/x-charts/ChartsXAxis";
-import { ChartsYAxis } from "@mui/x-charts/ChartsYAxis";
-import { LinePlot, MarkPlot } from "@mui/x-charts/LineChart";
-import { ResponsiveChartContainer } from "@mui/x-charts/ResponsiveChartContainer";
 import { AlertTriangle, ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
@@ -188,13 +184,17 @@ function SimpleList<T>({
 
 // ---------------------------------------------------------------- Vendedor
 
-function SellerView({ userId }: { userId?: string }) {
+function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number }) {
 	const { user } = useAuth();
-	const { data, isLoading } = useGetSellerDashboardQuery({ userId });
+	const [month, setMonth] = useState(recentMonths(1)[0]);
+	const { data, isLoading } = useGetSellerDashboardQuery({ userId, month, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	return (
 		<div className="flex flex-col gap-4">
+			<div className="flex justify-end">
+				<MonthPicker value={month} onChange={setMonth} />
+			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 				<Stat
 					label={`Ganho em ${formatMonth(d.month)} (R$)`}
@@ -235,6 +235,9 @@ function SellerView({ userId }: { userId?: string }) {
 				<Stat label="Em andamento (R$)" value={formatCurrency(d.openAmount)} hint={`${d.openCount} negócio(s)`} />
 			</div>
 			<ProbabilityNotice info={d.probabilities} />
+			<Card title="Simulador: quanto dá para fechar">
+				<ForecastSimulator stages={d.byStage} probabilities={d.probabilities} goal={d.goal} />
+			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card title="Onde está o meu dinheiro (por etapa)">
 					<StageMoneyTable stages={d.byStage} ownerId={userId ?? user?.id} probabilities={d.probabilities} />
@@ -244,7 +247,7 @@ function SellerView({ userId }: { userId?: string }) {
 				</Card>
 			</div>
 			<Card title="Chegada de leads por canal">
-				<ArrivalsBlock ownerId={userId ?? user?.id} />
+				<ArrivalsBlock ownerId={userId ?? user?.id} serviceId={serviceId} />
 			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card
@@ -337,28 +340,15 @@ function SellerView({ userId }: { userId?: string }) {
 
 // ---------------------------------------------------------------- Gestor
 
-function ManagerView({ ownerId }: { ownerId?: string }) {
-	const [days, setDays] = usePersistentState("comercial.dashboard.days", 90);
-	const { data, isLoading } = useGetManagerDashboardQuery({ days, ownerId });
+function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
+	const [period, setPeriod] = usePersistentState("comercial.dashboard.period", "90");
+	const { data, isLoading } = useGetManagerDashboardQuery({ period, ownerId, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-end">
-				<TextField
-					select
-					size="small"
-					label="Período"
-					value={days}
-					onChange={(e) => setDays(Number(e.target.value))}
-					className="w-44"
-				>
-					{[30, 60, 90, 180, 365].map((n) => (
-						<MenuItem key={n} value={n}>
-							Últimos {n} dias
-						</MenuItem>
-					))}
-				</TextField>
+				<PeriodPicker value={period} onChange={setPeriod} />
 			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
 				<Stat
@@ -397,6 +387,9 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 				/>
 			</div>
 			<ProbabilityNotice info={d.probabilities} />
+			<Card title="Simulador: quanto dá para fechar">
+				<ForecastSimulator stages={d.funnel} probabilities={d.probabilities} />
+			</Card>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card title="Dinheiro em cada etapa (e quanto está parado)">
 					<StageMoneyTable stages={d.funnel} ownerId={ownerId} probabilities={d.probabilities} />
@@ -404,13 +397,13 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 				<PipelineCard funnel={d.funnel} ownerId={ownerId} />
 			</div>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Card title={`Reuniões nos últimos ${d.days} dias`}>
+				<Card title={`Reuniões ${periodLabel(period)}`}>
 					<MeetingsSummary stats={d.meetings} previous={d.meetingsPrev} />
 				</Card>
-				<ConversionFunnelCard conversion={d.conversion} days={d.days} />
+				<ConversionFunnelCard conversion={d.conversion} label={periodLabel(period)} />
 			</div>
 			<Card title="Chegada de leads por canal">
-				<ArrivalsBlock ownerId={ownerId} />
+				<ArrivalsBlock ownerId={ownerId} serviceId={serviceId} />
 			</Card>
 			<BottleneckCard conversion={d.conversion} avgDays={d.avgDaysInStage} funnel={d.funnel} stalled={d.stalled} />
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
@@ -781,9 +774,9 @@ function ManagerView({ ownerId }: { ownerId?: string }) {
 // ---------------------------------------------------------------- Diretoria
 
 /** Cascata do pipeline no mês: início + entradas - ganhos - perdas - adiamentos = fim. */
-function CascadeCard() {
+function CascadeCard({ serviceId }: { serviceId?: number }) {
 	const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-	const { data } = useGetCascadeQuery({ month });
+	const { data } = useGetCascadeQuery({ month, serviceId });
 	const c = data?.data;
 	const steps = c
 		? [
@@ -856,9 +849,14 @@ function CascadeCard() {
 	);
 }
 
-function DirectorView() {
+function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceName?: string }) {
 	const [year, setYear] = useState(new Date().getFullYear());
-	const { data, isLoading } = useGetDirectorDashboardQuery({ year });
+	const [month, setMonth] = useState<string>("");
+	const { data, isLoading } = useGetDirectorDashboardQuery({
+		year,
+		month: month.startsWith(`${year}-`) ? month : undefined,
+		serviceId,
+	});
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	return (
@@ -871,6 +869,20 @@ function DirectorView() {
 				<button type="button" aria-label="Próximo ano" onClick={() => setYear(year + 1)} className="p-1">
 					<ChevronRight size={18} />
 				</button>
+				<TextField
+					select
+					size="small"
+					label="Mês"
+					value={d.month}
+					onChange={(e) => setMonth(e.target.value)}
+					className="w-36 ml-2"
+				>
+					{d.months.map((m) => (
+						<MenuItem key={m.month} value={m.month}>
+							{formatMonth(m.month)}
+						</MenuItem>
+					))}
+				</TextField>
 			</div>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 				<Stat
@@ -930,20 +942,19 @@ function DirectorView() {
 				<Stat
 					label="Pipeline em andamento (R$)"
 					value={formatCurrency(d.totals.pipeline)}
-					hint={`Ponderado: ${formatCurrency(d.totals.weightedPipeline)}${d.probabilities.usesDefaults ? " (chance genérica)" : ""}`}
+					hint="Valor dos negócios em andamento"
 				/>
 			</div>
-			<ProbabilityNotice info={d.probabilities} />
-			<GoalChartCard months={d.months} year={d.year} />
+			<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card title="Dinheiro em cada etapa (e quanto está parado)">
-					<StageMoneyTable stages={d.byStage} probabilities={d.probabilities} />
+					<StageMoneyTable stages={d.byStage} showWeighted={false} />
 				</Card>
 				<Card title={`Reuniões em ${d.year} (até hoje)`}>
 					<MeetingsSummary stats={d.meetings} previous={d.meetingsPrev} />
 				</Card>
 			</div>
-			<CascadeCard />
+			<CascadeCard serviceId={serviceId} />
 			<Card
 				title="Por linha de serviço"
 				exportRows={() => ({
@@ -951,7 +962,6 @@ function DirectorView() {
 						{ key: "line", label: "Linha" },
 						{ key: "goalMonth", label: "Meta mês", type: "currency" },
 						{ key: "wonMonth", label: "Ganho mês", type: "currency" },
-						{ key: "forecastMonth", label: "Previsto mês", type: "currency" },
 						{ key: "goalYear", label: "Meta ano", type: "currency" },
 						{ key: "wonYear", label: "Ganho ano", type: "currency" },
 						{ key: "goalCountYear", label: "Meta ano (negócios)", type: "number" },
@@ -969,7 +979,6 @@ function DirectorView() {
 								<TableCell>Linha</TableCell>
 								<TableCell align="right">Meta mês</TableCell>
 								<TableCell align="right">Ganho mês</TableCell>
-								<TableCell align="right">Previsto mês</TableCell>
 								<TableCell align="right">Meta ano</TableCell>
 								<TableCell align="right">Ganho ano</TableCell>
 								<TableCell>Atingimento ano</TableCell>
@@ -983,7 +992,6 @@ function DirectorView() {
 									<TableCell>{l.line}</TableCell>
 									<TableCell align="right">{formatCompactCurrency(l.goalMonth)}</TableCell>
 									<TableCell align="right">{formatCompactCurrency(l.wonMonth)}</TableCell>
-									<TableCell align="right">{formatCompactCurrency(l.forecastMonth)}</TableCell>
 									<TableCell align="right">{formatCompactCurrency(l.goalYear)}</TableCell>
 									<TableCell align="right">{formatCompactCurrency(l.wonYear)}</TableCell>
 									<TableCell>
@@ -1140,7 +1148,7 @@ function PipelineCard({ funnel, ownerId }: { funnel: ManagerDashboard["funnel"];
 }
 
 /** Funil de conversão do período: dos negócios criados, quantos chegaram a cada etapa e quantos viraram venda. */
-function ConversionFunnelCard({ conversion, days }: { conversion: ManagerDashboard["conversion"]; days: number }) {
+function ConversionFunnelCard({ conversion, label }: { conversion: ManagerDashboard["conversion"]; label: string }) {
 	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.conversionChart", "funnel");
 	const last = conversion[conversion.length - 1];
 	const groups = [
@@ -1150,7 +1158,7 @@ function ConversionFunnelCard({ conversion, days }: { conversion: ManagerDashboa
 	const first = groups[0]?.value ?? 0;
 	return (
 		<Card
-			title={`Funil de conversão (criados nos últimos ${days} dias)`}
+			title={`Funil de conversão (criados ${label})`}
 			exportRows={() => ({
 				columns: [
 					{ key: "label", label: "Etapa" },
@@ -1324,129 +1332,6 @@ function BottleneckCard({
 
 // ---------------------------------------------------------------- Gráficos da diretoria
 
-/** Meta x realizado por mês: colunas (ganho + previsto empilhados e meta em linha), linhas ou tabela. */
-function GoalChartCard({ months, year }: { months: DirectorDashboard["months"]; year: number }) {
-	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.goalChart", "bars");
-	const dark = useIsDarkMode();
-	const palette = categoricalColors(dark);
-	const labels = months.map((m) => formatMonth(m.month).slice(0, 3));
-	const fmt = (v: number | null) => (v === null ? "-" : formatCurrency(v));
-	const axis = (v: number) => formatCompactCurrency(v);
-	const won = { id: "won", label: "Ganho", data: months.map((m) => m.won), color: palette[5], valueFormatter: fmt };
-	const forecast = {
-		id: "forecast",
-		label: "Previsto (ponderado)",
-		data: months.map((m) => m.forecast),
-		color: palette[0],
-		valueFormatter: fmt,
-	};
-	const hasGoal = months.some((m) => m.goal > 0);
-	const prev = {
-		id: "prev",
-		label: `Ganho em ${year - 1}`,
-		data: months.map((m) => m.wonPrev),
-		color: palette[3],
-		valueFormatter: fmt,
-	};
-	const hasPrev = months.some((m) => m.wonPrev > 0);
-	const goal = {
-		id: "goal",
-		label: "Meta",
-		data: months.map((m) => m.goal),
-		color: dark ? "#efefef" : "#191919",
-		valueFormatter: fmt,
-	};
-	return (
-		<Card
-			title={`Meta x realizado por mês, comparado com ${year - 1}`}
-			exportRows={() => ({
-				columns: [
-					{ key: "month", label: "Mês" },
-					{ key: "goal", label: "Meta", type: "currency" },
-					{ key: "won", label: "Ganho", type: "currency" },
-					{ key: "forecast", label: "Previsto (ponderado)", type: "currency" },
-					{ key: "reach", label: "Atingimento", type: "percent" },
-					{ key: "wonPrev", label: `Ganho em ${year - 1}`, type: "currency" },
-					{ key: "wonCount", label: "Negócios ganhos", type: "number" },
-					{ key: "goalCount", label: "Meta (negócios)", type: "number" },
-				],
-				rows: months.map((m) => ({ ...m, month: formatMonth(m.month), reach: m.goal ? m.won / m.goal : null })),
-			})}
-			action={<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />}
-		>
-			{chart === "table" ? (
-				<TableContainer>
-					<Table size="small">
-						<TableHead>
-							<TableRow>
-								<TableCell>Mês</TableCell>
-								<TableCell align="right">Meta</TableCell>
-								<TableCell align="right">Ganho</TableCell>
-								<TableCell align="right">Previsto</TableCell>
-								<TableCell>Atingimento</TableCell>
-								<TableCell align="right">{year - 1}</TableCell>
-								<TableCell align="right">Negócios</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{months.map((m) => (
-								<TableRow key={m.month}>
-									<TableCell>{formatMonth(m.month)}</TableCell>
-									<TableCell align="right">{formatCompactCurrency(m.goal)}</TableCell>
-									<TableCell align="right">{formatCompactCurrency(m.won)}</TableCell>
-									<TableCell align="right">{formatCompactCurrency(m.forecast)}</TableCell>
-									<TableCell>
-										<Progress value={m.won} goal={m.goal} />
-									</TableCell>
-									<TableCell align="right">{formatCompactCurrency(m.wonPrev)}</TableCell>
-									<TableCell align="right">
-										{m.wonCount}
-										{m.goalCount > 0 && <span className="opacity-60"> / {m.goalCount}</span>}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</TableContainer>
-			) : (
-				<div className="h-72" aria-label={`Meta x realizado em ${year}`}>
-					<ResponsiveChartContainer
-						height={288}
-						xAxis={[{ id: "months", scaleType: chart === "bars" ? "band" : "point", data: labels }]}
-						yAxis={[{ id: "values", valueFormatter: axis }]}
-						series={
-							chart === "bars"
-								? [
-										{ ...won, type: "bar", stack: "done" },
-										{ ...forecast, type: "bar", stack: "done" },
-										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
-										...(hasPrev ? [{ ...prev, type: "line" as const, curve: "linear" as const }] : []),
-									]
-								: [
-										{ ...won, type: "line" },
-										{ ...forecast, type: "line" },
-										...(hasGoal ? [{ ...goal, type: "line" as const, curve: "linear" as const }] : []),
-										...(hasPrev ? [{ ...prev, type: "line" as const, curve: "linear" as const }] : []),
-									]
-						}
-						margin={{ left: 72, top: 48, right: 16 }}
-					>
-						<ChartsGrid horizontal />
-						<BarPlot borderRadius={4} />
-						<LinePlot />
-						<MarkPlot />
-						<ChartsXAxis axisId="months" />
-						<ChartsYAxis axisId="values" />
-						<ChartsAxisHighlight x={chart === "bars" ? "band" : "line"} />
-						<ChartsLegend />
-						<ChartsTooltip trigger="axis" />
-					</ResponsiveChartContainer>
-				</div>
-			)}
-		</Card>
-	);
-}
-
 // ---------------------------------------------------------------- Meus gráficos
 
 /**
@@ -1531,7 +1416,11 @@ export function DashboardPage() {
 	const { user, isManager } = useAuth();
 	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
 	const [userId, setUserId] = useState("");
+	const [serviceFilter, setServiceFilter] = usePersistentState<number | "">("comercial.dashboard.service", "");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
+	const { data: services } = useGetServicesQuery();
+	const serviceId = serviceFilter || undefined;
+	const serviceName = services?.data.services.find((s) => s.id === serviceId)?.name;
 	const current: View = isManager || ["custom", "clients", "services", "cycle"].includes(view) ? view : "seller";
 
 	return (
@@ -1543,6 +1432,25 @@ export function DashboardPage() {
 						icon={<LayoutDashboard size={18} />}
 						subInfo={user ? `Olá, ${user.name.split(" ")[0]}` : undefined}
 					/>
+					{current !== "custom" && (
+						<TextField
+							select
+							size="small"
+							label="Serviço (filtra a página)"
+							value={serviceFilter}
+							onChange={(e) => setServiceFilter(e.target.value === "" ? "" : Number(e.target.value))}
+							className="w-60"
+						>
+							<MenuItem value="">Todos os serviços</MenuItem>
+							{(services?.data.services ?? [])
+								.filter((s) => s.active)
+								.map((s) => (
+									<MenuItem key={s.id} value={s.id}>
+										{s.name}
+									</MenuItem>
+								))}
+						</TextField>
+					)}
 					{isManager &&
 						(current === "seller" || current === "manager" || current === "services" || current === "cycle") && (
 							<TextField
@@ -1576,12 +1484,19 @@ export function DashboardPage() {
 						<Tab value="clients" label="Clientes" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
-					{current === "seller" && <SellerView userId={userId || undefined} />}
-					{current === "manager" && <ManagerView ownerId={userId || undefined} />}
-					{current === "director" && <DirectorView />}
-					{current === "services" && <ServicesView ownerId={userId || undefined} />}
-					{current === "cycle" && <CycleView ownerId={userId || undefined} />}
-					{current === "clients" && <ClientsView />}
+					{serviceName && current !== "custom" && (
+						<Alert severity="info" variant="outlined" onClose={() => setServiceFilter("")}>
+							Mostrando só <b>{serviceName}</b> em todos os gráficos e cartões desta página.
+						</Alert>
+					)}
+					{current === "seller" && <SellerView userId={userId || undefined} serviceId={serviceId} />}
+					{current === "manager" && <ManagerView ownerId={userId || undefined} serviceId={serviceId} />}
+					{current === "director" && <DirectorView serviceId={serviceId} serviceName={serviceName} />}
+					{current === "services" && (
+						<ServicesView ownerId={userId || undefined} serviceId={serviceId} serviceName={serviceName} />
+					)}
+					{current === "cycle" && <CycleView ownerId={userId || undefined} serviceId={serviceId} />}
+					{current === "clients" && <ClientsView serviceId={serviceId} />}
 					{current === "custom" && <CustomView />}
 				</div>
 			}

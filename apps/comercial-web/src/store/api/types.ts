@@ -261,7 +261,22 @@ export type AppNotification = {
 	createdAt: string;
 };
 
-export type Goal = { id: string; month: string; line: string; userId: string; amount: number; count: number };
+export type Goal = {
+	id: string;
+	month: string;
+	line: string;
+	userId: string;
+	serviceId: number;
+	amount: number;
+	count: number;
+};
+export type GoalHistory = {
+	serviceId: number;
+	years: {
+		year: number;
+		months: { month: string; goal: number; goalCount: number; won: number; wonCount: number }[];
+	}[];
+};
 export type StageProbabilities = Record<DealStage, number>;
 export type ProbabilityMode = "default" | "historical" | "custom";
 export type StageProbabilityInfo = {
@@ -417,6 +432,7 @@ export type AgendaTask = Activity & { deal: { id: number; company: { name: strin
 
 export type ManagerDashboard = {
 	days: number;
+	period: { key: string; start: string; end: string };
 	objections: { label: string; count: number; resolved: number; lost: number }[];
 	meetingsByUser: {
 		user: UserSummary;

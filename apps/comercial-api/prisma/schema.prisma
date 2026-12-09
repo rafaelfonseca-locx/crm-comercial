@@ -399,10 +399,12 @@ model Goal {
   // Meta em reais e/ou em quantidade de negócios ganhos
   amount    Decimal  @default(0) @db.Decimal(14, 2)
   count     Int?
+  // Meta de um serviço do catálogo (0 = meta da linha, do executivo ou total)
+  serviceId Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([month, line, userId])
+  @@unique([month, line, userId, serviceId])
 }
 
 model Setting {

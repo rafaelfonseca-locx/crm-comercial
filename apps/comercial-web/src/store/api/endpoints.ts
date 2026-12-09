@@ -18,6 +18,7 @@ import type {
 	DeclineReason,
 	DirectorDashboard,
 	Goal,
+	GoalHistory,
 	ManagerDashboard,
 	PricingModelInfo,
 	ProbabilityMode,
@@ -285,33 +286,52 @@ export const api = apiService.injectEndpoints({
 		}),
 
 		// Painéis e metas
-		getSellerDashboard: build.query<ApiResponse<SellerDashboard>, { userId?: string }>({
+		getSellerDashboard: build.query<
+			ApiResponse<SellerDashboard>,
+			{ serviceId?: number; userId?: string; month?: string }
+		>({
 			query: (params) => ({ url: "/dashboard/seller", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getManagerDashboard: build.query<ApiResponse<ManagerDashboard>, { days?: number; ownerId?: string }>({
+		getManagerDashboard: build.query<
+			ApiResponse<ManagerDashboard>,
+			{ serviceId?: number; period?: string; ownerId?: string }
+		>({
 			query: (params) => ({ url: "/dashboard/manager", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getDirectorDashboard: build.query<ApiResponse<DirectorDashboard>, { year?: number }>({
+		getDirectorDashboard: build.query<
+			ApiResponse<DirectorDashboard>,
+			{ serviceId?: number; year?: number; month?: string }
+		>({
 			query: (params) => ({ url: "/dashboard/director", params: cleanParams(params) }),
 			providesTags: ["Dashboard", "Goal"],
 		}),
-		getArrivals: build.query<ApiResponse<Arrivals>, { days?: number; ownerId?: string }>({
+		getArrivals: build.query<ApiResponse<Arrivals>, { serviceId?: number; period?: string; ownerId?: string }>({
 			query: (params) => ({ url: "/dashboard/arrivals", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getClientsDashboard: build.query<ApiResponse<ClientsDashboard>, void>({
-			query: () => "/dashboard/clients",
+		getClientsDashboard: build.query<ApiResponse<ClientsDashboard>, { serviceId?: number }>({
+			query: (params) => ({ url: "/dashboard/clients", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getServicesDashboard: build.query<ApiResponse<ServicesDashboard>, { year?: number; ownerId?: string }>({
+		getServicesDashboard: build.query<
+			ApiResponse<ServicesDashboard>,
+			{ serviceId?: number; year?: number; ownerId?: string }
+		>({
 			query: (params) => ({ url: "/dashboard/services", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getCycleDashboard: build.query<ApiResponse<CycleDashboard>, { days?: number; ownerId?: string }>({
+		getCycleDashboard: build.query<
+			ApiResponse<CycleDashboard>,
+			{ serviceId?: number; period?: string; ownerId?: string }
+		>({
 			query: (params) => ({ url: "/dashboard/cycle", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
+		}),
+		getGoalHistory: build.query<ApiResponse<GoalHistory>, { years: string; serviceId?: number; ownerId?: string }>({
+			query: (params) => ({ url: "/dashboard/goal-history", params: cleanParams(params) }),
+			providesTags: ["Dashboard", "Goal"],
 		}),
 		getGoals: build.query<ApiResponse<{ year: number; goals: Goal[] }>, number>({
 			query: (year) => ({ url: "/goals", params: { year } }),
@@ -324,6 +344,7 @@ export const api = apiService.injectEndpoints({
 					month: string;
 					line: string;
 					userId: string;
+					serviceId?: number;
 					amount?: number | null;
 					count?: number | null;
 				}[];
@@ -429,6 +450,7 @@ export const {
 	useGetClientsDashboardQuery,
 	useGetServicesDashboardQuery,
 	useGetCycleDashboardQuery,
+	useGetGoalHistoryQuery,
 	useSaveStageProbabilitiesMutation,
 	useGetNotificationsQuery,
 	useMarkNotificationsReadMutation,

@@ -34,9 +34,10 @@ import { useEffect, useMemo, useState } from "react";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 type Metric = "amount" | "count";
-const keyOf = (metric: Metric, month: string, line: string, userId: string) => `${metric}|${month}|${line}|${userId}`;
+const keyOf = (metric: Metric, month: string, line: string, userId: string, serviceId = 0) =>
+	`${metric}|${month}|${line}|${userId}|${serviceId}`;
 
-type Row = { label: string; line: string; userId: string };
+type Row = { label: string; line: string; userId: string; serviceId?: number };
 
 function GoalTable({
 	title,
@@ -77,14 +78,14 @@ function GoalTable({
 					<TableBody>
 						{rows.map((row) => {
 							const total = months.reduce(
-								(acc, m) => acc + (Number(values[keyOf(metric, m, row.line, row.userId)]) || 0),
+								(acc, m) => acc + (Number(values[keyOf(metric, m, row.line, row.userId, row.serviceId)]) || 0),
 								0,
 							);
 							return (
-								<TableRow key={`${row.line}-${row.userId}`}>
+								<TableRow key={`${row.line}-${row.userId}-${row.serviceId ?? 0}`}>
 									<TableCell className="font-semibold">{row.label}</TableCell>
 									{months.map((m) => {
-										const key = keyOf(metric, m, row.line, row.userId);
+										const key = keyOf(metric, m, row.line, row.userId, row.serviceId);
 										return (
 											<TableCell key={m} sx={{ px: 0.5 }}>
 												<TextField
@@ -278,8 +279,8 @@ export function GoalsPage() {
 				(data?.data.goals ?? []).flatMap((g) => {
 					const month = g.month.slice(0, 7);
 					return [
-						[keyOf("amount", month, g.line, g.userId), g.amount ? String(g.amount) : ""],
-						[keyOf("count", month, g.line, g.userId), g.count ? String(g.count) : ""],
+						[keyOf("amount", month, g.line, g.userId, g.serviceId), g.amount ? String(g.amount) : ""],
+						[keyOf("count", month, g.line, g.userId, g.serviceId), g.count ? String(g.count) : ""],
 					];
 				}),
 			),
@@ -294,6 +295,9 @@ export function GoalsPage() {
 		{ label: "Total da empresa", line: "", userId: "" },
 		...(services?.data.lines ?? []).map((line) => ({ label: line, line, userId: "" })),
 	];
+	const serviceRows: Row[] = (services?.data.services ?? [])
+		.filter((sv) => sv.active)
+		.map((sv) => ({ label: sv.name, line: "", userId: "", serviceId: sv.id }));
 	const userRows: Row[] = (users?.data ?? [])
 		.filter((u) => ["EXECUTIVE", "SDR", "MANAGER", "DIRECTOR"].includes(u.role))
 		.map((u) => ({ label: u.name, line: "", userId: u.id }));
@@ -307,12 +311,19 @@ export function GoalsPage() {
 		// Uma meta por mês/linha/executivo, com o valor e/ou a quantidade alterados
 		const cells = new Map<
 			string,
-			{ month: string; line: string; userId: string; amount?: number | null; count?: number | null }
+			{
+				month: string;
+				line: string;
+				userId: string;
+				serviceId: number;
+				amount?: number | null;
+				count?: number | null;
+			}
 		>();
 		for (const key of dirty) {
-			const [m, month, line, userId] = key.split("|");
-			const cellKey = `${month}|${line}|${userId}`;
-			const cell = cells.get(cellKey) ?? { month, line, userId };
+			const [m, month, line, userId, serviceId] = key.split("|");
+			const cellKey = `${month}|${line}|${userId}|${serviceId}`;
+			const cell = cells.get(cellKey) ?? { month, line, userId, serviceId: Number(serviceId) || 0 };
 			cell[m as Metric] = values[key] ? Number(values[key]) : null;
 			cells.set(cellKey, cell);
 		}
@@ -332,7 +343,7 @@ export function GoalsPage() {
 					<PageTitle
 						title="Metas"
 						icon={<Target size={18} />}
-						subInfo="Meta mensal em reais e em quantidade de negócios, por linha de serviço e por executivo"
+						subInfo="Meta mensal em reais e em quantidade de negócios, por linha, por serviço e por executivo"
 					/>
 					<div className="flex items-center gap-2">
 						<IconButton aria-label="Ano anterior" onClick={() => setYear(year - 1)}>
@@ -362,6 +373,15 @@ export function GoalsPage() {
 						<GoalTable
 							title={`Por linha de serviço (${unit})`}
 							rows={lineRows}
+							year={year}
+							metric={metric}
+							values={values}
+							onChange={handleChange}
+							editable={isManager}
+						/>
+						<GoalTable
+							title={`Por serviço (${unit})`}
+							rows={serviceRows}
 							year={year}
 							metric={metric}
 							values={values}
