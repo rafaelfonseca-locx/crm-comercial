@@ -4,8 +4,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { SavedViewCard } from "@/features/charts/ViewPanel";
 import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
-import { ClientsView } from "@/features/dashboard/ClientsView";
-import { CycleView } from "@/features/dashboard/CycleView";
+import { ClientsSection } from "@/features/dashboard/ClientsView";
+import { LeadTimeCard } from "@/features/dashboard/CycleView";
 import { ForecastSimulator } from "@/features/dashboard/ForecastSimulator";
 import { GoalVsActual } from "@/features/dashboard/GoalVsActual";
 import { MeetingsCard } from "@/features/dashboard/MeetingsCard";
@@ -50,7 +50,7 @@ import { ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-type View = "seller" | "manager" | "director" | "services" | "cycle" | "clients" | "custom";
+type View = "seller" | "manager" | "director" | "services" | "custom";
 
 // ---------------------------------------------------------------- Vendedor
 
@@ -217,11 +217,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 
 // ---------------------------------------------------------------- Gestor
 
-function ManagerView({
-	ownerId,
-	serviceId,
-	onOpenCycle,
-}: { ownerId?: string; serviceId?: number; onOpenCycle: () => void }) {
+function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.dashboard.period", "90");
 	const { data, isLoading } = useGetManagerDashboardQuery({ period, ownerId, serviceId });
 	const d = data?.data;
@@ -292,7 +288,8 @@ function ManagerView({
 				<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
 				<StalledCard stalled={d.stalled} stages={d.funnel} ownerId={ownerId} />
 			</div>
-			<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} onOpenCycle={onOpenCycle} />
+			<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
+			<LeadTimeCard ownerId={ownerId} serviceId={serviceId} />
 			<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
 			<Card title="Chegada de leads por canal">
 				<ArrivalsBlock ownerId={ownerId} serviceId={serviceId} />
@@ -431,6 +428,7 @@ function ManagerView({
 					</Card>
 				)}
 			</div>
+			<ClientsSection serviceId={serviceId} />
 		</div>
 	);
 }
@@ -688,6 +686,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				<PipelineStagesCard stages={d.byStage} />
 			</div>
 			<CascadeCard serviceId={serviceId} />
+			<LeadTimeCard serviceId={serviceId} />
 			<MeetingsCard period={`year:${d.year}`} label={`em ${d.year}`} serviceId={serviceId} />
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 				<Card
@@ -842,7 +841,9 @@ export function DashboardPage() {
 	const { data: services } = useGetServicesQuery();
 	const serviceId = serviceFilter || undefined;
 	const serviceName = services?.data.services.find((s) => s.id === serviceId)?.name;
-	const current: View = isManager || ["custom", "clients", "services", "cycle"].includes(view) ? view : "seller";
+	const known: View[] = ["seller", "manager", "director", "services", "custom"];
+	const valid = known.includes(view) ? view : "manager";
+	const current: View = isManager || ["custom", "services"].includes(valid) ? valid : "seller";
 
 	return (
 		<PageSimple
@@ -872,26 +873,25 @@ export function DashboardPage() {
 								))}
 						</TextField>
 					)}
-					{isManager &&
-						(current === "seller" || current === "manager" || current === "services" || current === "cycle") && (
-							<TextField
-								select
-								size="small"
-								label="Executivo"
-								value={userId}
-								onChange={(e) => setUserId(e.target.value)}
-								className="w-52"
-							>
-								<MenuItem value="">{current === "seller" ? "Eu" : "Todos"}</MenuItem>
-								{(users?.data ?? [])
-									.filter((u) => u.active)
-									.map((u) => (
-										<MenuItem key={u.id} value={u.id}>
-											{u.name}
-										</MenuItem>
-									))}
-							</TextField>
-						)}
+					{isManager && (current === "seller" || current === "manager" || current === "services") && (
+						<TextField
+							select
+							size="small"
+							label="Executivo"
+							value={userId}
+							onChange={(e) => setUserId(e.target.value)}
+							className="w-52"
+						>
+							<MenuItem value="">{current === "seller" ? "Eu" : "Todos"}</MenuItem>
+							{(users?.data ?? [])
+								.filter((u) => u.active)
+								.map((u) => (
+									<MenuItem key={u.id} value={u.id}>
+										{u.name}
+									</MenuItem>
+								))}
+						</TextField>
+					)}
 				</PageHeader>
 			}
 			content={
@@ -901,8 +901,6 @@ export function DashboardPage() {
 						{isManager && <Tab value="manager" label="Gestor" />}
 						{isManager && <Tab value="director" label="Diretoria" />}
 						<Tab value="services" label="Serviços" />
-						<Tab value="cycle" label="Ciclo de venda" />
-						<Tab value="clients" label="Clientes" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
 					{serviceName && current !== "custom" && (
@@ -911,15 +909,11 @@ export function DashboardPage() {
 						</Alert>
 					)}
 					{current === "seller" && <SellerView userId={userId || undefined} serviceId={serviceId} />}
-					{current === "manager" && (
-						<ManagerView ownerId={userId || undefined} serviceId={serviceId} onOpenCycle={() => setView("cycle")} />
-					)}
+					{current === "manager" && <ManagerView ownerId={userId || undefined} serviceId={serviceId} />}
 					{current === "director" && <DirectorView serviceId={serviceId} serviceName={serviceName} />}
 					{current === "services" && (
 						<ServicesView ownerId={userId || undefined} serviceId={serviceId} serviceName={serviceName} />
 					)}
-					{current === "cycle" && <CycleView ownerId={userId || undefined} serviceId={serviceId} />}
-					{current === "clients" && <ClientsView serviceId={serviceId} />}
 					{current === "custom" && <CustomView />}
 				</div>
 			}

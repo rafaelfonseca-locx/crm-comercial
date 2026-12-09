@@ -406,6 +406,7 @@ export type CycleDashboard = {
 	overall: CycleGroup | null;
 	byService: CycleGroup[];
 	byOwner: CycleGroup[];
+	bySegment: CycleGroup[];
 };
 export type Arrivals = {
 	days: number;

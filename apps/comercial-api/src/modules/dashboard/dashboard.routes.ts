@@ -782,6 +782,7 @@ dashboardRouter.get("/cycle", async (req, res) => {
 			closedAt: true,
 			service: { select: { name: true } },
 			owner: { select: { name: true } },
+			company: { select: { segment: true } },
 			stageEvents: { select: { toStage: true, createdAt: true } },
 		},
 	});
@@ -795,6 +796,7 @@ dashboardRouter.get("/cycle", async (req, res) => {
 				closedAt: d.closedAt,
 				service: d.service.name,
 				owner: d.owner?.name ?? "Sem responsável",
+				segment: d.company.segment,
 				events: d.stageEvents,
 			})),
 		),

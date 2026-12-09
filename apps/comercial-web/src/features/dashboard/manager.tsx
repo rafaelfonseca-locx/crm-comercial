@@ -160,12 +160,10 @@ export function FunnelCard({
 	conversion,
 	avgDays,
 	label,
-	onOpenCycle,
 }: {
 	conversion: ManagerDashboard["conversion"];
 	avgDays: ManagerDashboard["avgDaysInStage"];
 	label: string;
-	onOpenCycle?: () => void;
 }) {
 	const tone = useTone();
 	const last = conversion[conversion.length - 1];
@@ -188,7 +186,6 @@ export function FunnelCard({
 		(acc, r) => (r.days !== null && (acc === null || r.days > (acc.days ?? 0)) ? r : acc),
 		null,
 	);
-	const totalDays = rows.reduce((a, r) => a + (r.days ?? 0), 0);
 	const maxDays = Math.max(1, ...rows.map((r) => r.days ?? 0));
 	return (
 		<Card
@@ -206,13 +203,6 @@ export function FunnelCard({
 					{ label: "Ganho", reached: won, fromStart: first ? won / first : null, rate: null, days: null },
 				],
 			})}
-			action={
-				onOpenCycle && (
-					<Button size="small" onClick={onOpenCycle}>
-						Ver ciclo de venda
-					</Button>
-				)
-			}
 		>
 			{first === 0 ? (
 				<EmptyState compact title="Nenhum negócio criado no período" />
@@ -298,8 +288,8 @@ export function FunnelCard({
 						</div>
 					</div>
 					<Typography variant="caption" color="text.secondary">
-						"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Somando as médias, um negócio
-						leva cerca de <b>{totalDays.toFixed(0)} dias</b> do lead ao contrato.
+						"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Dias na etapa: média dos
+						negócios criados no período.
 					</Typography>
 				</>
 			)}

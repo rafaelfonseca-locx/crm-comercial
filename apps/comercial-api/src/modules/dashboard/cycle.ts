@@ -12,6 +12,7 @@ export type CycleDeal = {
 	closedAt: Date | null;
 	service: string;
 	owner: string;
+	segment?: string | null;
 	events: { toStage: DealStage; createdAt: Date }[];
 };
 
@@ -77,5 +78,6 @@ export function cycleInsights(deals: CycleDeal[]) {
 		overall: all,
 		byService: group(deals, (d) => d.service),
 		byOwner: group(deals, (d) => d.owner),
+		bySegment: group(deals, (d) => d.segment?.trim() || "Sem segmento"),
 	};
 }
