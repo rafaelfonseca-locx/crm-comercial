@@ -6,12 +6,11 @@ import { STAGE_META, STAGE_ORDER } from "@/features/deals/constants";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetCycleDashboardQuery } from "@/store/api/endpoints";
 import type { CycleGroup, CycleStats, ViewChart } from "@/store/api/types";
-import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { AlertTriangle, Timer } from "lucide-react";
 import type { ReactNode } from "react";
+import { PeriodPicker, periodLabel } from "./period";
 
 const days = (v: number | null | undefined) => (v === null || v === undefined ? "-" : `${Math.round(v)} d`);
 const stageSeries = STAGE_ORDER.map((s) => ({ key: s, label: STAGE_META[s].label }));
@@ -104,8 +103,8 @@ function CycleBars({ rows, label }: { rows: CycleGroup[]; label: string }) {
  * cada etapa e como isso muda por serviço e por executivo.
  */
 export function CycleView({ ownerId }: { ownerId?: string }) {
-	const [period, setPeriod] = usePersistentState("comercial.cycle.days", 365);
-	const { data, isLoading } = useGetCycleDashboardQuery({ days: period, ownerId });
+	const [period, setPeriod] = usePersistentState("comercial.cycle.period", "365");
+	const { data, isLoading } = useGetCycleDashboardQuery({ period, ownerId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	const o = d.overall;
@@ -119,20 +118,7 @@ export function CycleView({ ownerId }: { ownerId?: string }) {
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex justify-end">
-				<TextField
-					select
-					size="small"
-					label="Período"
-					value={period}
-					onChange={(e) => setPeriod(Number(e.target.value))}
-					className="w-48"
-				>
-					{[90, 180, 365, 730].map((n) => (
-						<MenuItem key={n} value={n}>
-							Últimos {n} dias
-						</MenuItem>
-					))}
-				</TextField>
+				<PeriodPicker value={period} onChange={setPeriod} />
 			</div>
 			{!o ? (
 				<EmptyState title="Nenhum negócio no período" />
@@ -214,9 +200,9 @@ export function CycleView({ ownerId }: { ownerId?: string }) {
 						<StageHeatmap rows={d.byOwner} label="Executivo" />
 					</Box>
 					<Typography variant="caption" color="text.secondary">
-						Negócios criados ou encerrados nos últimos {d.days} dias. O tempo na etapa conta da entrada até a saída
-						(para a próxima etapa, ganho ou perda); a etapa atual de negócios em andamento ainda não entra na média.
-						Quanto mais escuro no mapa, mais dias.
+						Negócios criados ou encerrados {periodLabel(period)}. O tempo na etapa conta da entrada até a saída (para a
+						próxima etapa, ganho ou perda); a etapa atual de negócios em andamento ainda não entra na média. Quanto mais
+						escuro no mapa, mais dias.
 					</Typography>
 				</>
 			)}

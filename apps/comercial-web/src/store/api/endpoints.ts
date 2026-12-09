@@ -285,19 +285,19 @@ export const api = apiService.injectEndpoints({
 		}),
 
 		// Painéis e metas
-		getSellerDashboard: build.query<ApiResponse<SellerDashboard>, { userId?: string }>({
+		getSellerDashboard: build.query<ApiResponse<SellerDashboard>, { userId?: string; month?: string }>({
 			query: (params) => ({ url: "/dashboard/seller", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getManagerDashboard: build.query<ApiResponse<ManagerDashboard>, { days?: number; ownerId?: string }>({
+		getManagerDashboard: build.query<ApiResponse<ManagerDashboard>, { period?: string; ownerId?: string }>({
 			query: (params) => ({ url: "/dashboard/manager", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getDirectorDashboard: build.query<ApiResponse<DirectorDashboard>, { year?: number }>({
+		getDirectorDashboard: build.query<ApiResponse<DirectorDashboard>, { year?: number; month?: string }>({
 			query: (params) => ({ url: "/dashboard/director", params: cleanParams(params) }),
 			providesTags: ["Dashboard", "Goal"],
 		}),
-		getArrivals: build.query<ApiResponse<Arrivals>, { days?: number; ownerId?: string }>({
+		getArrivals: build.query<ApiResponse<Arrivals>, { period?: string; ownerId?: string }>({
 			query: (params) => ({ url: "/dashboard/arrivals", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
@@ -309,7 +309,7 @@ export const api = apiService.injectEndpoints({
 			query: (params) => ({ url: "/dashboard/services", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),
-		getCycleDashboard: build.query<ApiResponse<CycleDashboard>, { days?: number; ownerId?: string }>({
+		getCycleDashboard: build.query<ApiResponse<CycleDashboard>, { period?: string; ownerId?: string }>({
 			query: (params) => ({ url: "/dashboard/cycle", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
 		}),

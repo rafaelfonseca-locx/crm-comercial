@@ -417,6 +417,7 @@ export type AgendaTask = Activity & { deal: { id: number; company: { name: strin
 
 export type ManagerDashboard = {
 	days: number;
+	period: { key: string; start: string; end: string };
 	objections: { label: string; count: number; resolved: number; lost: number }[];
 	meetingsByUser: {
 		user: UserSummary;

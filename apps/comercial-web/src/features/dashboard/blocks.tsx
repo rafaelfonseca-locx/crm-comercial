@@ -8,17 +8,16 @@ import { useGetArrivalsQuery } from "@/store/api/endpoints";
 import type { MeetingStats, ProbabilitySummary, StageMoney, ViewChart } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
-import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { PeriodPicker, periodLabel } from "./period";
 
 /** Variação contra o ano anterior: "+12% vs. 2025". Sem base, mostra só o valor anterior. */
 export function YearDelta({
@@ -76,10 +75,12 @@ export function StageMoneyTable({
 	stages,
 	ownerId,
 	probabilities,
+	showWeighted = true,
 }: {
 	stages: StageMoney[];
 	ownerId?: string;
 	probabilities?: ProbabilitySummary;
+	showWeighted?: boolean;
 }) {
 	const total = stages.reduce((a, s) => a + s.amount, 0);
 	const stalled = stages.reduce((a, s) => a + s.stalledAmount, 0);
@@ -108,7 +109,7 @@ export function StageMoneyTable({
 							<TableCell align="right">Negócios</TableCell>
 							<TableCell>Valor em R$</TableCell>
 							<TableCell align="right">Parado (R$)</TableCell>
-							<TableCell align="right">Ponderado</TableCell>
+							{showWeighted && <TableCell align="right">Ponderado</TableCell>}
 						</TableRow>
 					</TableHead>
 					<TableBody>
@@ -148,16 +149,18 @@ export function StageMoneyTable({
 										"-"
 									)}
 								</TableCell>
-								<TableCell align="right" className="whitespace-nowrap">
-									{formatCompactCurrency(s.weighted)}{" "}
-									<Typography
-										variant="caption"
-										color={probabilities?.origin[s.stage] === "default" ? "warning.main" : "text.secondary"}
-										title={probabilities?.origin[s.stage] === "default" ? "Chance genérica" : "Chance da etapa"}
-									>
-										({s.probability}%)
-									</Typography>
-								</TableCell>
+								{showWeighted && (
+									<TableCell align="right" className="whitespace-nowrap">
+										{formatCompactCurrency(s.weighted)}{" "}
+										<Typography
+											variant="caption"
+											color={probabilities?.origin[s.stage] === "default" ? "warning.main" : "text.secondary"}
+											title={probabilities?.origin[s.stage] === "default" ? "Chance genérica" : "Chance da etapa"}
+										>
+											({s.probability}%)
+										</Typography>
+									</TableCell>
+								)}
 							</TableRow>
 						))}
 					</TableBody>
@@ -235,10 +238,8 @@ export function MeetingsSummary({ stats, previous }: { stats: MeetingStats; prev
 	);
 }
 
-const PERIOD_OPTIONS = [30, 90, 180, 365];
-
 /** Rótulo do período: semana "07/12" ou mês "dez/26". */
-const periodLabel = (period: string, group: "week" | "month") =>
+const bucketLabel = (period: string, group: "week" | "month") =>
 	group === "week" ? `${period.slice(8, 10)}/${period.slice(5, 7)}` : formatMonth(period);
 
 /**
@@ -246,14 +247,14 @@ const periodLabel = (period: string, group: "week" | "month") =>
  * WhatsApp/OpenBot) e as ferramentas do CRM (prospecção, base fria, feiras e parceiros).
  */
 export function ArrivalsBlock({ ownerId }: { ownerId?: string }) {
-	const [days, setDays] = usePersistentState("comercial.dashboard.arrivalsDays", 90);
+	const [period, setPeriod] = usePersistentState("comercial.dashboard.arrivalsPeriod", "90");
 	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.arrivalsChart", "bars");
-	const { data } = useGetArrivalsQuery({ days, ownerId });
+	const { data } = useGetArrivalsQuery({ period, ownerId });
 	const a = data?.data;
 	const series = (a?.channels ?? []).map((c) => ({ key: c.channel, label: c.channel }));
 	const groups = (a?.periods ?? []).map((p) => ({
 		key: p.period,
-		label: periodLabel(p.period, a?.group ?? "week"),
+		label: bucketLabel(p.period, a?.group ?? "week"),
 		value: p.total,
 		count: p.total,
 		series: Object.fromEntries(Object.entries(p.byChannel).map(([k, v]) => [k, { value: v, count: v }])),
@@ -262,7 +263,7 @@ export function ArrivalsBlock({ ownerId }: { ownerId?: string }) {
 		<div className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<Typography variant="body2">
-					<b>{a?.total ?? 0}</b> lead(s) nos últimos {days} dias
+					<b>{a?.total ?? 0}</b> lead(s) {periodLabel(period)}
 					{a && (
 						<>
 							{" · "}
@@ -272,20 +273,7 @@ export function ArrivalsBlock({ ownerId }: { ownerId?: string }) {
 				</Typography>
 				<div className="flex items-center gap-2">
 					<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />
-					<TextField
-						select
-						size="small"
-						value={days}
-						onChange={(e) => setDays(Number(e.target.value))}
-						aria-label="Período"
-						className="w-40"
-					>
-						{PERIOD_OPTIONS.map((n) => (
-							<MenuItem key={n} value={n}>
-								Últimos {n} dias
-							</MenuItem>
-						))}
-					</TextField>
+					<PeriodPicker value={period} onChange={setPeriod} className="w-44" />
 				</div>
 			</div>
 			{!a?.total ? (
