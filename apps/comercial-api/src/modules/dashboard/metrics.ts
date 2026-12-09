@@ -106,6 +106,7 @@ export type MeetingRow = {
 	createdAt: Date;
 	completedAt: Date | null;
 	meetingChannel: "ONLINE" | "IN_PERSON" | null;
+	rescheduledCount?: number;
 };
 
 /**
@@ -128,5 +129,6 @@ export function meetingStats(rows: MeetingRow[], now = new Date()) {
 		noChannel: channel(rows, null),
 		heldOnline: channel(held, "ONLINE"),
 		heldInPerson: channel(held, "IN_PERSON"),
+		rescheduled: rows.filter((r) => (r.rescheduledCount ?? 0) > 0).length,
 	};
 }

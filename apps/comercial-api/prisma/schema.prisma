@@ -345,6 +345,8 @@ model Activity {
   meetingChannel      MeetingChannel?
   meetingKind         MeetingKind?
   durationMin         Int?
+  // Quantas vezes a data da reunião foi mudada depois de marcada
+  rescheduledCount    Int             @default(0)
   meetingUrl          String?
   meetingCode         String?
   googleEventId       String?

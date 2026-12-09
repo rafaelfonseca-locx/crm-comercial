@@ -21,6 +21,7 @@ import { leadChannel } from "./channels.js";
 import { clientInsights } from "./clients.js";
 import { cycleInsights } from "./cycle.js";
 import {
+	STALLED_DAYS,
 	averageDaysInStage,
 	daysSince,
 	isStalled,
@@ -110,6 +111,7 @@ function loadMeetings(start: Date, end: Date, assigneeId?: string, serviceId?: n
 			completedAt: true,
 			meetingChannel: true,
 			meetingKind: true,
+			rescheduledCount: true,
 		},
 	});
 }
@@ -317,8 +319,8 @@ dashboardRouter.get("/manager", async (req, res) => {
 		cohortPrev: cohortSummary(previous),
 		stalled: deals
 			.filter((d) => isStalled(d, now))
-			.map((d) => ({ ...d, daysInStage: daysSince(d.stageChangedAt, now) }))
-			.sort((a, b) => (b.daysInStage ?? 0) - (a.daysInStage ?? 0))
+			.map((d) => ({ ...d, daysInStage: daysSince(d.stageChangedAt, now), stalledLimit: STALLED_DAYS[d.stage] }))
+			.sort((a, b) => b.amount - a.amount || (b.daysInStage ?? 0) - (a.daysInStage ?? 0))
 			.slice(0, 50),
 		postponed: deals
 			.filter((d) => d.expectedMonthChanges >= 2)
@@ -863,4 +865,98 @@ dashboardRouter.get("/goal-history", async (req, res) => {
 		}),
 	);
 	return ok(res, { serviceId, years: rows });
+});
+
+/**
+ * Reuniões do período: números (agendadas, realizadas, não realizadas, reagendadas), evolução por semana ou mês,
+ * canal, por executivo e a lista para abrir cada grupo.
+ */
+dashboardRouter.get("/meetings", async (req, res) => {
+	const tz = env.APP_TIMEZONE;
+	const now = new Date();
+	const period = resolvePeriod(req.query.period ?? "90", now, tz);
+	const ownerId = isManager(req.user) ? (req.query.ownerId ? String(req.query.ownerId) : undefined) : req.user.id;
+	const serviceId = serviceOf(req);
+	const range = (start: Date, end: Date): Prisma.ActivityWhereInput => ({
+		type: "MEETING",
+		...(ownerId ? { assigneeId: ownerId } : {}),
+		...(serviceId ? { deal: { serviceId } } : {}),
+		OR: [{ dueAt: { gte: start, lt: end } }, { dueAt: null, createdAt: { gte: start, lt: end } }],
+	});
+	// Quando o período chega até hoje, as reuniões já agendadas para os próximos 60 dias entram como "por vir"
+	const end = period.end.getTime() >= now.getTime() - 60_000 ? new Date(now.getTime() + 60 * DAY) : period.end;
+	const [rows, previous, users] = await Promise.all([
+		prisma.activity.findMany({
+			where: range(period.start, end),
+			select: {
+				id: true,
+				title: true,
+				dueAt: true,
+				createdAt: true,
+				completedAt: true,
+				meetingChannel: true,
+				meetingKind: true,
+				rescheduledCount: true,
+				assigneeId: true,
+				authorId: true,
+				deal: { select: { id: true, company: { select: { name: true } }, service: { select: { name: true } } } },
+			},
+			orderBy: { dueAt: "desc" },
+		}),
+		prisma.activity.findMany({
+			where: range(lastYear(period.start), lastYear(period.end)),
+			select: { dueAt: true, createdAt: true, completedAt: true, meetingChannel: true, rescheduledCount: true },
+		}),
+		prisma.user.findMany({ select: { id: true, name: true, color: true } }),
+	]);
+	const when = (r: { dueAt: Date | null; createdAt: Date }) => r.dueAt ?? r.createdAt;
+	const status = (r: (typeof rows)[number]) => (r.completedAt ? "held" : when(r) < now ? "notHeld" : "upcoming");
+	const group = period.days > 120 ? "month" : "week";
+	const bucket = (d: Date) => (group === "month" ? localMonthKey(d, tz) : localWeekKey(d, tz));
+	const buckets: string[] = [];
+	for (let t = period.start.getTime(); t <= period.end.getTime(); t += DAY) {
+		const key = bucket(new Date(t));
+		if (!buckets.includes(key)) buckets.push(key);
+	}
+	const past = rows.filter((r) => when(r) <= period.end);
+	return ok(res, {
+		period: period.key,
+		group,
+		stats: meetingStats(rows, now),
+		previous: meetingStats(previous, lastYear(now)),
+		series: buckets.map((key) => {
+			const list = past.filter((r) => bucket(when(r)) === key);
+			return {
+				period: key,
+				scheduled: list.length,
+				held: list.filter((r) => r.completedAt).length,
+				notHeld: list.filter((r) => !r.completedAt && when(r) < now).length,
+			};
+		}),
+		byUser: users
+			.map((user) => {
+				const list = rows.filter((r) => (r.assigneeId ?? r.authorId) === user.id);
+				return {
+					user,
+					scheduled: list.length,
+					held: list.filter((r) => status(r) === "held").length,
+					notHeld: list.filter((r) => status(r) === "notHeld").length,
+					upcoming: list.filter((r) => status(r) === "upcoming").length,
+					rescheduled: list.filter((r) => r.rescheduledCount > 0).length,
+				};
+			})
+			.filter((u) => u.scheduled > 0)
+			.sort((a, b) => b.held - a.held),
+		items: rows.slice(0, 500).map((r) => ({
+			id: r.id,
+			title: r.title,
+			date: when(r),
+			status: status(r),
+			channel: r.meetingChannel,
+			kind: r.meetingKind,
+			rescheduledCount: r.rescheduledCount,
+			deal: r.deal,
+			user: users.find((u) => u.id === (r.assigneeId ?? r.authorId)) ?? null,
+		})),
+	});
 });

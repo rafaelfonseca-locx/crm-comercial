@@ -22,7 +22,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { GoalVsActual } from "./GoalVsActual";
-import { ProbabilityNotice, YearDelta } from "./blocks";
+import { YearDelta } from "./blocks";
 
 type Measure = "amount" | "avgTicket" | "winRate" | "avgCycleDays" | "openAmount";
 const MEASURES: { value: Measure; label: string }[] = [
@@ -97,7 +97,7 @@ function ServiceDetail({ s, year }: { s: ServiceRow; year: number }) {
 				<Kpi
 					label="Pipeline em andamento"
 					value={formatCurrency(s.openAmount)}
-					hint={`${s.openCount} negócio(s) · ponderado ${formatCompactCurrency(s.weighted)}`}
+					hint={`${s.openCount} negócio(s) em andamento`}
 				/>
 				<Kpi
 					label="Perdido no ano"
@@ -287,7 +287,6 @@ export function ServicesView({
 							<ServiceDetail s={current} year={d.year} />
 						</Box>
 					)}
-					<ProbabilityNotice info={d.probabilities} />
 				</>
 			)}
 		</div>

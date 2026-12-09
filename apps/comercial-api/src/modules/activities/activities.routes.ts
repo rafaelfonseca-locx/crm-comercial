@@ -152,6 +152,14 @@ activitiesRouter.patch("/activities/:id", async (req, res) => {
 	const data: Prisma.ActivityUncheckedUpdateInput = { ...body };
 	if (meetingUrl !== undefined) data.meetingUrl = meetingUrl || null;
 	if (completed !== undefined) data.completedAt = completed ? (current.completedAt ?? new Date()) : null;
+	// Reunião com a data mudada conta como reagendada (painel de reuniões)
+	if (
+		current.type === "MEETING" &&
+		body.dueAt &&
+		current.dueAt &&
+		new Date(body.dueAt).getTime() !== current.dueAt.getTime()
+	)
+		data.rescheduledCount = { increment: 1 };
 	const activity = await prisma.activity.update({ where: { id: current.id }, data, include: activityInclude });
 	if (current.googleEventId && (body.dueAt || body.title) && current.assigneeId) {
 		await updateCalendarEvent(current.assigneeId, current.googleEventId, {

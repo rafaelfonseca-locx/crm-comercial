@@ -20,6 +20,7 @@ import type {
 	Goal,
 	GoalHistory,
 	ManagerDashboard,
+	MeetingsDashboard,
 	PricingModelInfo,
 	ProbabilityMode,
 	Proposal,
@@ -307,6 +308,13 @@ export const api = apiService.injectEndpoints({
 			query: (params) => ({ url: "/dashboard/director", params: cleanParams(params) }),
 			providesTags: ["Dashboard", "Goal"],
 		}),
+		getMeetingsDashboard: build.query<
+			ApiResponse<MeetingsDashboard>,
+			{ serviceId?: number; period?: string; ownerId?: string }
+		>({
+			query: (params) => ({ url: "/dashboard/meetings", params: cleanParams(params) }),
+			providesTags: ["Dashboard"],
+		}),
 		getArrivals: build.query<ApiResponse<Arrivals>, { serviceId?: number; period?: string; ownerId?: string }>({
 			query: (params) => ({ url: "/dashboard/arrivals", params: cleanParams(params) }),
 			providesTags: ["Dashboard"],
@@ -447,6 +455,7 @@ export const {
 	useSaveGoalsMutation,
 	useGetStageProbabilitiesQuery,
 	useGetArrivalsQuery,
+	useGetMeetingsDashboardQuery,
 	useGetClientsDashboardQuery,
 	useGetServicesDashboardQuery,
 	useGetCycleDashboardQuery,
