@@ -329,6 +329,41 @@ export type ClientsDashboard = {
 	}[];
 	byHealth: { health: CustomerHealth | null; count: number }[];
 };
+export type ServiceRow = {
+	serviceId: number;
+	service: string;
+	line: string;
+	won: number;
+	amount: number;
+	avgTicket: number;
+	winRate: number | null;
+	avgCycleDays: number | null;
+	lost: number;
+	lostAmount: number;
+	topLossReason: DeclineReason | null;
+	created: number;
+	openCount: number;
+	openAmount: number;
+	weighted: number;
+	prevWon: number;
+	prevAmount: number;
+	monthly: { month: string; won: number; amount: number }[];
+};
+export type ServicesDashboard = { year: number; probabilities: ProbabilitySummary; services: ServiceRow[] };
+export type CycleStats = { avg: number | null; median: number | null; samples: number };
+export type CycleGroup = {
+	name: string;
+	won: CycleStats;
+	lost: CycleStats;
+	byStage: Record<DealStage, CycleStats>;
+	slowestStage: DealStage | null;
+};
+export type CycleDashboard = {
+	days: number;
+	overall: CycleGroup | null;
+	byService: CycleGroup[];
+	byOwner: CycleGroup[];
+};
 export type Arrivals = {
 	days: number;
 	group: "week" | "month";

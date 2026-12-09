@@ -49,7 +49,7 @@ Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX
 - Documentação técnica e de segurança: `docs/TECNICO-E-SEGURANCA.md`.
 
 ## Versão de teste online (Render)
-- `render.yaml` + `scripts/render-start.sh`: CRM comercial e RE em dois serviços gratuitos do Render, um banco gratuito (schemas `comercial` e `re`), dados fictícios do seed. Login `rafael.fonseca@locx.com.br` com a senha definida em `SEED_PASSWORD` no Render. Não é produção e nunca deve apontar para o banco de produção.
+- `render.yaml` + `scripts/render-start.sh`: CRM comercial e RE em dois serviços gratuitos do Render, um banco gratuito (schemas `comercial` e `re`), dados fictícios do seed. Login `rafael.fonseca@locx.com.br` com a senha definida em `SEED_PASSWORD` no Render. Não é produção e nunca deve apontar para o banco de produção. O start roda o seed com `--exemplos --historico`: dois anos de histórico fictício (`apps/comercial-api/prisma/demo-history.ts`, 4 executivos e 40 empresas inventados) para os painéis não abrirem vazios; roda uma vez só.
 
 ## Ambiente local do Rafael
 - Windows + PowerShell, projeto em `C:\Users\Admin\crm-locx`, banco de testes no Neon (`apps\api\.env`).
