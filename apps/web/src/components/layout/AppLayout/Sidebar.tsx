@@ -147,7 +147,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate, onOpenSearch
 						{!collapsed && (
 							<Typography
 								component="div"
-								className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]"
+								className="px-2.5 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em]"
 								sx={{ color: "sidebar.muted" }}
 							>
 								{section.title}

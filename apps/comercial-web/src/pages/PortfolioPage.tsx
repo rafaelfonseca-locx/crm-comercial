@@ -314,7 +314,7 @@ export function PortfolioPage() {
 													</div>
 												</TableCell>
 												<TableCell>
-													<Button size="small" onClick={() => setEditing(c)}>
+													<Button size="small" variant="outlined" onClick={() => setEditing(c)}>
 														Atualizar
 													</Button>
 												</TableCell>

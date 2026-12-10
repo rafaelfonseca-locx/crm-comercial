@@ -15,7 +15,9 @@ export function LocxLogo({
 				alt="LocX"
 				style={{ height, width: "auto" }}
 			/>
-			<span className="text-xs font-semibold uppercase tracking-[0.14em] opacity-50 pt-1">CRM Comercial</span>
+			<span className="text-[11px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap opacity-50 pt-1">
+				CRM Comercial
+			</span>
 		</div>
 	);
 }

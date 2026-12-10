@@ -93,7 +93,7 @@ export function DealsPage() {
 							icon={<Rows3 size={18} />}
 							subInfo={`${deals.length} negócio(s) · ${formatCurrency(total)}`}
 						/>
-						<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
+						<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()} sx={{ display: { lg: "none" } }}>
 							Novo negócio
 						</Button>
 					</PageHeader>
