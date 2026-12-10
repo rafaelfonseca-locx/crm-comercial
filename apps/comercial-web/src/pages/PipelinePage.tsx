@@ -93,21 +93,22 @@ function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boo
 					{formatMonth(deal.expectedMonth)}
 				</Typography>
 			</div>
-			<div className="flex items-center gap-1.5 flex-wrap">
+			<div className="flex items-center gap-1.5 flex-wrap empty:hidden">
 				{deal.status === "STAND_BY" && <Chip size="small" color="warning" label="Stand by" />}
 				{deal.customerType === "RETURNING" && <Chip size="small" variant="outlined" label="Retomada" />}
 				{deal._count.proposals > 0 && (
 					<Chip size="small" variant="outlined" icon={<Paperclip size={12} />} label={`v${deal._count.proposals}`} />
 				)}
 			</div>
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex items-end justify-between gap-2 pt-2 border-t">
 				{next ? (
 					<Typography
 						variant="caption"
 						color={overdue ? "error" : "text.secondary"}
-						className="flex items-center gap-1 truncate"
+						className="min-w-0 line-clamp-2 break-words"
+						title={`${formatRelativeDay(next.dueAt)} · ${next.title ?? "Atividade"}`}
 					>
-						<AlarmClock size={12} />
+						<AlarmClock size={13} className="inline -mt-0.5 mr-1" />
 						{formatRelativeDay(next.dueAt)} · {next.title ?? "Atividade"}
 					</Typography>
 				) : (
@@ -215,7 +216,8 @@ export function PipelinePage() {
 					icon={<KanbanSquare size={18} />}
 					subInfo={`${deals.length} negócio(s) · ${formatCompactCurrency(deals.reduce((a, d) => a + toNumber(d.amount), 0))}`}
 				/>
-				<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
+				{/* No computador o botão fixo do menu lateral já cria negócios: aqui só aparece no celular */}
+				<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()} sx={{ display: { lg: "none" } }}>
 					Novo negócio
 				</Button>
 			</PageHeader>

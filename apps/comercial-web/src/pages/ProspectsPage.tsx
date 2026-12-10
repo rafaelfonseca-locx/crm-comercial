@@ -426,7 +426,7 @@ export function ProspectsPage() {
 								<Tab key={s} value={s} label={PROSPECT_STATUS_META[s].label} />
 							))}
 						</Tabs>
-						<div className="flex flex-wrap gap-2">
+						<div className="flex flex-wrap gap-3">
 							<TextField
 								size="small"
 								placeholder="Buscar empresa"

@@ -184,7 +184,7 @@ export function LeadsListingPage() {
 				id: "stage",
 				header: "Etapa",
 				enableSorting: false,
-				size: 150,
+				size: 170,
 				Cell: ({ row }) => <StageChip stage={row.original.stage} status={row.original.status} />,
 			},
 			{
