@@ -10,6 +10,7 @@ import {
 	localMonthStart,
 	localWeekKey,
 	localYearRange,
+	startOfLocalDay,
 	zonedParts,
 } from "../../lib/time.js";
 import { isManager } from "../../middlewares/auth.js";
@@ -32,6 +33,7 @@ import {
 	weightedAmount,
 } from "./metrics.js";
 import { requestedMonth, resolvePeriod } from "./period.js";
+import { portfolioDecisions } from "./portfolio-decision.js";
 import { serviceInsights } from "./services.js";
 
 /**
@@ -112,6 +114,7 @@ function loadMeetings(start: Date, end: Date, assigneeId?: string, serviceId?: n
 			meetingChannel: true,
 			meetingKind: true,
 			rescheduledCount: true,
+			noShow: true,
 		},
 	});
 }
@@ -184,7 +187,43 @@ dashboardRouter.get("/seller", async (req, res) => {
 	const probabilities = probabilityInfo.values;
 	const deals = open.map(toPlain);
 	const thisMonth = deals.filter((d) => d.expectedMonth && monthKey(d.expectedMonth) === monthKey(month));
+	// Meu dia: reuniões de hoje e negócios sem nenhum próximo passo agendado
+	const [meetingsToday, withNextStep] = await Promise.all([
+		prisma.activity.findMany({
+			where: {
+				type: "MEETING",
+				assigneeId: userId,
+				dueAt: { gte: startOfLocalDay(now, tz), lte: endOfToday },
+			},
+			select: {
+				id: true,
+				title: true,
+				dueAt: true,
+				completedAt: true,
+				noShow: true,
+				meetingUrl: true,
+				meetingChannel: true,
+				deal: { select: { id: true, company: { select: { name: true } }, service: { select: { name: true } } } },
+			},
+			orderBy: { dueAt: "asc" },
+		}),
+		prisma.activity.groupBy({
+			by: ["dealId"],
+			where: { completedAt: null, dueAt: { gte: now }, deal: { ownerId: userId, status: "OPEN" } },
+		}),
+	]);
+	const hasNext = new Set(withNextStep.map((a) => a.dealId));
 	return ok(res, {
+		meetingsToday,
+		noNextStep: deals
+			.filter((d) => !hasNext.has(d.id))
+			.sort((a, b) => b.amount - a.amount)
+			.slice(0, 50),
+		stalled: deals
+			.filter((d) => isStalled(d, now))
+			.map((d) => ({ ...d, daysInStage: daysSince(d.stageChangedAt, now), stalledLimit: STALLED_DAYS[d.stage] }))
+			.sort((a, b) => (b.daysInStage ?? 0) - (a.daysInStage ?? 0))
+			.slice(0, 50),
 		month: monthKey(month),
 		goal: Number(goal._sum.amount ?? 0),
 		goalCount: goal._sum.count ?? 0,
@@ -286,6 +325,13 @@ dashboardRouter.get("/manager", async (req, res) => {
 			touches: { select: { source: true, medium: true, campaign: true }, orderBy: { createdAt: "asc" } },
 		},
 	});
+	const proposalsSent = await prisma.proposal.findMany({
+		where: {
+			sentAt: { gte: since, lt: until },
+			deal: { ...(ownerId ? { ownerId } : {}), ...(serviceId ? { serviceId } : {}) },
+		},
+		select: { status: true, deal: { select: { ownerId: true } } },
+	});
 	const sourceNames = [...new Set(sources.map((r) => r.source ?? "Não informado"))];
 	const overdue = await prisma.activity.groupBy({
 		by: ["assigneeId"],
@@ -313,6 +359,7 @@ dashboardRouter.get("/manager", async (req, res) => {
 		funnel: moneyByStage(deals, probabilities, now),
 		meetings: meetingStats(meetings, now),
 		meetingsPrev: meetingStats(meetingsPrev, lastYear(until)),
+		proposalsSent: proposalsSent.length,
 		conversion: stageConversion(events, new Set(cohort.filter((d) => d.status === "WON").map((d) => d.id))),
 		avgDaysInStage: averageDaysInStage(events),
 		cohort: cohortSummary(cohort),
@@ -332,7 +379,8 @@ dashboardRouter.get("/manager", async (req, res) => {
 				return {
 					user,
 					total: count(() => true),
-					held: count((m) => !!m.completedAt),
+					held: count((m) => !!m.completedAt && !m.noShow),
+					noShow: count((m) => m.noShow),
 					notHeld: count((m) => !m.completedAt && (m.dueAt ?? m.createdAt) < now),
 					online: count((m) => m.meetingChannel === "ONLINE"),
 					inPerson: count((m) => m.meetingChannel === "IN_PERSON"),
@@ -376,11 +424,13 @@ dashboardRouter.get("/manager", async (req, res) => {
 					followUps: count("FOLLOW_UP"),
 					notes: count("NOTE"),
 					total: sum(rows.map((r) => r._count._all)),
+					proposalsSent: proposalsSent.filter((p) => p.deal.ownerId === user.id).length,
+					proposalsAccepted: proposalsSent.filter((p) => p.deal.ownerId === user.id && p.status === "ACCEPTED").length,
 					overdue: overdue.find((o) => o.assigneeId === user.id)?._count._all ?? 0,
 					openDeals: deals.filter((d) => d.owner?.id === user.id).length,
 				};
 			})
-			.filter((row) => row.total > 0 || row.openDeals > 0 || row.overdue > 0)
+			.filter((row) => row.total > 0 || row.openDeals > 0 || row.overdue > 0 || row.proposalsSent > 0)
 			.sort((a, b) => b.total - a.total),
 	});
 });
@@ -736,30 +786,44 @@ dashboardRouter.get("/services", async (req, res) => {
 		}),
 	]);
 	const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(Date.UTC(year, i, 1))));
+	const margins = new Map(
+		(await prisma.service.findMany({ select: { id: true, marginPercent: true } })).map((m) => [
+			m.id,
+			m.marginPercent === null ? null : Number(m.marginPercent),
+		]),
+	);
+	const services = serviceInsights(
+		deals.map((d) => {
+			const amount = Number(d.amount);
+			return {
+				serviceId: d.serviceId,
+				service: d.service.name,
+				line: d.service.line,
+				status: d.status,
+				amount,
+				weighted: d.status === "OPEN" ? weightedAmount({ amount, stage: d.stage }, probabilities.values) : 0,
+				createdAt: d.createdAt,
+				wonAt: d.wonAt,
+				closedAt: d.closedAt,
+				declineReason: d.declineReason,
+			};
+		}),
+		{ start: range.start, end },
+		{ start: prev.start, end: prevEnd },
+		(date) => localMonthKey(date, tz),
+		months,
+	);
+	const decisions = portfolioDecisions(
+		services.map((sv) => ({ ...sv, marginPercent: margins.get(sv.serviceId) ?? null })),
+	);
 	return ok(res, {
 		year,
 		probabilities: probabilitySummary(probabilities),
-		services: serviceInsights(
-			deals.map((d) => {
-				const amount = Number(d.amount);
-				return {
-					serviceId: d.serviceId,
-					service: d.service.name,
-					line: d.service.line,
-					status: d.status,
-					amount,
-					weighted: d.status === "OPEN" ? weightedAmount({ amount, stage: d.stage }, probabilities.values) : 0,
-					createdAt: d.createdAt,
-					wonAt: d.wonAt,
-					closedAt: d.closedAt,
-					declineReason: d.declineReason,
-				};
-			}),
-			{ start: range.start, end },
-			{ start: prev.start, end: prevEnd },
-			(date) => localMonthKey(date, tz),
-			months,
-		),
+		services: services.map((sv) => ({
+			...sv,
+			marginPercent: margins.get(sv.serviceId) ?? null,
+			...(decisions.get(sv.serviceId) ?? { decision: "KEEP", reason: "", growth: null }),
+		})),
 	});
 });
 
@@ -899,6 +963,7 @@ dashboardRouter.get("/meetings", async (req, res) => {
 				meetingChannel: true,
 				meetingKind: true,
 				rescheduledCount: true,
+				noShow: true,
 				assigneeId: true,
 				authorId: true,
 				deal: { select: { id: true, company: { select: { name: true } }, service: { select: { name: true } } } },
@@ -907,12 +972,20 @@ dashboardRouter.get("/meetings", async (req, res) => {
 		}),
 		prisma.activity.findMany({
 			where: range(lastYear(period.start), lastYear(period.end)),
-			select: { dueAt: true, createdAt: true, completedAt: true, meetingChannel: true, rescheduledCount: true },
+			select: {
+				dueAt: true,
+				createdAt: true,
+				completedAt: true,
+				meetingChannel: true,
+				rescheduledCount: true,
+				noShow: true,
+			},
 		}),
 		prisma.user.findMany({ select: { id: true, name: true, color: true } }),
 	]);
 	const when = (r: { dueAt: Date | null; createdAt: Date }) => r.dueAt ?? r.createdAt;
-	const status = (r: (typeof rows)[number]) => (r.completedAt ? "held" : when(r) < now ? "notHeld" : "upcoming");
+	const status = (r: (typeof rows)[number]) =>
+		r.noShow ? "noShow" : r.completedAt ? "held" : when(r) < now ? "notHeld" : "upcoming";
 	const group = period.days > 120 ? "month" : "week";
 	const bucket = (d: Date) => (group === "month" ? localMonthKey(d, tz) : localWeekKey(d, tz));
 	const buckets: string[] = [];
@@ -931,7 +1004,8 @@ dashboardRouter.get("/meetings", async (req, res) => {
 			return {
 				period: key,
 				scheduled: list.length,
-				held: list.filter((r) => r.completedAt).length,
+				held: list.filter((r) => r.completedAt && !r.noShow).length,
+				noShow: list.filter((r) => r.noShow).length,
 				notHeld: list.filter((r) => !r.completedAt && when(r) < now).length,
 			};
 		}),
@@ -942,6 +1016,7 @@ dashboardRouter.get("/meetings", async (req, res) => {
 					user,
 					scheduled: list.length,
 					held: list.filter((r) => status(r) === "held").length,
+					noShow: list.filter((r) => status(r) === "noShow").length,
 					notHeld: list.filter((r) => status(r) === "notHeld").length,
 					upcoming: list.filter((r) => status(r) === "upcoming").length,
 					rescheduled: list.filter((r) => r.rescheduledCount > 0).length,

@@ -25,6 +25,7 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 };
 
 export const TAGS = [
+	"Investment",
 	"Deal",
 	"Activity",
 	"Company",

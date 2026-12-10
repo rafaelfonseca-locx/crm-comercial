@@ -23,6 +23,7 @@ const KIND_LABELS: Record<PlaybookKind, string> = {
 	OBJECTION: "Objeção e resposta",
 	TIP: "Dica",
 	CHECKLIST: "Checklist",
+	MATERIAL: "Material de apoio",
 };
 
 type Form = Omit<PlaybookItem, "id" | "service" | "_count"> & { id?: number };
@@ -33,6 +34,7 @@ const EMPTY: Form = {
 	serviceId: null,
 	line: null,
 	stage: null,
+	url: null,
 	sortOrder: 0,
 	active: true,
 };
@@ -91,9 +93,19 @@ function ItemDialog({ item, onClose }: { item: Form; onClose: () => void }) {
 					onChange={(e) => set("title", e.target.value)}
 					className="sm:col-span-2"
 				/>
+				{form.kind === "MATERIAL" && (
+					<TextField
+						size="small"
+						label="Link do material (Drive, site, PDF)"
+						placeholder="https://"
+						value={form.url ?? ""}
+						onChange={(e) => set("url", e.target.value)}
+						className="sm:col-span-2"
+					/>
+				)}
 				<TextField
 					size="small"
-					label={form.kind === "OBJECTION" ? "Como responder" : "Conteúdo"}
+					label={form.kind === "OBJECTION" ? "Como responder" : form.kind === "MATERIAL" ? "Quando usar" : "Conteúdo"}
 					value={form.body}
 					onChange={(e) => set("body", e.target.value)}
 					multiline
@@ -129,7 +141,7 @@ function ItemDialog({ item, onClose }: { item: Form; onClose: () => void }) {
 	);
 }
 
-/** Playbook (T33): roteiros, checklists, dicas e objeções por serviço/linha e etapa. */
+/** Playbook (T33): roteiros, checklists, dicas, objeções e materiais de apoio por serviço/linha e etapa. */
 export function PlaybookPage() {
 	const { isManager } = useAuth();
 	const [editing, setEditing] = useState<Form | null>(null);
@@ -192,6 +204,11 @@ export function PlaybookPage() {
 									<Typography variant="body2" className="whitespace-pre-line break-words">
 										{item.body}
 									</Typography>
+									{item.url && (
+										<Button size="small" href={item.url} target="_blank" rel="noopener noreferrer">
+											Abrir material
+										</Button>
+									)}
 									{isManager && (
 										<Button size="small" onClick={() => setEditing(item)}>
 											Editar

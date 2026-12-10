@@ -5,6 +5,7 @@ import { ContractCard } from "@/features/contracts/ContractCard";
 import { ActivityPanel } from "@/features/deals/ActivityPanel";
 import { EditClosingDateDialog, WinDialog } from "@/features/deals/ClosingDateDialog";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
+import { HandoffCard } from "@/features/deals/HandoffCard";
 import { PricingFields } from "@/features/deals/PricingFields";
 import { ProposalsCard } from "@/features/deals/ProposalsCard";
 import { CadenceCard, OriginCard, PlaybookCard, TrialCard } from "@/features/deals/SalesCards";
@@ -491,6 +492,13 @@ export function DealPage() {
 							dealId={deal.id}
 							subtitle={`${deal.company.name} · ${deal.service.name} · ${formatCurrency(toNumber(deal.amount))}`}
 							onClose={() => setWinning(false)}
+							defaults={{
+								successFee:
+									((Number((deal.pricing as Pricing).baseValue) || 0) *
+										(Number((deal.pricing as Pricing).feePercent) || 0)) /
+									100,
+								conditions: deal.proposals[0]?.conditions ?? null,
+							}}
 						/>
 					)}
 					{editingClose && (
@@ -539,6 +547,7 @@ export function DealPage() {
 						<ActivityPanel deal={deal} />
 					</div>
 					<div className="space-y-4">
+						<HandoffCard deal={deal} />
 						<ValueCard deal={deal} />
 						<CadenceCard deal={deal} />
 						<WhatsAppOutreachCard

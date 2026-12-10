@@ -17,6 +17,9 @@ const RULES: [RegExp, string][] = [
 	[/site|inbound|organico|orgânico|formul|landing/, "Site"],
 ];
 
+/** Canais conhecidos (os mesmos nomes valem para lançar investimentos por canal). */
+export const KNOWN_CHANNELS = [...new Set(RULES.map(([, name]) => name))];
+
 function classify(text: string | null | undefined) {
 	const value = text?.trim().toLowerCase();
 	if (!value) return null;
