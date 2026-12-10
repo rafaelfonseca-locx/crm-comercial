@@ -9,7 +9,7 @@ import { isManager, requireManager } from "../../middlewares/auth.js";
 export const playbookRouter = Router();
 
 const STAGES = ["NEW_LEAD", "PRE_SERVICE", "PRESENTATION", "PROPOSAL", "CONTRACT"] as const;
-const KINDS = ["SCRIPT", "OBJECTION", "TIP", "CHECKLIST"] as const;
+const KINDS = ["SCRIPT", "OBJECTION", "TIP", "CHECKLIST", "MATERIAL"] as const;
 
 const itemSchema = z.object({
 	kind: z.enum(KINDS),
@@ -23,6 +23,15 @@ const itemSchema = z.object({
 		.nullish()
 		.transform((v) => v || null),
 	stage: z.enum(STAGES).nullish(),
+	/** Material de apoio: link do arquivo (Drive, site, PDF) */
+	url: z
+		.string()
+		.trim()
+		.url("Link inválido (use o endereço completo, com https://)")
+		.max(1000)
+		.nullish()
+		.or(z.literal(""))
+		.transform((v) => v || null),
 	sortOrder: z.coerce.number().int().default(0),
 	active: z.boolean().default(true),
 });
@@ -62,10 +71,13 @@ playbookRouter.get("/deals/:id/playbook", async (req, res) => {
 			include: { user: { select: { id: true, name: true } }, playbookItem: { select: { id: true, title: true } } },
 		}),
 	]);
-	const forStage = items.filter((i) => i.kind !== "OBJECTION" && (!i.stage || i.stage === deal.stage));
+	const forStage = items.filter(
+		(i) => i.kind !== "OBJECTION" && i.kind !== "MATERIAL" && (!i.stage || i.stage === deal.stage),
+	);
 	return ok(res, {
 		stage: deal.stage,
 		guides: forStage,
+		materials: items.filter((i) => i.kind === "MATERIAL"),
 		objections: items.filter((i) => i.kind === "OBJECTION"),
 		registered: objections,
 	});

@@ -107,14 +107,16 @@ export type MeetingRow = {
 	completedAt: Date | null;
 	meetingChannel: "ONLINE" | "IN_PERSON" | null;
 	rescheduledCount?: number;
+	noShow?: boolean;
 };
 
 /**
  * Reuniões do período (data da reunião; registro sem data usa a criação):
- * marcadas, realizadas (marcadas como feitas), não realizadas (já passaram sem baixa) e ainda por vir.
+ * marcadas, realizadas (marcadas como feitas), no-show (o cliente não apareceu), não realizadas
+ * (já passaram sem baixa) e ainda por vir.
  */
 export function meetingStats(rows: MeetingRow[], now = new Date()) {
-	const held = rows.filter((r) => r.completedAt);
+	const held = rows.filter((r) => r.completedAt && !r.noShow);
 	const pending = rows.filter((r) => !r.completedAt);
 	const when = (r: MeetingRow) => r.dueAt ?? r.createdAt;
 	const channel = (list: MeetingRow[], c: MeetingRow["meetingChannel"]) =>
@@ -122,6 +124,7 @@ export function meetingStats(rows: MeetingRow[], now = new Date()) {
 	return {
 		scheduled: rows.length,
 		held: held.length,
+		noShow: rows.filter((r) => r.noShow).length,
 		notHeld: pending.filter((r) => when(r) < now).length,
 		upcoming: pending.filter((r) => when(r) >= now).length,
 		online: channel(rows, "ONLINE"),

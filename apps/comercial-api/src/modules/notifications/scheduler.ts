@@ -1,7 +1,8 @@
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 import { localWeekKey } from "../../lib/time.js";
-import { NO_CONTACT_DAYS } from "../dashboard/metrics.js";
+import { NO_CONTACT_DAYS, STALLED_DAYS } from "../dashboard/metrics.js";
+import { STAGE_LABELS } from "../deals/stage-rules.js";
 import { notify } from "./notifications.service.js";
 
 /**
@@ -118,6 +119,42 @@ export async function notifyIdleDeals(now = new Date()) {
 	}
 }
 
+/**
+ * Negócio parado na etapa além do prazo (mesma régua do painel) ou sem próximo passo agendado:
+ * um aviso por semana para o responsável, para ele se acompanhar sem esperar a cobrança.
+ */
+export async function notifyStalledDeals(now = new Date()) {
+	const deals = await prisma.deal.findMany({
+		where: { status: "OPEN", ownerId: { not: null } },
+		select: {
+			...dealSelect,
+			stage: true,
+			stageChangedAt: true,
+			activities: { where: { completedAt: null, dueAt: { gte: now } }, select: { id: true }, take: 1 },
+		},
+	});
+	const week = localWeekKey(now, env.APP_TIMEZONE);
+	for (const deal of deals) {
+		const days = Math.floor((now.getTime() - deal.stageChangedAt.getTime()) / DAY);
+		if (days >= STALLED_DAYS[deal.stage])
+			await notify([deal.ownerId], {
+				type: "DEAL_STALLED",
+				title: `Parado há ${days} dias em ${STAGE_LABELS[deal.stage]}: ${dealName(deal)}`,
+				body: `O prazo da etapa é de ${STALLED_DAYS[deal.stage]} dias. Avance, coloque em stand by ou decline.`,
+				dealId: deal.id,
+				dedupeKey: `stalled:${deal.id}:${week}`,
+			});
+		if (!deal.activities.length && deal.stage !== "NEW_LEAD")
+			await notify([deal.ownerId], {
+				type: "NO_NEXT_STEP",
+				title: `Sem próximo passo: ${dealName(deal)}`,
+				body: "Agende uma tarefa, FUP ou reunião para o negócio não esfriar.",
+				dealId: deal.id,
+				dedupeKey: `no-next-step:${deal.id}:${week}`,
+			});
+	}
+}
+
 type Job = { name: string; everyMs: number; run: () => Promise<void> };
 const extraJobs: Job[] = [];
 
@@ -131,6 +168,7 @@ export function startScheduler() {
 		{ name: "tarefas e FUPs", everyMs: 5 * MINUTE, run: () => notifyDueActivities() },
 		{ name: "propostas vencendo", everyMs: HOUR, run: () => notifyProposalsExpiring() },
 		{ name: "negócios sem contato", everyMs: 6 * HOUR, run: () => notifyIdleDeals() },
+		{ name: "negócios parados e sem próximo passo", everyMs: 6 * HOUR, run: () => notifyStalledDeals() },
 		...extraJobs,
 	];
 	for (const job of jobs) {

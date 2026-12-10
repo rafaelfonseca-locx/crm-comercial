@@ -29,6 +29,15 @@ describe("campos obrigatórios por etapa", () => {
 		expect(missingFor("CONTRACT", { ...deal, company: { cnpj: "11222333000181" } })).toEqual(["Arquivo da proposta"]);
 		expect(missingFor("WON", { ...deal, company: { cnpj: "11222333000181" }, proposalCount: 1 })).toEqual([]);
 	});
+
+	it("proposta exige valor estimado e mês previsto quando o negócio informa esses campos", () => {
+		const deal = { ...base, contact: fullContact, company: { cnpj: "11222333000181" } };
+		expect(missingFor("PROPOSAL", { ...deal, amount: 0, expectedMonth: null })).toEqual([
+			"Valor estimado",
+			"Mês previsto de fechamento",
+		]);
+		expect(missingFor("PROPOSAL", { ...deal, amount: "1500.00", expectedMonth: new Date() })).toEqual([]);
+	});
 });
 
 describe("CNPJ", () => {

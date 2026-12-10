@@ -36,6 +36,8 @@ settingsRouter.put("/", requireManager, async (req, res) => {
 					.min(1, "Informe ao menos um número de envio")
 					.max(10),
 				outreachDailyCap: z.coerce.number().int().min(1).max(60),
+				slaFirstContactHours: z.coerce.number().int().min(1).max(720),
+				slaFirstMeetingDays: z.coerce.number().int().min(1).max(180),
 			})
 			.partial(),
 		req.body,

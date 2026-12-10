@@ -13,11 +13,14 @@ import { catalogRouter } from "./modules/catalog/catalog.routes.js";
 import { companiesRouter, contactsRouter } from "./modules/companies/companies.routes.js";
 import { contractsRouter } from "./modules/contracts/contracts.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
+import { insightsRouter } from "./modules/dashboard/insights.routes.js";
 import { dealsRouter } from "./modules/deals/deals.routes.js";
 import { eventsRouter } from "./modules/events/events.routes.js";
 import { goalsRouter } from "./modules/goals/goals.routes.js";
 import { googlePublicRouter, googleRouter } from "./modules/google/google.routes.js";
+import { handoffsRouter } from "./modules/handoffs/handoffs.routes.js";
 import { inboundRouter } from "./modules/inbound/inbound.routes.js";
+import { investmentsRouter } from "./modules/investments/investments.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { outreachRouter } from "./modules/outreach/outreach.routes.js";
 import { partnersRouter } from "./modules/partners/partners.routes.js";
@@ -57,6 +60,7 @@ export function createApp() {
 	protectedApi.use("/deals", dealsRouter);
 	protectedApi.use("/goals", goalsRouter);
 	protectedApi.use("/dashboard", dashboardRouter);
+	protectedApi.use("/dashboard", insightsRouter);
 	protectedApi.use("/notifications", notificationsRouter);
 	protectedApi.use("/reports", reportsRouter);
 	protectedApi.use("/settings", settingsRouter);
@@ -73,6 +77,8 @@ export function createApp() {
 	protectedApi.use(trialsRouter);
 	protectedApi.use(playbookRouter);
 	protectedApi.use(outreachRouter);
+	protectedApi.use(handoffsRouter);
+	protectedApi.use(investmentsRouter);
 	app.use("/api", protectedApi);
 
 	app.use("/api", (_req, res) => res.status(404).json({ success: false, message: "Rota não encontrada" }));

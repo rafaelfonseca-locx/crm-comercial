@@ -4,6 +4,7 @@ import type { Prisma } from "../../lib/db.js";
 import { notFound, ok, parse } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { isManager, requireManager } from "../../middlewares/auth.js";
+import { handoffPromiseSchema } from "../handoffs/handoffs.schema.js";
 import { dealDetailInclude, dealListInclude } from "./deals.include.js";
 import {
 	archiveDeal,
@@ -155,6 +156,7 @@ dealsRouter.post("/:id/status", async (req, res) => {
 				.string()
 				.regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
 				.nullish(),
+			handoff: handoffPromiseSchema.optional(),
 		}),
 		req.body,
 	);
