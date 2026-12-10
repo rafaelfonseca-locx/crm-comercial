@@ -38,6 +38,9 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 	const [pricing, setPricing] = useState<Pricing>(service?.defaultPricing ?? {});
 	const [description, setDescription] = useState(service?.description ?? "");
 	const [active, setActive] = useState(service?.active ?? true);
+	const [margin, setMargin] = useState(
+		service?.marginPercent === null || service?.marginPercent === undefined ? "" : String(service.marginPercent),
+	);
 	const [templateOpen, setTemplateOpen] = useState(false);
 	const scenarios = pricing.scenarios ?? [];
 	const locked = !!service?._count?.deals;
@@ -52,6 +55,7 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 				defaultPricing: pricing,
 				description: description || null,
 				active,
+				marginPercent: margin.trim() === "" ? null : Number(margin.replace(",", ".")),
 			}).unwrap();
 			notify.success("Serviço salvo");
 			onClose();
@@ -155,6 +159,14 @@ function ServiceDialog({ service, lines, onClose }: { service: Service | null; l
 					label="Regras e observações (aparece no card do negócio)"
 					value={description}
 					onChange={(e) => setDescription(e.target.value)}
+				/>
+				<TextField
+					size="small"
+					label="Margem prevista (%)"
+					value={margin}
+					onChange={(e) => setMargin(e.target.value)}
+					inputMode="decimal"
+					helperText="Do modelo de precificação/DRE. Vira a margem prevista de cada venda e entra no painel da diretoria."
 				/>
 				<FormControlLabel
 					control={<Checkbox checked={active} onChange={(e) => setActive(e.target.checked)} />}

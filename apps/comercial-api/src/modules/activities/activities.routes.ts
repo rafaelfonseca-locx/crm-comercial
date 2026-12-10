@@ -45,12 +45,9 @@ const createSchema = z.object({
 	syncGoogle: z.boolean().optional(),
 });
 
-const updateSchema = createSchema
-	.omit({ type: true, syncGoogle: true })
-	.partial()
-	.extend({
-		/** Reunião: o cliente não apareceu (fecha a reunião sem contar como realizada) */ noShow: z.boolean().optional(),
-	});
+const updateSchema = createSchema.omit({ type: true, syncGoogle: true }).partial().extend({
+	/** Reunião: o cliente não apareceu (fecha a reunião sem contar como realizada) */ noShow: z.boolean().optional(),
+});
 
 /** Datas automáticas do negócio (T12) a partir das atividades. */
 async function applyDealDates(activity: {

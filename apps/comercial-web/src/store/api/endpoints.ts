@@ -19,6 +19,7 @@ import type {
 	DirectorDashboard,
 	Goal,
 	GoalHistory,
+	HandoffPromiseInput,
 	ManagerDashboard,
 	MeetingsDashboard,
 	PricingModelInfo,
@@ -94,6 +95,8 @@ export type ActivityInput = {
 	durationMin?: number | null;
 	meetingUrl?: string | null;
 	syncGoogle?: boolean;
+	/** Reunião: o cliente não apareceu */
+	noShow?: boolean;
 };
 
 const dealTags = (id: number) => [{ type: "Deal" as const, id }, "Dashboard" as const];
@@ -217,6 +220,7 @@ export const api = apiService.injectEndpoints({
 				note?: string | null;
 				until?: string | null;
 				closedOn?: string | null;
+				handoff?: HandoffPromiseInput;
 			}
 		>({
 			query: ({ id, ...body }) => ({ url: `/deals/${id}/status`, method: "POST", body }),
