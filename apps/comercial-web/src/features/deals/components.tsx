@@ -15,16 +15,20 @@ export function StageChip({ stage, size = "small" }: { stage: DealStage; size?: 
 		<Chip
 			size={size}
 			label={meta.label}
-			sx={{ bgcolor: `${meta.color}22`, color: "text.primary", fontWeight: 600, borderLeft: `3px solid ${meta.color}` }}
+			icon={<Box component="span" className="w-2 h-2 rounded-full shrink-0" sx={{ bgcolor: meta.color }} />}
+			sx={{
+				bgcolor: `${meta.color}1F`,
+				color: "text.primary",
+				fontWeight: 600,
+				"& .MuiChip-icon": { ml: 1, mr: -0.25 },
+			}}
 		/>
 	);
 }
 
 export function StatusChip({ status }: { status: DealStatus }) {
 	const meta = STATUS_META[status];
-	return (
-		<Chip size="small" label={meta.label} color={meta.color} variant={status === "OPEN" ? "outlined" : "filled"} />
-	);
+	return <Chip size="small" label={meta.label} color={meta.color} />;
 }
 
 /** Farol: bolinha colorida (frio, morno, quente). */
@@ -56,20 +60,26 @@ export function SimpleSelect({
 	onChange: (value: string | null) => void;
 	emptyLabel?: string;
 }) {
+	// Com "Todos" como opção vazia, o rótulo fica sempre em cima e o campo mostra "Todos":
+	// assim todos os filtros da barra têm a mesma cara, com ou sem valor escolhido.
+	const alwaysShrink = emptyLabel !== undefined;
 	return (
 		<TextField
 			select
 			size="small"
 			fullWidth
 			{...props}
+			slotProps={{
+				...props.slotProps,
+				...(alwaysShrink && {
+					inputLabel: { shrink: true },
+					select: { displayEmpty: true },
+				}),
+			}}
 			value={value ?? ""}
 			onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
 		>
-			{emptyLabel !== undefined && (
-				<MenuItem value="">
-					<em>{emptyLabel}</em>
-				</MenuItem>
-			)}
+			{emptyLabel !== undefined && <MenuItem value="">{emptyLabel}</MenuItem>}
 			{options.map((o) => (
 				<MenuItem key={o.value} value={o.value}>
 					{o.label}

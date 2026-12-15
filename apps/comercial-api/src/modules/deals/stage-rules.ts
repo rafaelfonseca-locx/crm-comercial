@@ -25,12 +25,15 @@ export type DealSnapshot = {
 	company: { cnpj: string | null };
 	contact: { name: string; phone: string | null; birthday: Date | string | null } | null;
 	proposalCount: number;
+	/** Valor estimado e mês previsto: exigidos a partir do Envio de proposta (alimentam a previsão). */
+	amount?: number | string | { toString(): string } | null;
+	expectedMonth?: Date | string | null;
 };
 
 /**
  * Campos obrigatórios por etapa (M4), combinados na reunião de 30/11:
  * - sair do Pré-atendimento: contato com nome, telefone e data de aniversário;
- * - entrar em Envio de proposta: CNPJ da empresa;
+ * - entrar em Envio de proposta: CNPJ da empresa, valor estimado e mês previsto de fechamento;
  * - entrar em Contrato ou marcar como ganho: CNPJ e o arquivo da última proposta.
  * Devolve a lista do que falta (vazia = pode avançar).
  */
@@ -45,7 +48,11 @@ export function missingFor(target: DealStage | "WON", deal: DealSnapshot): strin
 			if (!deal.contact.birthday) missing.push("Aniversário do contato");
 		}
 	}
-	if (targetIndex >= STAGE_ORDER.indexOf("PROPOSAL") && !deal.company.cnpj) missing.push("CNPJ da empresa");
+	if (targetIndex >= STAGE_ORDER.indexOf("PROPOSAL")) {
+		if (!deal.company.cnpj) missing.push("CNPJ da empresa");
+		if (deal.amount !== undefined && !(Number(String(deal.amount ?? 0)) > 0)) missing.push("Valor estimado");
+		if (deal.expectedMonth === null) missing.push("Mês previsto de fechamento");
+	}
 	if (targetIndex >= STAGE_ORDER.indexOf("CONTRACT") && deal.proposalCount === 0) missing.push("Arquivo da proposta");
 	return missing;
 }

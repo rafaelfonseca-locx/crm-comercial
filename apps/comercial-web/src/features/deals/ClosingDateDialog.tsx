@@ -21,30 +21,65 @@ const closingApi = apiService.injectEndpoints({
 export const { useSetClosingDateMutation } = closingApi;
 
 /**
- * Ganho com data de fechamento: padrão hoje, editável e sem data futura
- * (nem sempre o negócio é marcado no dia em que fechou). Metas e painéis usam essa data.
+ * Ganho com data de fechamento e registro de handoff para a operação: escopo vendido, prazo prometido,
+ * success fee estimado, condições especiais e responsável pela entrega. Metas e painéis usam a data;
+ * o handoff permite medir prometido x entregue depois.
  */
-export function WinDialog({ dealId, subtitle, onClose }: { dealId: number; subtitle: string; onClose: () => void }) {
+export function WinDialog({
+	dealId,
+	subtitle,
+	onClose,
+	defaults,
+}: {
+	dealId: number;
+	subtitle: string;
+	onClose: () => void;
+	defaults?: { successFee?: number; conditions?: string | null };
+}) {
 	const notify = useNotify();
 	const [day, setDay] = useState(todayLocal());
+	const [handoff, setHandoff] = useState({
+		scope: "",
+		promisedAt: "",
+		successFeeEstimate: defaults?.successFee ? String(Math.round(defaults.successFee)) : "",
+		specialConditions: defaults?.conditions ?? "",
+		deliveryOwner: "",
+	});
 	const [setStatus, { isLoading }] = useSetDealStatusMutation();
 	const max = todayLocal();
 	const invalid = !day || day > max;
+	const set = (key: keyof typeof handoff, value: string) => setHandoff({ ...handoff, [key]: value });
+	const missing = [
+		handoff.scope.trim().length < 3 && "escopo vendido",
+		!handoff.promisedAt && "prazo prometido",
+		handoff.deliveryOwner.trim().length < 2 && "responsável pela entrega",
+	].filter(Boolean);
 	const confirm = async () => {
 		try {
-			await setStatus({ id: dealId, status: "WON", closedOn: day }).unwrap();
-			notify.success("Negócio ganho!");
+			await setStatus({
+				id: dealId,
+				status: "WON",
+				closedOn: day,
+				handoff: {
+					scope: handoff.scope.trim(),
+					promisedAt: handoff.promisedAt,
+					successFeeEstimate: Number(handoff.successFeeEstimate.replace(",", ".")) || 0,
+					specialConditions: handoff.specialConditions.trim() || null,
+					deliveryOwner: handoff.deliveryOwner.trim(),
+				},
+			}).unwrap();
+			notify.success("Negócio ganho! Handoff registrado para a operação.");
 			onClose();
 		} catch (err) {
 			notify.apiError(err);
 		}
 	};
 	return (
-		<Dialog open onClose={onClose} maxWidth="xs">
+		<Dialog open onClose={onClose} maxWidth="sm">
 			<DialogTitle onClose={onClose} subtitle={subtitle}>
-				Marcar como ganho?
+				Marcar como ganho
 			</DialogTitle>
-			<DialogContent className="space-y-2">
+			<DialogContent className="space-y-3">
 				<TextField
 					type="date"
 					label="Data de fechamento"
@@ -56,10 +91,73 @@ export function WinDialog({ dealId, subtitle, onClose }: { dealId: number; subti
 					helperText={invalid ? "A data não pode ser futura" : "Use a data em que o cliente fechou, se não foi hoje."}
 					slotProps={{ inputLabel: { shrink: true }, htmlInput: { max } }}
 				/>
+				<Typography variant="subtitle2" className="font-bold pt-1">
+					Handoff para a operação
+				</Typography>
+				<Typography variant="body2" color="text.secondary">
+					O que foi prometido ao cliente. A operação usa para entregar e o painel compara prometido x entregue.
+				</Typography>
+				<TextField
+					label="Escopo vendido"
+					value={handoff.scope}
+					onChange={(e) => set("scope", e.target.value)}
+					size="small"
+					fullWidth
+					multiline
+					minRows={3}
+					placeholder="O que será entregue, quantidades, entregáveis"
+				/>
+				<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					<TextField
+						type="date"
+						label="Prazo prometido"
+						value={handoff.promisedAt}
+						onChange={(e) => set("promisedAt", e.target.value)}
+						size="small"
+						fullWidth
+						slotProps={{ inputLabel: { shrink: true } }}
+					/>
+					<TextField
+						label="Responsável pela entrega"
+						value={handoff.deliveryOwner}
+						onChange={(e) => set("deliveryOwner", e.target.value)}
+						size="small"
+						fullWidth
+					/>
+					<TextField
+						label="Success fee estimado (R$)"
+						value={handoff.successFeeEstimate}
+						onChange={(e) => set("successFeeEstimate", e.target.value)}
+						size="small"
+						fullWidth
+						inputMode="decimal"
+						helperText="Potencial, não receita certa. Deixe 0 se não houver."
+					/>
+				</div>
+				<TextField
+					label="Condições especiais (opcional)"
+					value={handoff.specialConditions}
+					onChange={(e) => set("specialConditions", e.target.value)}
+					size="small"
+					fullWidth
+					multiline
+					minRows={2}
+					placeholder="Descontos, prazos de pagamento, exceções combinadas"
+				/>
 			</DialogContent>
 			<DialogActions>
+				{missing.length > 0 && (
+					<Typography variant="caption" color="text.secondary" className="mr-auto">
+						Falta: {missing.join(", ")}
+					</Typography>
+				)}
 				<Button onClick={onClose}>Cancelar</Button>
-				<Button variant="contained" color="success" onClick={confirm} disabled={invalid || isLoading}>
+				<Button
+					variant="contained"
+					color="success"
+					onClick={confirm}
+					disabled={invalid || isLoading || missing.length > 0}
+				>
 					Ganhamos
 				</Button>
 			</DialogActions>

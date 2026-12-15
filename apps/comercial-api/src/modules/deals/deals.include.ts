@@ -27,5 +27,6 @@ export const dealDetailInclude = {
 		include: { uploadedBy: { select: { id: true, name: true } } },
 	},
 	touches: { orderBy: { createdAt: "asc" } },
+	handoff: true,
 	_count: { select: { proposals: true } },
 } satisfies Prisma.DealInclude;

@@ -246,6 +246,15 @@ function ActivityItem({ activity }: { activity: Activity }) {
 			notify.apiError(err);
 		}
 	};
+	const isMeeting = activity.type === "MEETING";
+	const markNoShow = async (noShow: boolean) => {
+		try {
+			await update({ id: activity.id, noShow }).unwrap();
+			if (noShow) notify.success("Reunião marcada como no-show. Reagende se fizer sentido.");
+		} catch (err) {
+			notify.apiError(err);
+		}
+	};
 
 	return (
 		<div className="flex gap-3 py-3 border-b last:border-b-0">
@@ -269,7 +278,21 @@ function ActivityItem({ activity }: { activity: Activity }) {
 					</Typography>
 					{!automatic && (
 						<div className="flex items-center shrink-0">
-							{activity.dueAt && (
+							{isMeeting && activity.noShow && (
+								<Tooltip title="O cliente não apareceu. Clique para desfazer.">
+									<Button size="small" color="warning" onClick={() => markNoShow(false)}>
+										No-show
+									</Button>
+								</Tooltip>
+							)}
+							{isMeeting && overdue && !activity.noShow && (
+								<Tooltip title="O cliente não apareceu (conta como no-show no painel)">
+									<Button size="small" color="warning" onClick={() => markNoShow(true)}>
+										Não compareceu
+									</Button>
+								</Tooltip>
+							)}
+							{activity.dueAt && !activity.noShow && (
 								<Tooltip title={activity.completedAt ? "Reabrir" : "Marcar como feita"}>
 									<Checkbox size="small" checked={!!activity.completedAt} onChange={toggle} />
 								</Tooltip>

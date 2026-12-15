@@ -5,6 +5,8 @@ import { prisma } from "../../lib/prisma.js";
 import { closingMoment } from "../../lib/time.js";
 import { onDealEvent } from "../cadences/cadence.service.js";
 import { type Pricing, computeAmount, parsePricing } from "../catalog/pricing.js";
+import type { HandoffPromise } from "../handoffs/handoffs.schema.js";
+import { savePromise } from "../handoffs/handoffs.service.js";
 import { notifySafely } from "../notifications/notifications.service.js";
 import { syncDealToRdSafely } from "../rdstation/rdstation.api.js";
 import { STAGE_LABELS, STAGE_ORDER, missingFor } from "./stage-rules.js";
@@ -383,6 +385,8 @@ export type StatusInput = {
 	until?: Date | null;
 	/** Dia do fechamento (AAAA-MM-DD). Padrão: hoje. Não aceita data futura. */
 	closedOn?: string | null;
+	/** Handoff para a operação (escopo, prazo, success fee, condições e responsável), gravado no ganho. */
+	handoff?: HandoffPromise;
 };
 
 export async function changeStatus(dealId: number, input: StatusInput, user: AuthUser) {
@@ -436,6 +440,7 @@ export async function changeStatus(dealId: number, input: StatusInput, user: Aut
 			},
 		},
 	});
+	if (input.status === "WON") await afterWin(dealId, input.handoff, deal.ownerId, user);
 	await syncCommission(dealId, user);
 	await onDealEvent(dealId, { status: input.status }, user.id);
 	// Toda mudança de situação (inclusive em lote) vai para o RD Station
@@ -525,6 +530,23 @@ export async function syncCommission(dealId: number, user: AuthUser | null) {
 			actorId: user?.id,
 		},
 	);
+}
+
+/** Ganho: grava o handoff ou, sem ele (ex.: contrato assinado), avisa o responsável para registrar. */
+async function afterWin(dealId: number, handoff: HandoffPromise | undefined, ownerId: string | null, user: AuthUser) {
+	if (handoff) {
+		await savePromise(dealId, handoff, user.id);
+		return;
+	}
+	const exists = await prisma.handoff.findUnique({ where: { dealId }, select: { id: true } });
+	if (exists || !ownerId) return;
+	notifySafely([ownerId], {
+		type: "HANDOFF_MISSING",
+		title: "Registre o handoff do negócio ganho",
+		body: "Escopo vendido, prazo prometido, success fee estimado, condições especiais e responsável pela entrega.",
+		dealId,
+		actorId: user.id,
+	});
 }
 
 /** O que falta para a próxima etapa (e para ganhar), mostrado no card do negócio. */

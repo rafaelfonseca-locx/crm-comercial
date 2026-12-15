@@ -236,3 +236,58 @@ export function Section({
 		</Panel>
 	);
 }
+
+/**
+ * Grupo de cartões numa página longa (ex.: os itens da lista de requisitos do painel): título de seção
+ * com "i" opcional. O "porquê" do grupo vai no `info`, não escrito embaixo do título.
+ */
+export function Group({ title, info, children }: { title: ReactNode; info?: ReactNode; children: ReactNode }) {
+	return (
+		<section className="flex flex-col gap-3">
+			<div className="flex items-center gap-1.5 border-b border-gray-500/20 pb-1">
+				<Typography variant="h6" className="font-bold">
+					{title}
+				</Typography>
+				{info && <InfoTip title={info} />}
+			</div>
+			{children}
+		</section>
+	);
+}
+
+/** Número em destaque dentro de um cartão (sem borda em volta, para não empilhar bordas). */
+export function Figure({
+	label,
+	value,
+	hint,
+	info,
+	tone,
+}: {
+	label: ReactNode;
+	value: ReactNode;
+	hint?: ReactNode;
+	info?: ReactNode;
+	tone?: string;
+}) {
+	return (
+		<div className="min-w-0 flex flex-col gap-0.5">
+			<div className="flex items-center gap-1 min-w-0">
+				<Typography variant="caption" color="text.secondary" fontWeight={500} noWrap>
+					{label}
+				</Typography>
+				{info && <InfoTip title={info} size={12} />}
+			</div>
+			<div
+				className="text-2xl font-bold tabular-nums tracking-tight leading-tight"
+				style={tone ? { color: tone } : undefined}
+			>
+				{value}
+			</div>
+			{hint && (
+				<Typography variant="caption" color="text.secondary" component="div">
+					{hint}
+				</Typography>
+			)}
+		</div>
+	);
+}

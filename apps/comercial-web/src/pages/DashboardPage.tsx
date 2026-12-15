@@ -2,22 +2,32 @@ import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { GoalProgress, Kpi, Panel } from "@/components/ui/Panel";
-import { UserAvatar } from "@/components/ui/UserAvatar";
+import { Group, Kpi, Panel } from "@/components/ui/Panel";
 import { SavedViewCard } from "@/features/charts/ViewPanel";
-import { CONTRACT_STAGE_META } from "@/features/contracts/constants";
 import { ClientsSection } from "@/features/dashboard/ClientsView";
 import { LeadTimeCard } from "@/features/dashboard/CycleView";
-import { ForecastSimulator } from "@/features/dashboard/ForecastSimulator";
 import { GoalVsActual } from "@/features/dashboard/GoalVsActual";
 import { MeetingsCard } from "@/features/dashboard/MeetingsCard";
-import { ServicesView } from "@/features/dashboard/ServicesView";
-import { ArrivalsBlock, YearDelta } from "@/features/dashboard/blocks";
-import { ActivityCard, FunnelCard, PipelineStagesCard, StalledCard } from "@/features/dashboard/manager";
+import { YearDelta } from "@/features/dashboard/blocks";
+import {
+	AcquisitionCard,
+	ChannelConversionCard,
+	ConcentrationCard,
+	CoverageCard,
+	EffortCard,
+	ForecastCard,
+	HandoffStatsCard,
+	HygieneCard,
+	LossesCard,
+	PortfolioCard,
+	RevenueRealizedCard,
+	SlaCard,
+} from "@/features/dashboard/insights";
+import { FunnelCard, PipelineStagesCard, StalledCard } from "@/features/dashboard/manager";
 import { MonthPicker, PeriodPicker, periodLabel, recentMonths } from "@/features/dashboard/period";
 import { BarList, DEAL_COLUMNS, DealLink, Drill, SimpleList, dealRow } from "@/features/dashboard/ui";
 import { formatMonth } from "@/features/deals/components";
-import { DECLINE_LABELS } from "@/features/deals/constants";
+import { STAGE_META } from "@/features/deals/constants";
 import { useAuth } from "@/hooks/useAuth";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import {
@@ -28,8 +38,8 @@ import {
 	useGetUsersQuery,
 } from "@/store/api/endpoints";
 import { useGetCascadeQuery, useGetSavedViewsQuery } from "@/store/api/growthApi";
-import type { ProbabilitySummary, StageMoney, ViewChart } from "@/store/api/types";
-import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate } from "@/utils/formatters";
+import type { ViewChart } from "@/store/api/types";
+import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate, formatTime } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Menu from "@mui/material/Menu";
@@ -42,9 +52,9 @@ import { ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-type View = "seller" | "manager" | "director" | "services" | "custom";
+type View = "seller" | "manager" | "director" | "custom";
 
-// ---------------------------------------------------------------- Vendedor
+// ---------------------------------------------------------------- Vendedor: ferramenta de trabalho
 
 function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number }) {
 	const { user } = useAuth();
@@ -54,136 +64,213 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 	if (isLoading || !d) return <LoadingContent />;
 	const ownerId = userId ?? user?.id;
 	const stalledAmount = d.byStage.reduce((a, s) => a + s.stalledAmount, 0);
+	const followUps = [...d.tasks.overdue, ...d.tasks.today];
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex justify-end">
-				<MonthPicker value={month} onChange={setMonth} />
-			</div>
-			<div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
-				<Kpi
-					label={`Ganho em ${formatMonth(d.month)} (R$)`}
-					value={formatCurrency(d.won)}
-					progress={{ value: d.won, goal: d.goal }}
-					delta={<YearDelta current={d.won} previous={d.lastYear.won} money label="mesmo mês do ano anterior" />}
-					hint={d.goal > 0 ? `meta ${formatCompactCurrency(d.goal)}` : "sem meta em R$"}
-				/>
-				<Kpi
-					label="Negócios ganhos no mês"
-					value={d.goalCount > 0 ? `${d.wonCount} de ${d.goalCount}` : d.wonCount}
-					progress={{ value: d.wonCount, goal: d.goalCount }}
-					delta={<YearDelta current={d.wonCount} previous={d.lastYear.wonCount} label="mesmo mês do ano anterior" />}
-					hint={d.goalCount > 0 ? undefined : "sem meta de quantidade"}
-				/>
-				<Kpi
-					label="Em andamento (R$)"
-					value={formatCurrency(d.openAmount)}
-					info="Valor dos negócios em andamento. Em vermelho, a parte parada além do prazo da etapa."
-					delta={<StalledHint amount={stalledAmount} />}
-					hint={`${d.openCount} negócio(s)`}
-				/>
-			</div>
-			<PipelineStagesCard stages={d.byStage} ownerId={ownerId} title="Meu pipeline por etapa" />
-			<MeetingsCard
-				period={`month:${d.month}`}
-				label={`em ${formatMonth(d.month)}`}
-				ownerId={ownerId}
-				serviceId={serviceId}
-				showUsers={false}
-			/>
-			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Panel
-					title={`Tarefas atrasadas (${d.tasks.overdue.length})`}
-					exportRows={() => ({
-						columns: [
-							{ key: "title", label: "Tarefa" },
-							{ key: "company", label: "Empresa" },
-							{ key: "service", label: "Serviço" },
-							{ key: "due", label: "Prazo" },
-						],
-						rows: d.tasks.overdue.map((t) => ({
-							title: t.title,
-							company: t.deal.company.name,
-							service: t.deal.service.name,
-							due: t.dueAt ? formatShortDate(t.dueAt) : "",
-						})),
-					})}
-				>
-					<SimpleList
-						items={d.tasks.overdue}
-						empty="Nenhuma tarefa atrasada"
-						render={(t) => (
-							<div key={t.id} className="py-2 text-sm flex justify-between gap-2">
-								<div>
-									<div>{t.title}</div>
-									<DealLink deal={t.deal} />
+		<div className="flex flex-col gap-8">
+			<Group title="Meu dia" info="Reuniões de hoje, follow-ups vencidos e oportunidades sem próximo passo.">
+				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+					<Panel title={`Reuniões de hoje (${d.meetingsToday.length})`}>
+						<SimpleList
+							items={d.meetingsToday}
+							empty="Nenhuma reunião hoje"
+							render={(m) => (
+								<div key={m.id} className="py-2 text-sm flex justify-between items-center gap-2">
+									<div className="min-w-0">
+										<DealLink deal={m.deal} />
+										<div className="text-xs opacity-70 truncate">{m.title}</div>
+									</div>
+									<span className="text-xs whitespace-nowrap text-right">
+										<b>{formatTime(m.dueAt)}</b>
+										{m.noShow ? " · no-show" : m.completedAt ? " · feita" : ""}
+										{m.meetingUrl && !m.completedAt && (
+											<a
+												href={m.meetingUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="block hover:underline"
+											>
+												Entrar
+											</a>
+										)}
+									</span>
 								</div>
-								<Typography variant="caption" color="error">
-									{t.dueAt ? formatShortDate(t.dueAt) : ""}
-								</Typography>
-							</div>
+							)}
+						/>
+					</Panel>
+					<Panel
+						title={`Follow-ups e tarefas (${d.tasks.overdue.length} vencidos)`}
+						exportRows={() => ({
+							columns: [
+								{ key: "title", label: "Tarefa" },
+								{ key: "company", label: "Empresa" },
+								{ key: "service", label: "Serviço" },
+								{ key: "due", label: "Prazo" },
+							],
+							rows: followUps.map((t) => ({
+								title: t.title,
+								company: t.deal.company.name,
+								service: t.deal.service.name,
+								due: t.dueAt ? formatShortDate(t.dueAt) : "",
+							})),
+						})}
+					>
+						<SimpleList
+							items={followUps}
+							empty="Nada vencido nem para hoje"
+							render={(t) => {
+								const late = !!t.dueAt && new Date(t.dueAt) < new Date();
+								return (
+									<div key={t.id} className="py-2 text-sm flex justify-between gap-2">
+										<div className="min-w-0">
+											<div>{t.title}</div>
+											<DealLink deal={t.deal} />
+										</div>
+										<Typography
+											variant="caption"
+											color={late ? "error" : "text.secondary"}
+											className="whitespace-nowrap"
+										>
+											{late ? `venceu ${formatShortDate(t.dueAt)}` : "hoje"}
+										</Typography>
+									</div>
+								);
+							}}
+						/>
+						{d.proposalsExpiring.length > 0 && (
+							<Typography variant="caption" color="warning.main">
+								{d.proposalsExpiring.length} proposta(s) vencem em até 7 dias:{" "}
+								{d.proposalsExpiring.map((p) => p.deal.company.name).join(", ")}
+							</Typography>
 						)}
+					</Panel>
+					<Panel
+						info="Negócio sem tarefa, FUP ou reunião futura esfria. Agende o próximo passo."
+						title={`Sem próximo passo (${d.noNextStep.length})`}
+						exportRows={() => ({
+							columns: [...DEAL_COLUMNS, { key: "link", label: "Link" }],
+							rows: d.noNextStep.map(dealRow),
+						})}
+					>
+						<SimpleList
+							items={d.noNextStep.slice(0, 10)}
+							empty="Todos os negócios têm uma tarefa ou reunião marcada"
+							render={(deal) => (
+								<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
+									<DealLink deal={deal} />
+									<span className="text-xs whitespace-nowrap">
+										{STAGE_META[deal.stage].label} · {formatCompactCurrency(deal.amount)}
+									</span>
+								</div>
+							)}
+						/>
+					</Panel>
+					<Panel
+						title={`Parados além do prazo da etapa (${d.stalled.length})`}
+						exportRows={() => ({
+							columns: [
+								...DEAL_COLUMNS,
+								{ key: "days", label: "Dias na etapa", type: "number" },
+								{ key: "link", label: "Link" },
+							],
+							rows: d.stalled.map((deal) => ({ ...dealRow(deal), days: deal.daysInStage })),
+						})}
+					>
+						<SimpleList
+							items={d.stalled.slice(0, 10)}
+							empty="Nenhum negócio parado"
+							render={(deal) => (
+								<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
+									<DealLink deal={deal} />
+									<Typography variant="caption" color="error" className="whitespace-nowrap">
+										{deal.daysInStage} d em {STAGE_META[deal.stage].label} (prazo {deal.stalledLimit})
+									</Typography>
+								</div>
+							)}
+						/>
+					</Panel>
+				</div>
+			</Group>
+
+			<Group title="Minha performance x meta" info="Para se acompanhar sem esperar a cobrança.">
+				<div className="flex justify-end">
+					<MonthPicker value={month} onChange={setMonth} />
+				</div>
+				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+					<Kpi
+						label={`Ganho em ${formatMonth(d.month)} (R$)`}
+						value={formatCurrency(d.won)}
+						progress={{ value: d.won, goal: d.goal }}
+						delta={<YearDelta current={d.won} previous={d.lastYear.won} money label="mesmo mês do ano anterior" />}
+						hint={d.goal > 0 ? `meta ${formatCompactCurrency(d.goal)}` : "sem meta em R$"}
 					/>
-				</Panel>
-				<Panel title={`Tarefas de hoje (${d.tasks.today.length})`}>
-					<SimpleList
-						items={d.tasks.today}
-						empty="Nada para hoje"
-						render={(t) => (
-							<div key={t.id} className="py-2 text-sm">
-								<div>{t.title}</div>
-								<DealLink deal={t.deal} />
-							</div>
-						)}
+					<Kpi
+						label="Negócios ganhos no mês"
+						value={d.goalCount > 0 ? `${d.wonCount} de ${d.goalCount}` : d.wonCount}
+						progress={{ value: d.wonCount, goal: d.goalCount }}
+						hint={d.goalCount > 0 ? undefined : "sem meta de quantidade"}
 					/>
-				</Panel>
-				<Panel
-					title="Negócios sem contato há mais de 7 dias"
-					exportRows={() => ({
-						columns: [
-							...DEAL_COLUMNS,
-							{ key: "days", label: "Dias sem contato", type: "number" },
-							{ key: "link", label: "Link" },
-						],
-						rows: d.withoutContact.map((deal) => ({ ...dealRow(deal), days: deal.daysWithoutContact })),
-					})}
-				>
-					<SimpleList
-						items={d.withoutContact}
-						empty="Todos os negócios com contato recente"
-						render={(deal) => (
-							<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
-								<DealLink deal={deal} />
-								<Typography variant="caption" color="warning.main" className="whitespace-nowrap">
-									{deal.daysWithoutContact} dias
-								</Typography>
-							</div>
-						)}
+					<Kpi
+						label={`Previsão ponderada de ${formatMonth(d.month)}`}
+						value={formatCurrency(d.forecast)}
+						info="Soma do valor x chance da etapa dos negócios com fechamento previsto para o mês."
+						hint={
+							d.goal > 0
+								? `${formatPercent((d.won + d.forecast) / d.goal)} da meta com o ganho`
+								: `${d.forecastCount} negócio(s)`
+						}
 					/>
-				</Panel>
-				<Panel title="Propostas vencendo em 7 dias">
-					<SimpleList
-						items={d.proposalsExpiring}
-						empty="Nenhuma proposta perto de vencer"
-						render={(p) => (
-							<div key={p.id} className="py-2 text-sm flex justify-between items-center gap-2">
-								<DealLink deal={{ id: p.dealId, company: p.deal.company, service: p.deal.service }} />
-								<Typography variant="caption" className="whitespace-nowrap">
-									v{p.version} · vence {formatShortDate(p.validUntil)}
-								</Typography>
-							</div>
-						)}
+					<Kpi
+						label="Em andamento (R$)"
+						value={formatCurrency(d.openAmount)}
+						info="Valor dos negócios em andamento. Em vermelho, a parte parada além do prazo da etapa."
+						delta={<StalledHint amount={stalledAmount} />}
+						hint={`${d.openCount} negócio(s)`}
 					/>
+				</div>
+				<PipelineStagesCard stages={d.byStage} ownerId={ownerId} title="Meu pipeline por etapa" />
+				<MeetingsCard
+					period={`month:${d.month}`}
+					label={`em ${formatMonth(d.month)}`}
+					ownerId={ownerId}
+					serviceId={serviceId}
+					showUsers={false}
+				/>
+				<HygieneCard ownerId={ownerId} serviceId={serviceId} showOwners={false} />
+			</Group>
+
+			<Group title="Propostas, mensagens e materiais" info="Tudo dentro do CRM.">
+				<Panel title="Onde encontrar">
+					<div className="grid gap-3 grid-cols-1 md:grid-cols-3 text-sm">
+						<div>
+							<b>Modelos de proposta</b>
+							<p className="opacity-80">
+								No card do negócio, em Propostas › Gerar do modelo: o texto do serviço já vem com empresa e valores.
+							</p>
+						</div>
+						<div>
+							<b>Mensagens</b>
+							<p className="opacity-80">
+								Cadências com mensagem pronta a cada toque e a mensagem de WhatsApp sugerida pela IA no negócio.
+							</p>
+						</div>
+						<div>
+							<b>Materiais de apoio e objeções</b>
+							<p className="opacity-80">
+								Apresentações, cases, roteiros e respostas a objeções por serviço e etapa no{" "}
+								<Link to="/playbook" className="underline">
+									Playbook
+								</Link>
+								.
+							</p>
+						</div>
+					</div>
 				</Panel>
-			</div>
-			<Panel title="Chegada de leads por canal">
-				<ArrivalsBlock ownerId={ownerId} serviceId={serviceId} />
-			</Panel>
-			<SimulatorCard stages={d.byStage} probabilities={d.probabilities} goal={d.goal} />
+			</Group>
 		</div>
 	);
 }
 
-// ---------------------------------------------------------------- Gestor
+// ---------------------------------------------------------------- Gestor: onde atuar esta semana
 
 function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.dashboard.period", "90");
@@ -195,11 +282,11 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 	const pipelineCount = d.funnel.reduce((a, s) => a + s.count, 0);
 	const stalledAmount = d.funnel.reduce((a, s) => a + s.stalledAmount, 0);
 	return (
-		<div className="flex flex-col gap-4">
+		<div className="flex flex-col gap-8">
 			<div className="flex justify-between items-center gap-2 flex-wrap">
 				<Typography variant="body2" className="inline-flex items-center gap-1.5">
 					Negócios criados {label}
-					<InfoTip title="Resultado dos negócios criados no período escolhido. As variações comparam com o mesmo período do ano anterior." />
+					<InfoTip title="Onde atuar esta semana. As variações comparam com o mesmo período do ano anterior." />
 				</Typography>
 				<PeriodPicker value={period} onChange={setPeriod} />
 			</div>
@@ -234,103 +321,34 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 					hint={`${pipelineCount} negócio(s)`}
 				/>
 			</div>
-			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
-				<StalledCard stalled={d.stalled} stages={d.funnel} ownerId={ownerId} />
-			</div>
-			<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
-			<LeadTimeCard ownerId={ownerId} serviceId={serviceId} />
-			<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
-			<Panel title="Chegada de leads por canal">
-				<ArrivalsBlock ownerId={ownerId} serviceId={serviceId} />
-			</Panel>
-			<ActivityCard rows={d.activitiesByUser} label={label} />
-			<SimulatorCard stages={d.funnel} probabilities={d.probabilities} />
-			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				{d.contractsPending.length > 0 && (
-					<Panel
-						title={`Contratos pendentes de assinatura (${d.contractsPending.length})`}
-						exportRows={() => ({
-							columns: [
-								{ key: "company", label: "Empresa" },
-								{ key: "stage", label: "Etapa" },
-								{ key: "owner", label: "Responsável" },
-								{ key: "days", label: "Dias na etapa", type: "number" },
-							],
-							rows: d.contractsPending.map((c) => ({
-								company: c.company.name,
-								stage: CONTRACT_STAGE_META[c.stage]?.label ?? c.stage,
-								owner: c.owner?.name ?? "",
-								days: c.daysInStage,
-							})),
-						})}
-					>
-						<SimpleList
-							items={d.contractsPending}
-							empty="Nenhum contrato pendente"
-							render={(c) => (
-								<div key={c.id} className="py-2 text-sm flex justify-between items-center gap-2">
-									<Link to={`/contratos?id=${c.id}`} className="hover:underline font-semibold truncate">
-										{c.company.name}
-									</Link>
-									<span className="whitespace-nowrap text-xs">
-										{CONTRACT_STAGE_META[c.stage]?.label ?? c.stage} ·{" "}
-										<span className={c.daysInStage > 10 ? "text-red-600 font-semibold" : ""}>{c.daysInStage} dias</span>
-									</span>
-								</div>
-							)}
-						/>
-					</Panel>
-				)}
-				{d.postponed.length > 0 && (
-					<Panel
-						title={`Previsão de fechamento adiada 2 vezes ou mais (${d.postponed.length})`}
-						exportRows={() => ({
-							columns: [
-								...DEAL_COLUMNS,
-								{ key: "times", label: "Adiamentos", type: "number" },
-								{ key: "month", label: "Mês previsto" },
-								{ key: "link", label: "Link" },
-							],
-							rows: d.postponed.map((deal) => ({
-								...dealRow(deal),
-								times: deal.expectedMonthChanges,
-								month: formatMonth(deal.expectedMonth),
-							})),
-						})}
-					>
-						<SimpleList
-							items={d.postponed.slice(0, 10)}
-							empty="Nenhum negócio com previsão adiada"
-							render={(deal) => (
-								<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
-									<div className="flex items-center gap-2 min-w-0">
-										{deal.owner && <UserAvatar user={deal.owner} size={20} />}
-										<span className="truncate">
-											<DealLink deal={deal} />
-										</span>
-									</div>
-									<Typography variant="caption" className="whitespace-nowrap">
-										{deal.expectedMonthChanges}x · agora {formatMonth(deal.expectedMonth)}
-									</Typography>
-								</div>
-							)}
-						/>
-					</Panel>
-				)}
+
+			<Group title="1. Funil por etapa: conversão e tempo médio (aging)" info="É aqui que se vê o gargalo.">
+				<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
+				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+					<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
+					<StalledCard stalled={d.stalled} stages={d.funnel} ownerId={ownerId} />
+				</div>
+			</Group>
+
+			<Group
+				title="2. Esforço: reuniões e propostas por vendedor"
+				info="Agendadas x realizadas x no-show, e propostas enviadas."
+			>
+				<EffortCard data={d} label={label} />
+				<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
+			</Group>
+
+			<Group
+				title="3. Forecast ponderado por etapa"
+				info="Compromisso, ponderado e bruto lado a lado, e não só a lista de quentes."
+			>
+				<ForecastCard ownerId={ownerId} serviceId={serviceId} />
+			</Group>
+
+			<Group title="4. Motivos de perda" info="Lista fechada, cruzada por produto, segmento e vendedor.">
+				<LossesCard period={period} label={label} serviceId={serviceId} />
 				{d.objections.length > 0 && (
-					<Panel
-						title="Objeções mais ouvidas"
-						exportRows={() => ({
-							columns: [
-								{ key: "label", label: "Objeção" },
-								{ key: "count", label: "Vezes", type: "number" },
-								{ key: "resolved", label: "Contornadas", type: "number" },
-								{ key: "lost", label: "Perdidos", type: "number" },
-							],
-							rows: d.objections,
-						})}
-					>
+					<Panel title="Objeções mais ouvidas">
 						<BarList
 							items={d.objections}
 							keyOf={(o) => o.label}
@@ -345,67 +363,26 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 						/>
 					</Panel>
 				)}
-				{d.byCampaign.some((c) => c.label !== "Sem origem") && (
-					<Panel
-						title="Origem por campanha (primeiro toque)"
-						exportRows={() => ({
-							columns: [
-								{ key: "label", label: "Fonte / mídia · campanha" },
-								{ key: "firstCreated", label: "1º toque", type: "number" },
-								{ key: "firstWon", label: "Ganhos (1º)", type: "number" },
-								{ key: "lastCreated", label: "Último toque", type: "number" },
-								{ key: "lastWon", label: "Ganhos (último)", type: "number" },
-								{ key: "firstWonAmount", label: "Valor ganho (1º)", type: "currency" },
-							],
-							rows: d.byCampaign,
-						})}
-					>
-						<BarList
-							items={d.byCampaign.filter((c) => c.label !== "Sem origem").slice(0, 10)}
-							keyOf={(c) => c.label}
-							label={(c) => <span title={c.label}>{c.label}</span>}
-							value={(c) => c.firstCreated}
-							text={(c) => (
-								<>
-									<b>{c.firstCreated}</b>{" "}
-									<span className="opacity-70 text-xs">
-										· {c.firstWon} ganho(s) · {formatCompactCurrency(c.firstWonAmount)}
-									</span>
-								</>
-							)}
-							empty="Sem campanhas"
-						/>
-					</Panel>
-				)}
-			</div>
-			<ClientsSection serviceId={serviceId} />
-		</div>
-	);
-}
+			</Group>
 
-/** Simulador recolhível: fica fechado por padrão para não competir com os números reais. */
-function SimulatorCard({
-	stages,
-	probabilities,
-	goal,
-}: {
-	stages: StageMoney[];
-	probabilities: ProbabilitySummary;
-	goal?: number;
-}) {
-	const [open, setOpen] = usePersistentState("comercial.dashboard.simulatorOpen", false);
-	return (
-		<Panel
-			title="Simulador: quanto dá para fechar"
-			info="Mexa no valor e na chance de cada etapa para ver quanto dá para fechar e quanto falta para a meta. É uma simulação, não uma previsão."
-			action={
-				<Button size="small" onClick={() => setOpen(!open)}>
-					{open ? "Esconder" : "Abrir simulador"}
-				</Button>
-			}
-		>
-			{open && <ForecastSimulator stages={stages} probabilities={probabilities} goal={goal} />}
-		</Panel>
+			<Group
+				title="5. Origem dos leads e conversão por canal"
+				info="Para dizer ao Marketing o que realmente gera venda."
+			>
+				<ChannelConversionCard data={d} label={label} />
+			</Group>
+
+			<Group
+				title="6. Higiene dos dados"
+				info="Sem próximo passo, sem valor e parados. Se isso não é medido, o painel perde credibilidade."
+			>
+				<HygieneCard ownerId={ownerId} serviceId={serviceId} />
+			</Group>
+
+			<Group title="7. SLA de resposta ao lead e tempo até a primeira reunião">
+				<SlaCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
+			</Group>
+		</div>
 	);
 }
 
@@ -501,190 +478,136 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex justify-end items-center gap-1">
-				<button type="button" aria-label="Ano anterior" onClick={() => setYear(year - 1)} className="p-1">
-					<ChevronLeft size={18} />
-				</button>
-				<Typography className="font-bold">{year}</Typography>
-				<button type="button" aria-label="Próximo ano" onClick={() => setYear(year + 1)} className="p-1">
-					<ChevronRight size={18} />
-				</button>
-				<TextField
-					select
-					size="small"
-					label="Mês"
-					value={d.month}
-					onChange={(e) => setMonth(e.target.value)}
-					className="w-36 ml-2"
-				>
-					{d.months.map((m) => (
-						<MenuItem key={m.month} value={m.month}>
-							{formatMonth(m.month)}
-						</MenuItem>
-					))}
-				</TextField>
+		<div className="flex flex-col gap-8">
+			<div className="flex justify-between items-center gap-2 flex-wrap">
+				<Typography variant="body2" className="inline-flex items-center gap-1.5">
+					Visão do ano
+					<InfoTip title="Poucos números, confiáveis e comparáveis com o ano anterior." />
+				</Typography>
+				<div className="flex items-center gap-1">
+					<button type="button" aria-label="Ano anterior" onClick={() => setYear(year - 1)} className="p-1">
+						<ChevronLeft size={18} />
+					</button>
+					<Typography className="font-bold">{year}</Typography>
+					<button type="button" aria-label="Próximo ano" onClick={() => setYear(year + 1)} className="p-1">
+						<ChevronRight size={18} />
+					</button>
+					<TextField
+						select
+						size="small"
+						label="Mês"
+						value={d.month}
+						onChange={(e) => setMonth(e.target.value)}
+						className="w-36 ml-2"
+					>
+						{d.months.map((m) => (
+							<MenuItem key={m.month} value={m.month}>
+								{formatMonth(m.month)}
+							</MenuItem>
+						))}
+					</TextField>
+				</div>
 			</div>
-			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-				<Kpi
-					label={`Ganho em ${d.year} (R$)`}
-					value={formatCurrency(d.totals.wonYear)}
-					progress={{ value: d.totals.wonYear, goal: d.totals.goalYear }}
-					delta={
-						<YearDelta
-							current={d.totals.wonYear}
-							previous={d.totals.wonPrevYtd}
-							money
-							label={`${d.year - 1} no mesmo período`}
-						/>
-					}
-					hint={d.totals.goalYear > 0 ? `meta ${formatCompactCurrency(d.totals.goalYear)}` : undefined}
-				/>
-				<Kpi
-					label={`Ganho em ${formatMonth(d.month)} (R$)`}
-					value={formatCurrency(d.totals.wonMonth)}
-					progress={{ value: d.totals.wonMonth, goal: d.totals.goalMonth }}
-					delta={
-						<YearDelta
-							current={d.totals.wonMonth}
-							previous={d.totals.wonPrevMonth}
-							money
-							label={`mesmo mês de ${d.year - 1}`}
-						/>
-					}
-					hint={d.totals.goalMonth > 0 ? `meta ${formatCompactCurrency(d.totals.goalMonth)}` : undefined}
-				/>
-				<Kpi
-					label={`Negócios ganhos em ${d.year}`}
-					value={
-						d.totals.goalCountYear ? `${d.totals.wonCountYear} de ${d.totals.goalCountYear}` : d.totals.wonCountYear
-					}
-					info={`Novos negócios criados em ${d.year}: ${d.totals.createdYtd} (${d.year - 1} no mesmo período: ${d.totals.createdPrevYtd}).`}
-					progress={{ value: d.totals.wonCountYear, goal: d.totals.goalCountYear }}
-					delta={
-						<YearDelta
-							current={d.totals.wonCountYear}
-							previous={d.totals.wonCountPrevYtd}
-							label={`${d.year - 1} no mesmo período`}
-						/>
-					}
-					hint={`${d.totals.createdYtd} novos no ano`}
-				/>
-				<Kpi
-					label="Pipeline em andamento (R$)"
-					value={formatCurrency(d.totals.pipeline)}
-					info="Valor dos negócios em andamento"
-				/>
-			</div>
-			<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
-			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Panel
-					title={`Por linha de serviço em ${d.year}`}
-					exportRows={() => ({
-						columns: [
-							{ key: "line", label: "Linha" },
-							{ key: "goalMonth", label: "Meta mês", type: "currency" },
-							{ key: "wonMonth", label: "Ganho mês", type: "currency" },
-							{ key: "goalYear", label: "Meta ano", type: "currency" },
-							{ key: "wonYear", label: "Ganho ano", type: "currency" },
-							{ key: "goalCountYear", label: "Meta ano (negócios)", type: "number" },
-							{ key: "wonCountYear", label: "Ganhos ano (negócios)", type: "number" },
-							{ key: "reach", label: "Atingimento ano", type: "percent" },
-							{ key: "pipeline", label: "Pipeline", type: "currency" },
-						],
-						rows: d.byLine.map((l) => ({ ...l, reach: l.goalYear ? l.wonYear / l.goalYear : null })),
-					})}
-				>
-					<div className="overflow-x-auto">
-						<div className="grid grid-cols-[minmax(7rem,1fr)_5.5rem_minmax(8rem,1fr)_5.5rem] gap-x-3 gap-y-2.5 items-center text-sm min-w-[420px]">
-							<span className="text-xs opacity-60">Linha</span>
-							<span className="text-xs opacity-60 text-right">Ganho</span>
-							<span className="text-xs opacity-60">Da meta do ano</span>
-							<span className="text-xs opacity-60 text-right">Pipeline</span>
-							{d.byLine.map((l) => (
-								<div key={l.line} className="contents">
-									<span className="truncate">{l.line}</span>
-									<span className="text-right font-semibold tabular-nums" title={`${l.wonCountYear} negócio(s)`}>
-										{formatCompactCurrency(l.wonYear)}
-									</span>
-									{l.goalYear > 0 ? (
-										<div title={`Meta ${formatCurrency(l.goalYear)}`}>
-											<GoalProgress value={l.wonYear} goal={l.goalYear} />
-										</div>
-									) : (
-										<span className="text-xs opacity-60">sem meta</span>
-									)}
-									<span className="text-right tabular-nums">{formatCompactCurrency(l.pipeline)}</span>
-								</div>
-							))}
-						</div>
-					</div>
-				</Panel>
-				<PipelineStagesCard stages={d.byStage} />
-			</div>
-			<CascadeCard serviceId={serviceId} />
-			<LeadTimeCard serviceId={serviceId} />
-			<MeetingsCard period={`year:${d.year}`} label={`em ${d.year}`} serviceId={serviceId} />
-			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Panel
-					title={`Vendas por executivo em ${d.year}`}
-					exportRows={() => ({
-						columns: [
-							{ key: "name", label: "Executivo" },
-							{ key: "count", label: "Vendas", type: "number" },
-							{ key: "amount", label: "Valor", type: "currency" },
-						],
-						rows: d.ranking.map((r) => ({ name: r.user?.name ?? "Sem responsável", count: r.count, amount: r.amount })),
-					})}
-				>
-					<BarList
-						items={d.ranking}
-						keyOf={(r) => r.user?.id ?? "none"}
-						label={(r) => (
-							<span className="flex items-center gap-2 min-w-0">
-								{r.user && <UserAvatar user={r.user} size={20} />}
-								<span className="truncate">{r.user?.name ?? "Sem responsável"}</span>
-							</span>
-						)}
-						value={(r) => r.amount}
-						text={(r) => (
-							<>
-								<b>{formatCompactCurrency(r.amount)}</b> <span className="opacity-60 text-xs">({r.count})</span>
-							</>
-						)}
-						empty="Nenhuma venda no ano"
+
+			<Group
+				title="1. Receita realizada x meta e forecast de 3, 6 e 12 meses"
+				info="Separando recorrente, por entrega e success fee. Success fee é potencial, não receita certa."
+			>
+				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+					<Kpi
+						label={`Ganho em ${d.year} (R$)`}
+						value={formatCurrency(d.totals.wonYear)}
+						progress={{ value: d.totals.wonYear, goal: d.totals.goalYear }}
+						delta={
+							<YearDelta
+								current={d.totals.wonYear}
+								previous={d.totals.wonPrevYtd}
+								money
+								label={`${d.year - 1} no mesmo período`}
+							/>
+						}
+						hint={d.totals.goalYear > 0 ? `meta ${formatCompactCurrency(d.totals.goalYear)}` : undefined}
 					/>
-				</Panel>
-				<Panel
-					title={`Por que perdemos em ${d.year}`}
-					exportRows={() => ({
-						columns: [
-							{ key: "reason", label: "Motivo" },
-							{ key: "count", label: "Negócios", type: "number" },
-							{ key: "amount", label: "Valor", type: "currency" },
-						],
-						rows: d.declineReasons.map((r) => ({
-							reason: r.reason ? DECLINE_LABELS[r.reason] : "Não informado",
-							count: r.count,
-							amount: r.amount,
-						})),
-					})}
-				>
-					<BarList
-						items={d.declineReasons}
-						keyOf={(r) => r.reason ?? "none"}
-						label={(r) => (r.reason ? DECLINE_LABELS[r.reason] : "Não informado")}
-						value={(r) => r.count}
-						color={(r) => (r.reason ? "#ec4647" : "#9aa3ad")}
-						text={(r) => (
-							<>
-								<b>{r.count}</b> <span className="opacity-60 text-xs">({formatCompactCurrency(r.amount)})</span>
-							</>
-						)}
-						empty="Nenhum negócio declinado"
+					<Kpi
+						label={`Ganho em ${formatMonth(d.month)} (R$)`}
+						value={formatCurrency(d.totals.wonMonth)}
+						progress={{ value: d.totals.wonMonth, goal: d.totals.goalMonth }}
+						delta={
+							<YearDelta
+								current={d.totals.wonMonth}
+								previous={d.totals.wonPrevMonth}
+								money
+								label={`mesmo mês de ${d.year - 1}`}
+							/>
+						}
+						hint={d.totals.goalMonth > 0 ? `meta ${formatCompactCurrency(d.totals.goalMonth)}` : undefined}
 					/>
-				</Panel>
-			</div>
+					<Kpi
+						label={`Negócios ganhos em ${d.year}`}
+						value={
+							d.totals.goalCountYear ? `${d.totals.wonCountYear} de ${d.totals.goalCountYear}` : d.totals.wonCountYear
+						}
+						progress={{ value: d.totals.wonCountYear, goal: d.totals.goalCountYear }}
+						delta={
+							<YearDelta
+								current={d.totals.wonCountYear}
+								previous={d.totals.wonCountPrevYtd}
+								label={`${d.year - 1} no mesmo período`}
+							/>
+						}
+					/>
+					<Kpi
+						label="Pipeline em andamento"
+						value={formatCurrency(d.totals.pipeline)}
+						hint={`Ponderado ${formatCurrency(d.totals.weightedPipeline)}`}
+					/>
+				</div>
+				<RevenueRealizedCard serviceId={serviceId} />
+				<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
+				<ForecastCard serviceId={serviceId} title="Forecast de 3, 6 e 12 meses por tipo de receita" />
+			</Group>
+
+			<Group
+				title="2. Cobertura de pipeline"
+				info="Pipeline qualificado dividido pela meta restante, com o peso dos principais clientes."
+			>
+				<CoverageCard serviceId={serviceId} />
+				<CascadeCard serviceId={serviceId} />
+			</Group>
+
+			<Group title="3. Win rate, ticket médio e ciclo de venda por produto e segmento">
+				<ClientsSection serviceId={serviceId} />
+				<LeadTimeCard serviceId={serviceId} />
+			</Group>
+
+			<Group
+				title="4. Eficiência de aquisição: custo por canal, CAC e payback"
+				info="Para produtos novos: investimento acumulado x receita gerada x quanto falta vender para se pagar."
+			>
+				<AcquisitionCard />
+			</Group>
+
+			<Group
+				title="5. Margem prevista x realizada e entrega do que foi vendido"
+				info="Margem do serviço (modelo de precificação) contra a realizada, e o handoff para a operação."
+			>
+				<HandoffStatsCard serviceId={serviceId} />
+			</Group>
+
+			<Group title="6. Concentração de receita e retenção/expansão da base">
+				<ConcentrationCard serviceId={serviceId} />
+			</Group>
+
+			<Group
+				title="7. Visão por produto para a decisão de portfólio"
+				info="Em qual apostar, qual escalar, qual repensar."
+			>
+				<PortfolioCard serviceId={serviceId} />
+			</Group>
+
+			<Group title="8. Reuniões">
+				<MeetingsCard period={`year:${d.year}`} label={`em ${d.year}`} serviceId={serviceId} />
+			</Group>
 		</div>
 	);
 }
@@ -778,9 +701,9 @@ export function DashboardPage() {
 	const { data: services } = useGetServicesQuery();
 	const serviceId = serviceFilter || undefined;
 	const serviceName = services?.data.services.find((s) => s.id === serviceId)?.name;
-	const known: View[] = ["seller", "manager", "director", "services", "custom"];
-	const valid = known.includes(view) ? view : "manager";
-	const current: View = isManager || ["custom", "services"].includes(valid) ? valid : "seller";
+	const known: View[] = ["seller", "manager", "director", "custom"];
+	const valid = known.includes(view) ? view : "seller";
+	const current: View = isManager || valid === "custom" ? valid : "seller";
 
 	return (
 		<PageSimple
@@ -810,7 +733,7 @@ export function DashboardPage() {
 								))}
 						</TextField>
 					)}
-					{isManager && (current === "seller" || current === "manager" || current === "services") && (
+					{isManager && (current === "seller" || current === "manager") && (
 						<TextField
 							select
 							size="small"
@@ -834,10 +757,9 @@ export function DashboardPage() {
 			content={
 				<div className="flex flex-col gap-4">
 					<Tabs value={current} onChange={(_e, v: View) => setView(v)} variant="scrollable" allowScrollButtonsMobile>
-						<Tab value="seller" label="Vendedor" />
-						{isManager && <Tab value="manager" label="Gestor" />}
+						<Tab value="seller" label="Vendedor: meu dia" />
+						{isManager && <Tab value="manager" label="Gestor: onde atuar" />}
 						{isManager && <Tab value="director" label="Diretoria" />}
-						<Tab value="services" label="Serviços" />
 						<Tab value="custom" label="Meus gráficos" />
 					</Tabs>
 					{serviceName && current !== "custom" && (
@@ -848,9 +770,6 @@ export function DashboardPage() {
 					{current === "seller" && <SellerView userId={userId || undefined} serviceId={serviceId} />}
 					{current === "manager" && <ManagerView ownerId={userId || undefined} serviceId={serviceId} />}
 					{current === "director" && <DirectorView serviceId={serviceId} serviceName={serviceName} />}
-					{current === "services" && (
-						<ServicesView ownerId={userId || undefined} serviceId={serviceId} serviceName={serviceName} />
-					)}
 					{current === "custom" && <CustomView />}
 				</div>
 			}

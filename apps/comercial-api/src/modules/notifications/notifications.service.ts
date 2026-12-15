@@ -25,7 +25,10 @@ export type NotificationType =
 	| "INBOUND_LEAD"
 	| "CADENCE_FINISHED"
 	| "TRIAL_ENDING"
-	| "COMMISSION_CREATED";
+	| "COMMISSION_CREATED"
+	| "DEAL_STALLED"
+	| "NO_NEXT_STEP"
+	| "HANDOFF_MISSING";
 
 /** Tipos que também vão por e-mail (se a pessoa quiser e o SMTP estiver configurado). */
 const EMAIL_TYPES: NotificationType[] = ["DEAL_ASSIGNED", "TASK_ASSIGNED", "DRAFT_REQUESTED", "CONTRACT_SIGNED"];

@@ -142,6 +142,8 @@ export type Service = {
 	description: string | null;
 	active: boolean;
 	sortOrder: number;
+	/** Margem prevista (%) do modelo de precificação/DRE */
+	marginPercent?: number | string | null;
 	_count?: { deals: number };
 };
 
@@ -215,6 +217,7 @@ export type DealDetail = Omit<DealListItem, "company" | "service" | "contact" | 
 	aiMessageAt: string | null;
 	touches: LeadTouch[];
 	requirements: { nextStage: DealStage | null; missingForNext: string[]; missingForWon: string[] };
+	handoff: Handoff | null;
 };
 
 export type Activity = {
@@ -235,6 +238,8 @@ export type Activity = {
 	googleEventId: string | null;
 	transcript: string | null;
 	aiSummary: string | null;
+	/** Reunião em que o cliente não apareceu */
+	noShow?: boolean;
 };
 
 export type AgendaItem = Activity & {
@@ -294,6 +299,7 @@ export type ProbabilitySummary = Pick<StageProbabilityInfo, "mode" | "usesDefaul
 export type MeetingStats = {
 	scheduled: number;
 	held: number;
+	noShow?: number;
 	notHeld: number;
 	upcoming: number;
 	online: number;
@@ -303,17 +309,18 @@ export type MeetingStats = {
 	heldInPerson: number;
 	rescheduled?: number;
 };
-export type MeetingStatus = "held" | "notHeld" | "upcoming";
+export type MeetingStatus = "held" | "noShow" | "notHeld" | "upcoming";
 export type MeetingsDashboard = {
 	period: string;
 	group: "week" | "month";
 	stats: MeetingStats;
 	previous: MeetingStats;
-	series: { period: string; scheduled: number; held: number; notHeld: number }[];
+	series: { period: string; scheduled: number; held: number; noShow?: number; notHeld: number }[];
 	byUser: {
 		user: UserSummary;
 		scheduled: number;
 		held: number;
+		noShow?: number;
 		notHeld: number;
 		upcoming: number;
 		rescheduled: number;
@@ -391,6 +398,10 @@ export type ServiceRow = {
 	prevWon: number;
 	prevAmount: number;
 	monthly: { month: string; won: number; amount: number }[];
+	marginPercent?: number | null;
+	decision?: "SCALE" | "BET" | "RETHINK" | "KEEP";
+	reason?: string;
+	growth?: number | null;
 };
 export type ServicesDashboard = { year: number; probabilities: ProbabilitySummary; services: ServiceRow[] };
 export type CycleStats = { avg: number | null; median: number | null; samples: number };
@@ -434,6 +445,18 @@ export type DashboardDeal = {
 };
 
 export type SellerDashboard = {
+	meetingsToday: {
+		id: string;
+		title: string | null;
+		dueAt: string;
+		completedAt: string | null;
+		noShow: boolean;
+		meetingUrl: string | null;
+		meetingChannel: MeetingChannel | null;
+		deal: { id: number; company: { name: string }; service: { name: string } };
+	}[];
+	noNextStep: DashboardDeal[];
+	stalled: (DashboardDeal & { daysInStage: number; stalledLimit: number })[];
 	month: string;
 	goal: number;
 	goalCount: number;
@@ -467,6 +490,7 @@ export type ManagerDashboard = {
 		user: UserSummary;
 		total: number;
 		held: number;
+		noShow?: number;
 		notHeld: number;
 		online: number;
 		inPerson: number;
@@ -513,9 +537,12 @@ export type ManagerDashboard = {
 		followUps: number;
 		notes: number;
 		total: number;
+		proposalsSent?: number;
+		proposalsAccepted?: number;
 		overdue: number;
 		openDeals: number;
 	}[];
+	proposalsSent?: number;
 };
 
 export type DirectorDashboard = {
@@ -640,6 +667,8 @@ export type AppSettings = {
 	contractAttentionDays: number;
 	contractLateDays: number;
 	proposalNoResponseDays: number;
+	slaFirstContactHours?: number;
+	slaFirstMeetingDays?: number;
 	weeklyReportEnabled: boolean;
 	rdStatusField: string;
 	rdSyncEnabled: boolean;
@@ -996,7 +1025,7 @@ export type Commission = {
 	};
 };
 
-export type PlaybookKind = "SCRIPT" | "OBJECTION" | "TIP" | "CHECKLIST";
+export type PlaybookKind = "SCRIPT" | "OBJECTION" | "TIP" | "CHECKLIST" | "MATERIAL";
 export type PlaybookItem = {
 	id: number;
 	kind: PlaybookKind;
@@ -1005,6 +1034,8 @@ export type PlaybookItem = {
 	serviceId: number | null;
 	line: string | null;
 	stage: DealStage | null;
+	/** Link do material de apoio */
+	url?: string | null;
 	sortOrder: number;
 	active: boolean;
 	service?: { id: number; name: string } | null;
@@ -1021,6 +1052,244 @@ export type DealObjection = {
 export type DealPlaybook = {
 	stage: DealStage;
 	guides: PlaybookItem[];
+	materials?: PlaybookItem[];
 	objections: PlaybookItem[];
 	registered: DealObjection[];
+};
+
+// ---------------------------------------------------------------- Handoff, investimentos e indicadores novos
+
+export type HandoffScopeStatus = "PENDING" | "FULL" | "PARTIAL" | "NOT_DELIVERED";
+export type Handoff = {
+	id: string;
+	dealId: number;
+	scope: string;
+	promisedAt: string;
+	successFeeEstimate: number | string;
+	specialConditions: string | null;
+	deliveryOwner: string;
+	marginPlanned: number | string | null;
+	scopeStatus: HandoffScopeStatus;
+	deliveryNote: string | null;
+	startedAt: string | null;
+	deliveredAt: string | null;
+	successFeeActual: number | string | null;
+	marginActual: number | string | null;
+	satisfaction: number | null;
+	satisfactionNote: string | null;
+};
+export type HandoffPromiseInput = {
+	scope: string;
+	promisedAt: string;
+	successFeeEstimate: number;
+	specialConditions?: string | null;
+	deliveryOwner: string;
+	marginPlanned?: number | null;
+};
+export type HandoffDeliveryInput = {
+	scopeStatus?: HandoffScopeStatus;
+	deliveryNote?: string | null;
+	startedAt?: string | null;
+	deliveredAt?: string | null;
+	successFeeActual?: number | null;
+	marginActual?: number | null;
+	satisfaction?: number | null;
+	satisfactionNote?: string | null;
+};
+
+export type InvestmentKind = "MARKETING" | "SALES_TEAM" | "PRODUCT" | "EVENT" | "OTHER";
+export type Investment = {
+	id: string;
+	month: string;
+	kind: InvestmentKind;
+	channel: string;
+	serviceId: number | null;
+	service: { id: number; name: string } | null;
+	amount: number | string;
+	notes: string | null;
+};
+export type InvestmentInput = {
+	month: string;
+	kind: InvestmentKind;
+	channel: string;
+	serviceId: number | null;
+	amount: number;
+	notes?: string | null;
+};
+
+export type InsightDeal = {
+	id: number;
+	stage: DealStage;
+	status: DealStatus;
+	amount: number;
+	expectedMonth: string | null;
+	stageChangedAt: string;
+	createdAt: string;
+	company: { id: number; name: string };
+	service: { id: number; name: string; line: string };
+	owner: UserSummary | null;
+};
+
+export type SlaGroup = {
+	name: string;
+	leads: number;
+	responded: number;
+	medianResponseHours: number | null;
+	withinSla: number | null;
+	withMeeting: number;
+	medianDaysToMeeting: number | null;
+	meetingWithinTarget: number | null;
+	meetingRate: number | null;
+};
+export type SlaDashboard = {
+	period: string;
+	targetHours: number;
+	targetDays: number;
+	total: Omit<SlaGroup, "name">;
+	byOwner: SlaGroup[];
+	byChannel: SlaGroup[];
+	byService: SlaGroup[];
+	breached: { id: number; hoursWaiting: number; deal?: InsightDeal }[];
+};
+
+export type HygieneRates = {
+	open: number;
+	noNextStep: number | null;
+	noAmount: number | null;
+	noExpectedMonth: number | null;
+	stalled: number | null;
+	clean: number | null;
+};
+export type HygieneDeal = InsightDeal & { daysInStage: number | null; stalledLimit: number };
+export type HygieneDashboard = {
+	total: HygieneRates;
+	byOwner: (HygieneRates & { ownerId: string | null; user: UserSummary | null })[];
+	lists: Record<"noNextStep" | "noAmount" | "noExpectedMonth" | "stalled", HygieneDeal[]>;
+	wonWithoutHandoff: (InsightDeal & { wonAt: string })[];
+};
+
+export type LossRow = { name: string; total: number; amount: number; reasons: Record<string, number> };
+export type LossesDashboard = {
+	period: string;
+	total: number;
+	reasons: { reason: string; count: number; amount: number }[];
+	byService: LossRow[];
+	bySegment: LossRow[];
+	byOwner: LossRow[];
+};
+
+export type RevenueParts = { recurring: number; delivery: number; successFee: number };
+export type ForecastMonth = {
+	month: string;
+	committed: RevenueParts;
+	weighted: RevenueParts;
+	gross: RevenueParts;
+	contracted: number;
+	goal: number;
+};
+export type ForecastDashboard = {
+	start: string;
+	probabilities: { mode: ProbabilityMode; usesDefaults: boolean; values: StageProbabilities };
+	months: ForecastMonth[];
+	horizons: (Omit<ForecastMonth, "month"> & { months: number })[];
+	realized: RevenueParts & {
+		year: number;
+		goal: number;
+		total: number;
+		byMonth: (RevenueParts & { month: string; goal: number })[];
+	};
+	noExpectedMonth: number;
+	topDeals: (InsightDeal & { weighted: number; successFee: number; month: string })[];
+};
+
+export type CoverageDashboard = {
+	scope: string;
+	months: string[];
+	goal: number;
+	won: number;
+	goalRemaining: number;
+	qualifiedAmount: number;
+	qualifiedCount: number;
+	weightedAmount: number;
+	ratio: number | null;
+	weightedRatio: number | null;
+	top5Share: number | null;
+	top10Share: number | null;
+	topCompanies: { companyId: number; company: string; amount: number; deals: number; share: number }[];
+	topDeals: (InsightDeal & { weighted: number })[];
+	withoutExpectedMonth: number;
+};
+
+export type AcquisitionDashboard = {
+	months: string[];
+	cost: number;
+	acquisitionCost: number;
+	newClients: number;
+	cac: number | null;
+	avgMonthlyRevenue: number | null;
+	paybackMonths: number | null;
+	byKind: { kind: string; amount: number }[];
+	byChannel: {
+		channel: string;
+		cost: number;
+		wins: number;
+		newClients: number;
+		revenue: number;
+		cac: number | null;
+		roi: number | null;
+	}[];
+	byProduct: {
+		serviceId: number;
+		service: string;
+		invested: number;
+		revenue: number;
+		returned: number;
+		usesMargin: boolean;
+		remaining: number;
+		paidBack: boolean;
+		salesToBreakEven: number | null;
+		series: { month: string; invested: number; returned: number }[];
+	}[];
+	hasCosts: boolean;
+};
+
+export type ConcentrationDashboard = {
+	total: number;
+	clients: number;
+	top1Share: number | null;
+	top5Share: number | null;
+	top10Share: number | null;
+	topClients: { companyId: number; company: string; amount: number; deals: number; share: number }[];
+	newRevenue: number;
+	expansionRevenue: number;
+	previousClients: number;
+	retention: number | null;
+	repurchase: number | null;
+	canceled: number;
+};
+
+export type HandoffStats = {
+	total: number;
+	pending: number;
+	scope: { full: number; partial: number; notDelivered: number; fullRate: number | null };
+	deadline: {
+		delivered: number;
+		onTimeRate: number | null;
+		late: number;
+		avgSlipDays: number | null;
+		avgLeadTimeDays: number | null;
+	};
+	successFee: {
+		samples: number;
+		estimated: number;
+		actual: number;
+		accuracy: number | null;
+		pendingEstimate: number;
+	};
+	margin: { samples: number; planned: number | null; actual: number | null };
+	satisfaction: { samples: number; average: number | null; nps: number | null };
+};
+export type HandoffsDashboard = HandoffStats & {
+	byService: (HandoffStats & { service: string })[];
+	pending: { id: string; promisedAt: string; deliveryOwner: string; late: boolean; deal: InsightDeal }[];
 };

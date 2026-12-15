@@ -521,6 +521,29 @@ export function PlaybookCard({ deal }: { deal: DealDetail }) {
 					))}
 				</div>
 			)}
+			{(playbook.materials?.length ?? 0) > 0 && (
+				<div>
+					<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
+						Materiais de apoio
+					</Typography>
+					{playbook.materials?.map((m) => (
+						<div
+							key={m.id}
+							className="flex justify-between items-center gap-2 py-1.5 text-sm border-b border-gray-500/15 last:border-0"
+						>
+							<span className="min-w-0">
+								<span className="font-medium">{m.title}</span>
+								{m.body && <span className="block text-xs opacity-70 truncate">{m.body}</span>}
+							</span>
+							{m.url && (
+								<Button size="small" href={m.url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+									Abrir
+								</Button>
+							)}
+						</div>
+					))}
+				</div>
+			)}
 			{playbook.objections.length > 0 && (
 				<div>
 					<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">

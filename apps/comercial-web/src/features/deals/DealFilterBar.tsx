@@ -49,13 +49,13 @@ export function DealFilterBar({
 	}, [search, filters, onChange]);
 
 	return (
-		<div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+		<div className="grid grid-cols-2 md:grid-cols-6 gap-3">
 			<TextField
 				size="small"
-				placeholder="Empresa, CNPJ, contato ou serviço"
+				placeholder="Buscar empresa, CNPJ, contato ou serviço"
 				value={search}
 				onChange={(e) => setSearch(e.target.value)}
-				className="col-span-2 md:col-span-1"
+				className="col-span-2"
 				slotProps={{
 					input: {
 						startAdornment: (

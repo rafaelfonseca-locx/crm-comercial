@@ -24,10 +24,11 @@ import { YearDelta } from "./blocks";
 import { useTone } from "./manager";
 import { Key } from "./ui";
 
-type Filter = "all" | "held" | "notHeld" | "upcoming" | "rescheduled";
+type Filter = "all" | "held" | "noShow" | "notHeld" | "upcoming" | "rescheduled";
 const FILTER_LABELS: Record<Filter, string> = {
 	all: "Agendadas",
 	held: "Realizadas",
+	noShow: "No-show",
 	notHeld: "Não realizadas",
 	upcoming: "Por vir",
 	rescheduled: "Reagendadas",
@@ -88,6 +89,7 @@ function MeetingsDialog({
 	);
 	const statusMeta = {
 		held: { label: "Realizada", color: tone.good },
+		noShow: { label: "No-show", color: tone.warn },
 		notHeld: { label: "Não realizada", color: tone.bad },
 		upcoming: { label: "Por vir", color: tone.muted },
 	};
@@ -186,7 +188,7 @@ export function MeetingsCard({
 	const [open, setOpen] = useState<{ filter: Filter; userId?: string } | null>(null);
 	const d = data?.data;
 	const s = d?.stats;
-	const past = s ? s.held + s.notHeld : 0;
+	const past = s ? s.held + s.notHeld + (s.noShow ?? 0) : 0;
 	const channels = s
 		? [
 				{ key: "online", label: "Online", value: s.online, held: s.heldOnline, color: tone.ok },
@@ -199,10 +201,10 @@ export function MeetingsCard({
 	const userMax = Math.max(1, ...users.map((u) => u.scheduled));
 	return (
 		<Panel
-			title={`Reuniões ${label}`}
 			info={
-				'Reunião apagada não entra na conta; cancelada ou que não aconteceu aparece como "não realizada" quando a data passa sem ser marcada como feita. Realizadas + não realizadas = agendadas.'
+				'Reunião apagada não entra na conta. No-show é quando o cliente não apareceu (marcado na reunião). Cancelada ou sem baixa aparece como "não realizada" quando a data passa sem ser marcada como feita. Realizadas + não realizadas = agendadas.'
 			}
+			title={`Reuniões ${label}`}
 			exportRows={() => ({
 				columns: [
 					{ key: "date", label: "Data" },
@@ -219,7 +221,7 @@ export function MeetingsCard({
 					service: i.deal?.service.name ?? "",
 					user: i.user?.name ?? "",
 					channel: i.channel ? MEETING_CHANNEL_LABELS[i.channel as MeetingChannel] : "",
-					status: i.status === "held" ? "Realizada" : i.status === "notHeld" ? "Não realizada" : "Por vir",
+					status: { held: "Realizada", noShow: "No-show", notHeld: "Não realizada", upcoming: "Por vir" }[i.status],
 					rescheduled: i.rescheduledCount,
 				})),
 			})}
@@ -230,7 +232,7 @@ export function MeetingsCard({
 				<EmptyState compact title="Nenhuma reunião no período" />
 			) : (
 				<>
-					<div className="grid gap-2 grid-cols-2 md:grid-cols-5">
+					<div className="grid gap-2 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
 						<StatButton
 							label="Agendadas"
 							value={s.scheduled}
@@ -243,6 +245,13 @@ export function MeetingsCard({
 							color={tone.good}
 							hint={past ? `${formatPercent(s.held / past)} das que já passaram` : undefined}
 							onClick={() => setOpen({ filter: "held" })}
+						/>
+						<StatButton
+							label="No-show"
+							value={s.noShow ?? 0}
+							color={tone.warn}
+							hint={past ? `${formatPercent((s.noShow ?? 0) / past)} das que já passaram` : "Cliente não apareceu"}
+							onClick={() => setOpen({ filter: "noShow" })}
 						/>
 						<StatButton
 							label="Não realizadas"
@@ -283,6 +292,7 @@ export function MeetingsCard({
 								yAxis={[{ tickMinStep: 1, tickLabelStyle: { fontSize: 11 } }]}
 								series={[
 									{ data: d.series.map((p) => p.held), label: "Realizadas", stack: "m", color: tone.good },
+									{ data: d.series.map((p) => p.noShow ?? 0), label: "No-show", stack: "m", color: tone.warn },
 									{ data: d.series.map((p) => p.notHeld), label: "Não realizadas", stack: "m", color: tone.bad },
 								]}
 								borderRadius={3}
@@ -329,6 +339,7 @@ export function MeetingsCard({
 								</Typography>
 								<div className="flex gap-3">
 									<Key color={tone.good}>Realizadas</Key>
+									<Key color={tone.warn}>No-show</Key>
 									<Key color={tone.bad}>Não realizadas</Key>
 									<Key color={tone.muted}>Por vir</Key>
 								</div>
@@ -346,11 +357,14 @@ export function MeetingsCard({
 									</span>
 									<Tooltip
 										arrow
-										title={`${u.held} realizada(s), ${u.notHeld} não realizada(s), ${u.upcoming} por vir, ${u.rescheduled} reagendada(s)`}
+										title={`${u.held} realizada(s), ${u.noShow ?? 0} no-show, ${u.notHeld} não realizada(s), ${u.upcoming} por vir, ${u.rescheduled} reagendada(s)`}
 									>
 										<div className="h-4 flex gap-[2px]" style={{ width: `${(u.scheduled / userMax) * 100}%` }}>
 											{u.held > 0 && (
 												<div className="h-full rounded-sm" style={{ flex: u.held, background: tone.good }} />
+											)}
+											{(u.noShow ?? 0) > 0 && (
+												<div className="h-full rounded-sm" style={{ flex: u.noShow, background: tone.warn }} />
 											)}
 											{u.notHeld > 0 && (
 												<div className="h-full rounded-sm" style={{ flex: u.notHeld, background: tone.bad }} />
