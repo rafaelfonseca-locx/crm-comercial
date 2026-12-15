@@ -1,11 +1,12 @@
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Delta } from "@/components/ui/Panel";
 import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
 import { ChartView } from "@/features/charts/ChartView";
 import { formatMonth } from "@/features/deals/components";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetArrivalsQuery } from "@/store/api/endpoints";
 import type { ViewChart } from "@/store/api/types";
-import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/formatters";
+import { formatCompactCurrency, formatPercent } from "@/utils/formatters";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -14,38 +15,15 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { PeriodPicker, periodLabel } from "./period";
 
-/** Variação contra o ano anterior: "+12% vs. 2025". Sem base, mostra só o valor anterior. */
-export function YearDelta({
-	current,
-	previous,
-	money,
-	label = "ano anterior",
-}: {
+/** Variação contra o ano anterior em formato compacto ("+12%"); o valor anterior fica no tooltip. */
+export function YearDelta(props: {
 	current: number;
 	previous: number;
 	money?: boolean;
 	label?: string;
+	lowerIsBetter?: boolean;
 }) {
-	const fmt = (v: number) => (money ? formatCurrency(v) : String(v));
-	if (!previous) {
-		return (
-			<span className="opacity-70">
-				{label}: {fmt(0)}
-			</span>
-		);
-	}
-	const change = (current - previous) / previous;
-	const up = change >= 0;
-	return (
-		<span title={`${label}: ${fmt(previous)}`}>
-			<b className={up ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
-				{up ? "▲" : "▼"} {formatPercent(Math.abs(change))}
-			</b>{" "}
-			<span className="opacity-70">
-				vs. {label} ({fmt(previous)})
-			</span>
-		</span>
-	);
+	return <Delta {...props} label={props.label ?? "ano anterior"} />;
 }
 
 /** Rótulo do período: semana "07/12" ou mês "dez/26". */

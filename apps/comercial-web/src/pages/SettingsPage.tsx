@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
+import { Section } from "@/components/ui/Panel";
 import { IntegrationsSections } from "@/features/outreach/IntegrationsSections";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -7,30 +8,10 @@ import { useGetSettingsQuery, useSaveSettingsMutation, useSendWeeklyReportsMutat
 import type { AppSettings } from "@/store/api/types";
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import Paper from "@mui/material/Paper";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { Settings } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-	return (
-		<Paper variant="outlined" className="p-4 space-y-3">
-			<div>
-				<Typography variant="subtitle1" className="font-bold">
-					{title}
-				</Typography>
-				{hint && (
-					<Typography variant="body2" color="text.secondary">
-						{hint}
-					</Typography>
-				)}
-			</div>
-			{children}
-		</Paper>
-	);
-}
+import { useEffect, useState } from "react";
 
 /** Configurações gerais (gestores): jurídico, prazos dos alertas e relatório semanal. */
 export function SettingsPage() {

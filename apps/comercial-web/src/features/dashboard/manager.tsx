@@ -1,22 +1,20 @@
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { ExportMenu } from "@/features/charts/ExportMenu";
+import { StackedBars } from "@/features/charts/StackedBars";
 import { STAGE_META } from "@/features/deals/constants";
 import { useIsDarkMode } from "@/hooks/useIsDarkMode";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import type { DealStage, ManagerDashboard, StageMoney } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/formatters";
 import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { AlertTriangle, Clock, TrendingDown } from "lucide-react";
-import type { ReactNode } from "react";
-import { useRef, useState } from "react";
-import { Link } from "react-router";
-import { Card, DEAL_COLUMNS, Key, dealRow } from "./ui";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { DEAL_COLUMNS, dealRow } from "./ui";
 
 /** Cores de estado (com rótulo escrito ao lado, nunca só a cor). */
 export const TONE = {
@@ -38,15 +36,6 @@ const stageLink = (stage: DealStage, ownerId?: string) => {
 	return `/negocios?${params}`;
 };
 
-function TipLine({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-	return (
-		<div className="flex justify-between gap-4">
-			<span className="opacity-80">{label}</span>
-			<b style={tone ? { color: tone } : undefined}>{value}</b>
-		</div>
-	);
-}
-
 /**
  * Pipeline em andamento por etapa: uma barra por etapa, com a parte parada além do prazo em vermelho.
  * O tooltip traz quantidade, valor, quantidade parada e valor parado; clicar abre os negócios da etapa.
@@ -65,13 +54,14 @@ export function PipelineStagesCard({
 	const val = (s: StageMoney) => (measure === "amount" ? s.amount : s.count);
 	const stalledVal = (s: StageMoney) => (measure === "amount" ? s.stalledAmount : s.stalledCount);
 	const fmt = (v: number) => (measure === "amount" ? formatCompactCurrency(v) : String(v));
-	const max = Math.max(1, ...stages.map(val));
+	const navigate = useNavigate();
 	const total = stages.reduce((a, s) => a + s.amount, 0);
 	const totalCount = stages.reduce((a, s) => a + s.count, 0);
 	const stalled = stages.reduce((a, s) => a + s.stalledAmount, 0);
 	return (
-		<Card
+		<Panel
 			title={title}
+			info="Negócios em andamento por etapa. Em vermelho, a parte parada além do prazo da etapa. Clique numa barra para abrir os negócios da etapa."
 			exportRows={() => ({
 				columns: [
 					{ key: "stage", label: "Etapa" },
@@ -102,53 +92,26 @@ export function PipelineStagesCard({
 				</span>
 				{stalled > 0 && (
 					<span className="text-sm">
-						<b style={{ color: tone.bad }}>{formatCurrency(stalled)}</b> parado além do prazo
+						<b style={{ color: tone.bad }}>{formatCompactCurrency(stalled)}</b> parado
 						{total > 0 && <span className="opacity-70"> ({formatPercent(stalled / total)})</span>}
 					</span>
 				)}
 			</div>
-			<div className="flex flex-col gap-4 py-2">
-				{stages.map((s) => {
-					const v = val(s);
-					const sv = stalledVal(s);
-					return (
-						<Tooltip
-							key={s.stage}
-							arrow
-							placement="top"
-							title={
-								<div className="flex flex-col gap-0.5 text-xs min-w-48">
-									<b className="mb-1">{STAGE_META[s.stage].label}</b>
-									<TipLine label="Quantidade" value={s.count} />
-									<TipLine label="Valor" value={formatCurrency(s.amount)} />
-									<TipLine label="Quantidade parada" value={s.stalledCount} />
-									<TipLine label="Valor parado" value={formatCurrency(s.stalledAmount)} />
-								</div>
-							}
-						>
-							<Link
-								to={stageLink(s.stage, ownerId)}
-								className="grid grid-cols-[8.5rem_1fr_6.5rem] items-center gap-3 text-sm rounded hover:bg-gray-500/5 py-0.5"
-							>
-								<span className="truncate">{STAGE_META[s.stage].label}</span>
-								<div className="h-7 flex gap-[2px]" style={{ width: `${(v / max) * 100}%`, minWidth: v ? 4 : 0 }}>
-									{v - sv > 0 && <div className="h-full rounded" style={{ flex: v - sv, background: tone.ok }} />}
-									{sv > 0 && <div className="h-full rounded" style={{ flex: sv, background: tone.bad }} />}
-								</div>
-								<span className="text-right tabular-nums whitespace-nowrap">
-									<b>{fmt(v)}</b>
-									{measure === "amount" && <span className="opacity-60 text-xs"> · {s.count}</span>}
-								</span>
-							</Link>
-						</Tooltip>
-					);
-				})}
-			</div>
-			<div className="flex gap-4">
-				<Key color={tone.ok}>No prazo</Key>
-				<Key color={tone.bad}>Parado além do prazo</Key>
-			</div>
-		</Card>
+			<StackedBars
+				rows={stages.map((s) => ({
+					key: s.stage,
+					label: STAGE_META[s.stage].label,
+					values: { onTime: val(s) - stalledVal(s), stalled: stalledVal(s) },
+				}))}
+				parts={[
+					{ key: "onTime", label: "No prazo", color: tone.ok },
+					{ key: "stalled", label: "Parado além do prazo", color: tone.bad },
+				]}
+				format={measure === "amount" ? formatCurrency : (v) => `${v} negócio(s)`}
+				formatAxis={fmt}
+				onSelect={(stage) => navigate(stageLink(stage as DealStage, ownerId))}
+			/>
+		</Panel>
 	);
 }
 
@@ -188,8 +151,11 @@ export function FunnelCard({
 	);
 	const maxDays = Math.max(1, ...rows.map((r) => r.days ?? 0));
 	return (
-		<Card
+		<Panel
 			title={`Funil e onde o negócio trava (criados ${label})`}
+			info={
+				'"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Dias na etapa: média dos negócios criados no período. Em destaque, a maior perda e a etapa mais lenta.'
+			}
 			exportRows={() => ({
 				columns: [
 					{ key: "label", label: "Etapa" },
@@ -287,13 +253,9 @@ export function FunnelCard({
 							)}
 						</div>
 					</div>
-					<Typography variant="caption" color="text.secondary">
-						"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Dias na etapa: média dos
-						negócios criados no período.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -316,54 +278,45 @@ export function StalledCard({
 		sort === "amount" ? b.amount - a.amount : b.daysInStage - b.stalledLimit - (a.daysInStage - a.stalledLimit),
 	);
 	const shown = all ? sorted : sorted.slice(0, 8);
-	const ref = useRef<HTMLDivElement>(null);
 	return (
-		<Paper
-			ref={ref}
-			variant="outlined"
-			className="p-4 flex flex-col gap-3 min-w-0"
-			sx={{ borderLeft: `4px solid ${tone.bad}` }}
+		<Panel
+			title="Parados além do prazo"
+			info="Negócios que passaram do prazo da etapa sem mudar de etapa (Novo lead 3 dias, Pré-atendimento 7, Apresentação e Proposta 14, Contrato 10). Entre parênteses, os dias além do prazo."
+			accent={tone.bad}
+			action={
+				count > 0 && (
+					<ToggleButtonGroup size="small" exclusive value={sort} onChange={(_e, v) => v && setSort(v)}>
+						<ToggleButton value="amount">Maior valor</ToggleButton>
+						<ToggleButton value="days">Mais atrasado</ToggleButton>
+					</ToggleButtonGroup>
+				)
+			}
+			exportRows={
+				count > 0
+					? () => ({
+							columns: [
+								...DEAL_COLUMNS,
+								{ key: "days", label: "Dias na etapa", type: "number" as const },
+								{ key: "limit", label: "Prazo da etapa", type: "number" as const },
+								{ key: "link", label: "Link" },
+							],
+							rows: sorted.map((deal) => ({ ...dealRow(deal), days: deal.daysInStage, limit: deal.stalledLimit })),
+						})
+					: undefined
+			}
 		>
-			<div className="flex items-start justify-between gap-2 flex-wrap">
-				<div>
-					<Typography variant="subtitle2" className="font-bold">
-						Parados além do prazo
-					</Typography>
-					{count === 0 ? (
-						<Typography variant="body2" color="text.secondary">
-							Nenhum negócio parado. Bom trabalho.
-						</Typography>
-					) : (
-						<div className="flex items-baseline gap-2 flex-wrap">
-							<span className="text-2xl font-bold" style={{ color: tone.bad }}>
-								{formatCurrency(amount)}
-							</span>
-							<span className="text-sm opacity-80">em {count} negócio(s) sem mudar de etapa</span>
-						</div>
-					)}
+			{count === 0 ? (
+				<Typography variant="body2" color="text.secondary">
+					Nenhum negócio parado. Bom trabalho.
+				</Typography>
+			) : (
+				<div className="flex items-baseline gap-2 flex-wrap">
+					<span className="text-2xl font-bold" style={{ color: tone.bad }}>
+						{formatCurrency(amount)}
+					</span>
+					<span className="text-sm opacity-80">em {count} negócio(s)</span>
 				</div>
-				{count > 0 && (
-					<div className="flex items-center gap-1">
-						<ToggleButtonGroup size="small" exclusive value={sort} onChange={(_e, v) => v && setSort(v)}>
-							<ToggleButton value="amount">Maior valor</ToggleButton>
-							<ToggleButton value="days">Mais atrasado</ToggleButton>
-						</ToggleButtonGroup>
-						<ExportMenu
-							chartRef={ref}
-							getTable={() => ({
-								title: "Parados além do prazo",
-								columns: [
-									...DEAL_COLUMNS,
-									{ key: "days", label: "Dias na etapa", type: "number" as const },
-									{ key: "limit", label: "Prazo da etapa", type: "number" as const },
-									{ key: "link", label: "Link" },
-								],
-								rows: sorted.map((deal) => ({ ...dealRow(deal), days: deal.daysInStage, limit: deal.stalledLimit })),
-							})}
-						/>
-					</div>
-				)}
-			</div>
+			)}
 			{count > 0 && (
 				<>
 					<div className="flex flex-wrap gap-2">
@@ -412,20 +365,14 @@ export function StalledCard({
 							);
 						})}
 					</div>
-					<div className="flex justify-between items-center gap-2 flex-wrap">
-						<Typography variant="caption" color="text.secondary">
-							Entre parênteses, os dias além do prazo da etapa (Novo lead 3, Pré-atendimento 7, Apresentação e Proposta
-							14, Contrato 10).
-						</Typography>
-						{sorted.length > 8 && (
-							<Button size="small" onClick={() => setAll(!all)}>
-								{all ? "Mostrar menos" : `Ver todos (${sorted.length})`}
-							</Button>
-						)}
-					</div>
+					{sorted.length > 8 && (
+						<Button size="small" className="self-end" onClick={() => setAll(!all)}>
+							{all ? "Mostrar menos" : `Ver todos (${sorted.length})`}
+						</Button>
+					)}
 				</>
 			)}
-		</Paper>
+		</Panel>
 	);
 }
 
@@ -440,10 +387,11 @@ export function ActivityCard({ rows, label }: { rows: ManagerDashboard["activiti
 		{ key: "followUps" as const, label: "FUPs", color: colors[2] },
 	];
 	const sorted = [...rows].sort((a, b) => b.calls + b.meetings + b.followUps - (a.calls + a.meetings + a.followUps));
-	const max = Math.max(1, ...sorted.map((r) => r.calls + r.meetings + r.followUps));
+	const late = sorted.filter((a) => a.overdue > 0).sort((a, b) => b.overdue - a.overdue);
 	return (
-		<Card
+		<Panel
 			title={`Atividade por executivo (${label})`}
+			info="Ligações, e-mails, WhatsApp, reuniões e FUPs registrados no período. Passe o mouse na barra para ver os números; anotações e negócios em andamento vão na exportação."
 			exportRows={() => ({
 				columns: [
 					{ key: "name", label: "Executivo" },
@@ -461,75 +409,34 @@ export function ActivityCard({ rows, label }: { rows: ManagerDashboard["activiti
 				<EmptyState compact title="Nenhuma atividade no período" />
 			) : (
 				<>
-					<div className="flex flex-wrap gap-4">
-						{parts.map((p) => (
-							<Key key={p.key} color={p.color}>
-								{p.label}
-							</Key>
-						))}
-					</div>
-					<div className="overflow-x-auto">
-						<div className="grid grid-cols-[minmax(8rem,11rem)_minmax(10rem,1fr)_3rem_6.5rem_5.5rem] gap-x-3 gap-y-2 items-center text-sm min-w-[520px]">
-							<span className="text-xs opacity-60">Executivo</span>
-							<span className="text-xs opacity-60">Atividades feitas</span>
-							<span className="text-xs opacity-60 text-right">Total</span>
-							<span className="text-xs opacity-60 text-right">Atrasadas</span>
-							<span className="text-xs opacity-60 text-right">Negócios</span>
-							{sorted.map((a) => {
-								const total = a.calls + a.meetings + a.followUps;
-								return (
-									<div key={a.user.id} className="contents">
-										<div className="flex items-center gap-2 min-w-0">
-											<UserAvatar user={a.user} size={22} />
-											<span className="truncate">{a.user.name}</span>
-										</div>
-										<Tooltip
-											arrow
-											title={
-												<div className="text-xs flex flex-col gap-0.5 min-w-44">
-													{parts.map((p) => (
-														<TipLine key={p.key} label={p.label} value={a[p.key]} />
-													))}
-													<TipLine label="Anotações" value={a.notes} />
-												</div>
-											}
-										>
-											<div
-												className="h-4 flex gap-[2px]"
-												style={{ width: `${(total / max) * 100}%`, minWidth: total ? 4 : 0 }}
-											>
-												{parts.map((p) =>
-													a[p.key] > 0 ? (
-														<div
-															key={p.key}
-															className="h-full rounded-sm"
-															style={{ flex: a[p.key], background: p.color }}
-														/>
-													) : null,
-												)}
-											</div>
-										</Tooltip>
-										<span className="text-right font-semibold tabular-nums">{total}</span>
-										<span className="text-right">
-											{a.overdue > 0 ? (
-												<span
-													className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-													style={{ background: tone.bad }}
-												>
-													<AlertTriangle size={12} aria-hidden /> {a.overdue}
-												</span>
-											) : (
-												<span className="text-xs opacity-60">em dia</span>
-											)}
-										</span>
-										<span className="text-right tabular-nums">{a.openDeals}</span>
-									</div>
-								);
-							})}
+					<StackedBars
+						rows={sorted.map((a) => ({
+							key: a.user.id,
+							label: a.user.name,
+							values: { calls: a.calls, meetings: a.meetings, followUps: a.followUps },
+						}))}
+						parts={parts}
+						format={(v) => String(v)}
+						labelWidth={150}
+					/>
+					{late.length > 0 && (
+						<div className="flex flex-wrap items-center gap-2 text-sm">
+							<span className="inline-flex items-center gap-1 font-semibold" style={{ color: tone.bad }}>
+								<AlertTriangle size={14} aria-hidden /> Tarefas atrasadas:
+							</span>
+							{late.map((a) => (
+								<span
+									key={a.user.id}
+									className="inline-flex items-center gap-1.5 rounded-full pl-1 pr-2.5 py-0.5 bg-gray-500/10"
+								>
+									<UserAvatar user={a.user} size={20} />
+									{a.user.name.split(" ")[0]} <b>{a.overdue}</b>
+								</span>
+							))}
 						</div>
-					</div>
+					)}
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }

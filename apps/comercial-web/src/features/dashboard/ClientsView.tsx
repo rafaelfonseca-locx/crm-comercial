@@ -1,4 +1,5 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
+import { Kpi, Panel } from "@/components/ui/Panel";
 import { HEALTH_META, HEALTH_ORDER } from "@/features/growth/constants";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetClientsDashboardQuery } from "@/store/api/endpoints";
@@ -11,7 +12,7 @@ import Typography from "@mui/material/Typography";
 import { Trophy } from "lucide-react";
 import { Link } from "react-router";
 import { useTone } from "./manager";
-import { BarList, Card, Stat } from "./ui";
+import { BarList } from "./ui";
 
 type Segment = ClientsDashboard["bySegment"][number];
 
@@ -70,8 +71,11 @@ function AttractivenessCard({ segments }: { segments: Segment[] }) {
 	const bestTicket = rows.length ? top((s) => (s.wonDeals ? s.avgTicket : 0)) : null;
 	const bestRate = rows.length ? top((s) => s.winRate ?? 0) : null;
 	return (
-		<Card
+		<Panel
 			title="Atratividade por segmento"
+			info={
+				'Nota = 35% valor ganho, 25% ticket médio, 25% conversão (ganhos ÷ ganhos + declinados) e 15% pipeline em andamento, cada um comparado ao melhor segmento. Empresas sem segmento aparecem como "Sem segmento".'
+			}
 			exportRows={() => ({
 				columns: [
 					{ key: "segment", label: "Segmento" },
@@ -159,11 +163,7 @@ function AttractivenessCard({ segments }: { segments: Segment[] }) {
 					))}
 				</div>
 			</div>
-			<Typography variant="caption" color="text.secondary">
-				Nota = 35% valor ganho, 25% ticket médio, 25% conversão (ganhos ÷ ganhos + declinados) e 15% pipeline em
-				andamento, cada um comparado ao melhor segmento. Empresas sem segmento aparecem como "Sem segmento".
-			</Typography>
-		</Card>
+		</Panel>
 	);
 }
 
@@ -188,21 +188,21 @@ export function ClientsSection({ serviceId }: { serviceId?: number }) {
 				Carteira de clientes
 			</Typography>
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-				<Stat
+				<Kpi
 					label="Clientes"
 					value={<Link to="/carteira">{d.totals.clients}</Link>}
 					hint={`${d.totals.wonDeals} serviço(s) contratado(s)`}
 				/>
-				<Stat label="Valor contratado" value={formatCurrency(d.totals.amount)} />
-				<Stat label="Ticket médio" value={formatCurrency(d.totals.avgTicket)} hint="Por serviço contratado" />
-				<Stat
+				<Kpi label="Valor contratado" value={formatCurrency(d.totals.amount)} />
+				<Kpi label="Ticket médio" value={formatCurrency(d.totals.avgTicket)} hint="Por serviço contratado" />
+				<Kpi
 					label="Expansão em andamento"
 					value={formatCurrency(d.totals.expansionAmount)}
 					hint={`${d.totals.expansionDeals} novo(s) negócio(s) com clientes`}
 				/>
 			</div>
 			<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-				<Card
+				<Panel
 					title="Serviços contratados"
 					exportRows={() => ({
 						columns: [
@@ -241,8 +241,8 @@ export function ClientsSection({ serviceId }: { serviceId?: number }) {
 							Mostrando os 12 maiores de {services.length}. Exporte para ver todos.
 						</Typography>
 					)}
-				</Card>
-				<Card
+				</Panel>
+				<Panel
 					title="Valor contratado por segmento"
 					exportRows={() => ({
 						columns: [
@@ -266,11 +266,11 @@ export function ClientsSection({ serviceId }: { serviceId?: number }) {
 						)}
 						empty="Nenhum segmento com cliente"
 					/>
-				</Card>
+				</Panel>
 			</div>
 			<AttractivenessCard segments={d.bySegment} />
 			{healthTotal > 0 && (
-				<Card title="Saúde da carteira">
+				<Panel title="Saúde da carteira">
 					<div className="flex h-6 rounded overflow-hidden gap-[2px]">
 						{health.map((h) => (
 							<Tooltip key={label(h)} arrow title={`${label(h)}: ${h.count} (${formatPercent(h.count / healthTotal)})`}>
@@ -287,7 +287,7 @@ export function ClientsSection({ serviceId }: { serviceId?: number }) {
 							</span>
 						))}
 					</div>
-				</Card>
+				</Panel>
 			)}
 		</div>
 	);

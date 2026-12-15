@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { formatMonth } from "@/features/deals/components";
 import { MEETING_CHANNEL_LABELS, MEETING_KIND_LABELS } from "@/features/deals/constants";
@@ -21,7 +22,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { YearDelta } from "./blocks";
 import { useTone } from "./manager";
-import { Card, Key } from "./ui";
+import { Key } from "./ui";
 
 type Filter = "all" | "held" | "notHeld" | "upcoming" | "rescheduled";
 const FILTER_LABELS: Record<Filter, string> = {
@@ -197,8 +198,11 @@ export function MeetingsCard({
 	const users = d?.byUser ?? [];
 	const userMax = Math.max(1, ...users.map((u) => u.scheduled));
 	return (
-		<Card
+		<Panel
 			title={`Reuniões ${label}`}
+			info={
+				'Reunião apagada não entra na conta; cancelada ou que não aconteceu aparece como "não realizada" quando a data passa sem ser marcada como feita. Realizadas + não realizadas = agendadas.'
+			}
 			exportRows={() => ({
 				columns: [
 					{ key: "date", label: "Data" },
@@ -264,7 +268,7 @@ export function MeetingsCard({
 					<div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
 						<div className="lg:col-span-2 min-w-0">
 							<Typography variant="caption" color="text.secondary">
-								Evolução por {d.group === "week" ? "semana" : "mês"} (realizadas + não realizadas = agendadas)
+								Evolução por {d.group === "week" ? "semana" : "mês"}
 							</Typography>
 							<BarChart
 								height={220}
@@ -321,7 +325,7 @@ export function MeetingsCard({
 						<div className="flex flex-col gap-2">
 							<div className="flex flex-wrap items-center justify-between gap-2">
 								<Typography variant="caption" color="text.secondary">
-									Por executivo (clique para ver a lista)
+									Por executivo
 								</Typography>
 								<div className="flex gap-3">
 									<Key color={tone.good}>Realizadas</Key>
@@ -368,10 +372,6 @@ export function MeetingsCard({
 							))}
 						</div>
 					)}
-					<Typography variant="caption" color="text.secondary">
-						Reunião apagada não entra na conta; cancelada ou que não aconteceu aparece como "não realizada" quando a
-						data passa sem ser marcada como feita.
-					</Typography>
 				</>
 			)}
 			{open && d && (
@@ -383,6 +383,6 @@ export function MeetingsCard({
 					onFilter={(filter) => setOpen({ ...open, filter })}
 				/>
 			)}
-		</Card>
+		</Panel>
 	);
 }

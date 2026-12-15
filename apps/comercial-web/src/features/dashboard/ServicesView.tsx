@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Kpi, Panel } from "@/components/ui/Panel";
 import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
 import { ChartView } from "@/features/charts/ChartView";
 import { formatMonth } from "@/features/deals/components";
@@ -10,7 +11,6 @@ import type { ServiceRow, ViewChart } from "@/store/api/types";
 import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -19,7 +19,6 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
 import { useState } from "react";
 import { GoalVsActual } from "./GoalVsActual";
 import { YearDelta } from "./blocks";
@@ -35,38 +34,6 @@ const MEASURES: { value: Measure; label: string }[] = [
 const formatMeasure = (m: Measure, v: number) =>
 	m === "winRate" ? formatPercent(v) : m === "avgCycleDays" ? `${Math.round(v)} d` : formatCompactCurrency(v);
 
-function Box({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-	return (
-		<Paper variant="outlined" className="p-4 flex flex-col gap-3 min-w-0">
-			<div className="flex items-center justify-between gap-2 flex-wrap">
-				<Typography variant="subtitle2" className="font-bold">
-					{title}
-				</Typography>
-				{action}
-			</div>
-			{children}
-		</Paper>
-	);
-}
-
-function Kpi({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
-	return (
-		<Paper variant="outlined" className="p-3">
-			<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-				{label}
-			</Typography>
-			<Typography variant="h6" className="font-bold">
-				{value}
-			</Typography>
-			{hint && (
-				<Typography variant="caption" color="text.secondary" component="div">
-					{hint}
-				</Typography>
-			)}
-		</Paper>
-	);
-}
-
 /** Um serviço sozinho: números do ano, comparação com o ano anterior e receita mês a mês. */
 function ServiceDetail({ s, year }: { s: ServiceRow; year: number }) {
 	const [chart, setChart] = usePersistentState<ViewChart>("comercial.services.detailChart", "bars");
@@ -74,37 +41,43 @@ function ServiceDetail({ s, year }: { s: ServiceRow; year: number }) {
 		<div className="flex flex-col gap-3">
 			<div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
 				<Kpi
+					size="sm"
 					label="Receita ganha"
 					value={formatCurrency(s.amount)}
-					hint={<YearDelta current={s.amount} previous={s.prevAmount} money label={`${year - 1}`} />}
+					delta={<YearDelta current={s.amount} previous={s.prevAmount} money label={`${year - 1}`} />}
 				/>
 				<Kpi
+					size="sm"
 					label="Negócios ganhos"
 					value={s.won}
-					hint={<YearDelta current={s.won} previous={s.prevWon} label={`${year - 1}`} />}
+					delta={<YearDelta current={s.won} previous={s.prevWon} label={`${year - 1}`} />}
 				/>
-				<Kpi label="Ticket médio" value={s.won ? formatCurrency(s.avgTicket) : "-"} />
+				<Kpi size="sm" label="Ticket médio" value={s.won ? formatCurrency(s.avgTicket) : "-"} />
 				<Kpi
+					size="sm"
 					label="Conversão"
 					value={s.winRate === null ? "-" : formatPercent(s.winRate)}
 					hint={`${s.won} ganho(s) x ${s.lost} declinado(s)`}
 				/>
 				<Kpi
+					size="sm"
 					label="Ciclo de venda"
 					value={s.avgCycleDays === null ? "-" : `${s.avgCycleDays} dias`}
-					hint="Da criação ao ganho"
+					info="Da criação do negócio até o ganho"
 				/>
 				<Kpi
+					size="sm"
 					label="Pipeline em andamento"
 					value={formatCurrency(s.openAmount)}
 					hint={`${s.openCount} negócio(s) em andamento`}
 				/>
 				<Kpi
+					size="sm"
 					label="Perdido no ano"
 					value={formatCurrency(s.lostAmount)}
 					hint={s.topLossReason ? `Motivo mais comum: ${DECLINE_LABELS[s.topLossReason]}` : undefined}
 				/>
-				<Kpi label="Novos negócios no ano" value={s.created} />
+				<Kpi size="sm" label="Novos negócios no ano" value={s.created} />
 			</div>
 			<div className="flex items-center justify-between gap-2">
 				<Typography variant="body2" className="font-semibold">
@@ -171,7 +144,7 @@ export function ServicesView({
 				<EmptyState title="Nenhum negócio no período" />
 			) : (
 				<>
-					<Box
+					<Panel
 						title="Comparar serviços"
 						action={
 							<div className="flex items-center gap-2">
@@ -205,8 +178,11 @@ export function ServicesView({
 							height={Math.max(220, values.length * 36)}
 							onDrill={(key) => setSelected(Number(key))}
 						/>
-					</Box>
-					<Box title="Todos os serviços lado a lado">
+					</Panel>
+					<Panel
+						title="Todos os serviços lado a lado"
+						info="Clique num serviço (na tabela ou no gráfico) para ver só ele. Conversão = ganhos ÷ (ganhos + declinados) no ano. Ciclo = dias da criação do negócio até o ganho."
+					>
 						<div className="overflow-x-auto">
 							<Table size="small">
 								<TableHead>
@@ -259,13 +235,9 @@ export function ServicesView({
 								</TableBody>
 							</Table>
 						</div>
-						<Typography variant="caption" color="text.secondary">
-							Clique num serviço (na tabela ou no gráfico) para ver só ele. Conversão = ganhos ÷ (ganhos + declinados)
-							no ano. Ciclo = dias da criação do negócio até o ganho.
-						</Typography>
-					</Box>
+					</Panel>
 					{current && (
-						<Box
+						<Panel
 							title={`Serviço: ${current.service}`}
 							action={
 								<TextField
@@ -285,7 +257,7 @@ export function ServicesView({
 							}
 						>
 							<ServiceDetail s={current} year={d.year} />
-						</Box>
+						</Panel>
 					)}
 				</>
 			)}

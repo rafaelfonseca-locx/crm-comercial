@@ -1,13 +1,7 @@
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ExportMenu } from "@/features/charts/ExportMenu";
-import type { ExportTable } from "@/features/charts/export";
 import { STAGE_META } from "@/features/deals/constants";
 import type { DealStage } from "@/store/api/types";
-import LinearProgress from "@mui/material/LinearProgress";
-import Paper from "@mui/material/Paper";
-import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
-import { useRef } from "react";
 import { Link } from "react-router";
 
 /** Link de drill-down: abre a lista de negócios já filtrada. */
@@ -17,42 +11,6 @@ export function Drill({ to, children }: { to: Record<string, string | undefined>
 		<Link to={`/negocios?${params}`} className="hover:underline" title="Ver os negócios">
 			{children}
 		</Link>
-	);
-}
-
-/**
- * Cartão do painel. Com `exportRows`, ganha o botão Exportar (Excel, CSV, imagem do gráfico e PDF).
- * As colunas exportadas são as da tabela/lista do cartão, com os números sem abreviação.
- */
-export function Card({
-	title,
-	children,
-	action,
-	exportRows,
-	className = "",
-}: {
-	title: string;
-	children: ReactNode;
-	action?: ReactNode;
-	exportRows?: () => Omit<ExportTable, "title">;
-	className?: string;
-}) {
-	const ref = useRef<HTMLDivElement>(null);
-	return (
-		<Paper variant="outlined" className={`p-4 flex flex-col gap-3 min-w-0 ${className}`}>
-			<div className="flex items-center justify-between gap-2 flex-wrap">
-				<Typography variant="subtitle2" className="font-bold">
-					{title}
-				</Typography>
-				<div className="flex items-center gap-1 flex-wrap">
-					{action}
-					{exportRows && <ExportMenu chartRef={ref} getTable={() => ({ title, ...exportRows() })} />}
-				</div>
-			</div>
-			<div ref={ref} className="flex flex-col gap-3 min-w-0">
-				{children}
-			</div>
-		</Paper>
 	);
 }
 
@@ -78,36 +36,6 @@ export const DEAL_COLUMNS = [
 	{ key: "stage", label: "Etapa" },
 	{ key: "amount", label: "Valor", type: "currency" as const },
 ];
-
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
-	return (
-		<Paper variant="outlined" className="p-4">
-			<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-				{label}
-			</Typography>
-			<Typography variant="h5" className="font-bold">
-				{value}
-			</Typography>
-			{hint && (
-				<Typography variant="caption" color="text.secondary">
-					{hint}
-				</Typography>
-			)}
-		</Paper>
-	);
-}
-
-export function Progress({ value, goal }: { value: number; goal: number }) {
-	const pct = goal > 0 ? Math.min(100, (value / goal) * 100) : 0;
-	return (
-		<div className="flex items-center gap-2 min-w-32">
-			<LinearProgress variant="determinate" value={pct} className="flex-1 h-2 rounded" />
-			<Typography variant="caption" className="w-10 text-right">
-				{goal > 0 ? `${Math.round((value / goal) * 100)}%` : "-"}
-			</Typography>
-		</div>
-	);
-}
 
 export function DealLink({ deal }: { deal: { id: number; company: { name: string }; service: { name: string } } }) {
 	return (

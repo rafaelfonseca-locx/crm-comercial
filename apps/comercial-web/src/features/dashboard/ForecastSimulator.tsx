@@ -1,3 +1,5 @@
+import { InfoTip } from "@/components/ui/InfoTip";
+import { Kpi } from "@/components/ui/Panel";
 import { STAGE_META } from "@/features/deals/constants";
 import type { DealStage, ProbabilitySummary, StageMoney } from "@/store/api/types";
 import { formatCurrency, formatPercent } from "@/utils/formatters";
@@ -43,6 +45,7 @@ export function ForecastSimulator({
 	useEffect(() => setNewTicket(Math.round(avgTicket)), [avgTicket]);
 
 	const pipeline = rows.reduce((a, r) => a + (r.amount * r.chance) / 100, 0);
+	const totalAmount = rows.reduce((a, r) => a + r.amount, 0);
 	const extra = (newDeals * newTicket * newChance) / 100;
 	const result = pipeline + extra;
 	const gap = goal ? goal - result : 0;
@@ -53,38 +56,20 @@ export function ForecastSimulator({
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
-				<div>
-					<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-						Resultado simulado
-					</Typography>
-					<Typography variant="h5" className="font-bold">
-						{formatCurrency(result)}
-					</Typography>
-				</div>
+				<Kpi label="Resultado simulado" value={formatCurrency(result)} />
+				{!!goal && <Kpi label={goalLabel} value={formatCurrency(goal)} />}
 				{!!goal && (
-					<div>
-						<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-							{goalLabel}
-						</Typography>
-						<Typography variant="h5" className="font-bold">
-							{formatCurrency(goal)}
-						</Typography>
-					</div>
-				)}
-				{!!goal && (
-					<div>
-						<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-							{gap > 0 ? "Falta para a meta" : "Acima da meta"}
-						</Typography>
-						<Typography variant="h5" className="font-bold" color={gap > 0 ? "error.main" : "success.main"}>
-							{formatCurrency(Math.abs(gap))}
-						</Typography>
-						{gap > 0 && newTicket > 0 && newChance > 0 && (
-							<Typography variant="caption" color="text.secondary">
-								≈ {Math.ceil(gap / ((newTicket * newChance) / 100))} negócio(s) novo(s) com esse ticket e essa chance
-							</Typography>
-						)}
-					</div>
+					<Kpi
+						label={gap > 0 ? "Falta para a meta" : "Acima da meta"}
+						value={formatCurrency(Math.abs(gap))}
+						tone={gap > 0 ? "error.main" : "success.main"}
+						hint={
+							gap > 0 && newTicket > 0 && newChance > 0
+								? `≈ ${Math.ceil(gap / ((newTicket * newChance) / 100))} negócio(s) novo(s)`
+								: undefined
+						}
+						info="Quantos negócios novos, com o ticket e a chance escolhidos abaixo, cobririam o que falta."
+					/>
 				)}
 			</div>
 			<div className="overflow-x-auto">
@@ -158,15 +143,11 @@ export function ForecastSimulator({
 				</div>
 			</div>
 			<div className="flex items-center justify-between gap-2 flex-wrap">
-				<Typography variant="caption" color="text.secondary">
-					Começa com o pipeline de hoje e a chance{" "}
-					{probabilities.usesDefaults ? "genérica (ainda não é a taxa real da LocX)" : "em uso"} de cada etapa. Mexa nos
-					valores para simular cenários; nada é gravado. Ticket sugerido: média do pipeline ({formatCurrency(avgTicket)}
-					); chance total do pipeline hoje:{" "}
-					{formatPercent(
-						rows.reduce((a, r) => a + r.amount, 0) ? pipeline / rows.reduce((a, r) => a + r.amount, 0) : 0,
-					)}
-					.
+				<Typography variant="caption" color="text.secondary" className="inline-flex items-center gap-1">
+					{probabilities.usesDefaults ? "Chances genéricas por etapa" : "Chances em uso por etapa"}
+					<InfoTip
+						title={`Começa com o pipeline de hoje e a chance ${probabilities.usesDefaults ? "genérica (ainda não é a taxa real da LocX)" : "em uso"} de cada etapa. Mexa nos valores para simular cenários; nada é gravado. Ticket sugerido: média do pipeline (${formatCurrency(avgTicket)}); chance total do pipeline hoje: ${formatPercent(totalAmount ? pipeline / totalAmount : 0)}.`}
+					/>
 				</Typography>
 				{changed && (
 					<Button

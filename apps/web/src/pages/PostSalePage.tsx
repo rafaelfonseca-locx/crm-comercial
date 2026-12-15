@@ -1,8 +1,8 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { KpiTile, Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { KpiTile, Panel } from "@/features/dashboard/components";
 import { HealthChip } from "@/features/postsale/HealthChip";
 import { HealthDialog } from "@/features/postsale/HealthDialog";
 import { HEALTH_META, HEALTH_ORDER } from "@/features/postsale/constants";
