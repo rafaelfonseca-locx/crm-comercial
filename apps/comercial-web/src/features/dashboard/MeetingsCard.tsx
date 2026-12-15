@@ -221,7 +221,9 @@ export function MeetingsCard({
 					service: i.deal?.service.name ?? "",
 					user: i.user?.name ?? "",
 					channel: i.channel ? MEETING_CHANNEL_LABELS[i.channel as MeetingChannel] : "",
-					status: { held: "Realizada", noShow: "Não compareceu", notHeld: "Não realizada", upcoming: "Por vir" }[i.status],
+					status: { held: "Realizada", noShow: "Não compareceu", notHeld: "Não realizada", upcoming: "Por vir" }[
+						i.status
+					],
 					rescheduled: i.rescheduledCount,
 				})),
 			})}

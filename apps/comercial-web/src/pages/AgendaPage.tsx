@@ -75,7 +75,11 @@ export function AgendaPage() {
 		<PageSimple
 			header={
 				<PageHeader>
-					<PageTitle title="Agenda" icon={<CalendarClock size={18} />} subInfo="Tarefas, retornos e reuniões pendentes" />
+					<PageTitle
+						title="Agenda"
+						icon={<CalendarClock size={18} />}
+						subInfo="Tarefas, retornos e reuniões pendentes"
+					/>
 					{isManager && (
 						<ToggleButtonGroup size="small" exclusive value={scope} onChange={(_e, v) => v && setScope(v)}>
 							<ToggleButton value="mine">Minha</ToggleButton>

@@ -1202,7 +1202,10 @@ export function HandoffStatsCard({ ownerId, serviceId }: { ownerId?: string; ser
 			{isLoading || !d ? (
 				<LoadingContent />
 			) : !d.total ? (
-				<EmptyState compact title="Nenhuma venda com passagem registrada ainda. Ele é pedido ao marcar um negócio como ganho." />
+				<EmptyState
+					compact
+					title="Nenhuma venda com passagem registrada ainda. Ele é pedido ao marcar um negócio como ganho."
+				/>
 			) : (
 				<>
 					<div className="grid gap-4 grid-cols-2 md:grid-cols-5">

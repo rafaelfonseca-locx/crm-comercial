@@ -126,7 +126,7 @@ export function SettingsPage() {
 						</div>
 					</Section>
 					<Section
-						title="Relatório semanal"
+						title="Resumo da semana por e-mail"
 						hint="Toda segunda às 00h01, cada pessoa recebe por e-mail o resumo da carteira: contratos pendentes de assinatura, propostas sem resposta, tarefas atrasadas e negócios sem contato."
 					>
 						<FormControlLabel
