@@ -45,7 +45,9 @@ const createSchema = z.object({
 	syncGoogle: z.boolean().optional(),
 });
 
-const updateSchema = createSchema.omit({ type: true, syncGoogle: true }).partial();
+const updateSchema = createSchema.omit({ type: true, syncGoogle: true }).partial().extend({
+	/** Reunião: o cliente não apareceu (fecha a reunião sem contar como realizada) */ noShow: z.boolean().optional(),
+});
 
 /** Datas automáticas do negócio (T12) a partir das atividades. */
 async function applyDealDates(activity: {
@@ -54,6 +56,7 @@ async function applyDealDates(activity: {
 	dueAt: Date | null;
 	completedAt: Date | null;
 	meetingKind: string | null;
+	noShow?: boolean;
 }) {
 	const data: Prisma.DealUpdateInput = {};
 	const when = activity.completedAt ?? activity.dueAt;
@@ -62,7 +65,7 @@ async function applyDealDates(activity: {
 		if (activity.meetingKind === "KICKOFF") data.kickoffAt = activity.dueAt;
 	}
 	if (activity.type === "FOLLOW_UP" && activity.completedAt) data.lastFollowUpAt = activity.completedAt;
-	if (CONTACT_TYPES.includes(activity.type) && activity.completedAt) data.lastContactAt = when;
+	if (CONTACT_TYPES.includes(activity.type) && activity.completedAt && !activity.noShow) data.lastContactAt = when;
 	if (Object.keys(data).length) await prisma.deal.update({ where: { id: activity.dealId }, data });
 }
 
@@ -148,10 +151,17 @@ async function loadEditable(id: string, user: Express.Request["user"]) {
 
 activitiesRouter.patch("/activities/:id", async (req, res) => {
 	const current = await loadEditable(req.params.id, req.user);
-	const { completed, meetingUrl, ...body } = parse(updateSchema, req.body);
+	const { completed, meetingUrl, noShow, ...body } = parse(updateSchema, req.body);
 	const data: Prisma.ActivityUncheckedUpdateInput = { ...body };
 	if (meetingUrl !== undefined) data.meetingUrl = meetingUrl || null;
-	if (completed !== undefined) data.completedAt = completed ? (current.completedAt ?? new Date()) : null;
+	if (completed !== undefined) {
+		data.completedAt = completed ? (current.completedAt ?? new Date()) : null;
+		if (!completed) data.noShow = false;
+	}
+	if (noShow !== undefined && current.type === "MEETING") {
+		data.noShow = noShow;
+		data.completedAt = noShow ? (current.completedAt ?? new Date()) : null;
+	}
 	// Reunião com a data mudada conta como reagendada (painel de reuniões)
 	if (
 		current.type === "MEETING" &&

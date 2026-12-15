@@ -32,6 +32,10 @@ export type AppSettings = {
 	outreachSenders: string[];
 	/** Teto diário de mensagens por número de envio (a trava do OpenBot pergunta antes de passar). */
 	outreachDailyCap: number;
+	/** SLA de resposta ao lead (horas até o primeiro contato) */
+	slaFirstContactHours: number;
+	/** Meta de dias da chegada do lead até a primeira reunião */
+	slaFirstMeetingDays: number;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -47,6 +51,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	outreachBaseUrl: "https://www.locx.com.br",
 	outreachSenders: ["A", "B", "C"],
 	outreachDailyCap: 20,
+	slaFirstContactHours: 24,
+	slaFirstMeetingDays: 7,
 };
 
 const KEY = "app";

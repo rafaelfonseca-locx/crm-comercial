@@ -51,7 +51,11 @@ const column = (page, label) =>
 
 /** Uma imagem por passo do tour. `hotspot` devolve a área destacada; `drag`, o destino da animação de arrastar. */
 const SHOTS = [
-	{ id: "inicio", path: "/", hotspot: (p) => union(paper(p, "Ganho em"), paper(p, "Em aberto")) },
+	{
+		id: "inicio",
+		path: "/",
+		hotspot: (p) => union(paper(p, "Reuniões de hoje ("), paper(p, "Parados além do prazo da etapa")),
+	},
 	{
 		id: "novo-negocio",
 		path: "/",

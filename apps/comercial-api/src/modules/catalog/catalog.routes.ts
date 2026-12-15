@@ -38,6 +38,8 @@ const serviceSchema = z.object({
 		.max(60_000)
 		.nullish()
 		.transform((v) => (v?.trim() ? v : null)),
+	/** Margem prevista (%) do modelo de precificação/DRE */
+	marginPercent: z.coerce.number().min(-100).max(100).nullish(),
 });
 
 function cleanDefaults(model: (typeof MODELS)[number], raw: unknown) {

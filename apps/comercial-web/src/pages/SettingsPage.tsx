@@ -124,6 +124,27 @@ export function SettingsPage() {
 						</div>
 					</Section>
 					<Section
+						title="SLA do lead"
+						hint="Metas usadas no painel: horas até o primeiro contato com o lead e dias até a primeira reunião."
+					>
+						<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+							<TextField
+								size="small"
+								type="number"
+								label="Primeiro contato (horas)"
+								value={form.slaFirstContactHours ?? 24}
+								onChange={(e) => set("slaFirstContactHours", Number(e.target.value))}
+							/>
+							<TextField
+								size="small"
+								type="number"
+								label="Primeira reunião (dias)"
+								value={form.slaFirstMeetingDays ?? 7}
+								onChange={(e) => set("slaFirstMeetingDays", Number(e.target.value))}
+							/>
+						</div>
+					</Section>
+					<Section
 						title="Relatório semanal"
 						hint="Toda segunda às 00h01, cada pessoa recebe por e-mail o resumo da carteira: contratos pendentes de assinatura, propostas sem resposta, tarefas atrasadas e negócios sem contato."
 					>

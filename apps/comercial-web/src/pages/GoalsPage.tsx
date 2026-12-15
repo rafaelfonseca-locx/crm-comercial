@@ -1,6 +1,7 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { STAGE_META, STAGE_ORDER } from "@/features/deals/constants";
+import { InvestmentsCard } from "@/features/investments/InvestmentsCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import {
@@ -398,6 +399,7 @@ export function GoalsPage() {
 							editable={isManager}
 						/>
 						<ProbabilitiesCard editable={isManager} />
+						{isManager && <InvestmentsCard year={year} />}
 					</div>
 				)
 			}

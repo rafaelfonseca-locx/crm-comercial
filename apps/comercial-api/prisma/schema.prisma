@@ -223,14 +223,17 @@ model Service {
   description      String?
   // Modelo de proposta (texto com campos {{empresa}}, {{valor}}...); vazio usa o modelo padrão do serviço
   proposalTemplate String?      @db.Text
+  // Margem prevista (%) do modelo de precificação/DRE; base da margem prevista x realizada
+  marginPercent    Decimal?     @db.Decimal(5, 2)
   active           Boolean      @default(true)
   sortOrder        Int          @default(0)
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  deals     Deal[]
-  prospects Prospect[]
-  playbook  PlaybookItem[]
+  deals       Deal[]
+  prospects   Prospect[]
+  playbook    PlaybookItem[]
+  investments Investment[]
 }
 
 model Deal {
@@ -302,6 +305,7 @@ model Deal {
   cadences        DealCadence[]
   touches         LeadTouch[]
   integrationLogs IntegrationLog[]
+  handoff         Handoff?
 
   @@index([status, stage])
   @@index([ownerId, status])
@@ -347,6 +351,8 @@ model Activity {
   durationMin         Int?
   // Quantas vezes a data da reunião foi mudada depois de marcada
   rescheduledCount    Int             @default(0)
+  // Reunião em que o cliente não apareceu (no-show), diferente de cancelada ou não marcada como feita
+  noShow              Boolean         @default(false)
   meetingUrl          String?
   meetingCode         String?
   googleEventId       String?
@@ -796,6 +802,7 @@ enum PlaybookKind {
   OBJECTION // Objeção e resposta
   TIP // Dica
   CHECKLIST // O que levar/perguntar
+  MATERIAL // Material de apoio (apresentação, case, one-pager), com link
 }
 
 /// Playbook por serviço/linha e etapa (T33).
@@ -809,6 +816,8 @@ model PlaybookItem {
   service   Service?     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   line      String?
   stage     DealStage?
+  // Link do material de apoio (Drive, site, PDF)
+  url       String?
   sortOrder Int          @default(0)
   active    Boolean      @default(true)
   createdAt DateTime     @default(now())
@@ -909,4 +918,69 @@ model IntegrationLog {
   createdAt DateTime @default(now())
 
   @@index([source, createdAt])
+}
+
+enum InvestmentKind {
+  MARKETING // Mídia, RD, conteúdo, agência
+  SALES_TEAM // Salários, encargos e comissões do time comercial
+  PRODUCT // Desenvolvimento e lançamento de produto
+  EVENT // Feiras e eventos (além dos custos lançados no próprio evento)
+  OTHER
+}
+
+/// Investimento mensal (base do CAC, payback e retorno de produto novo). Lançado pelo financeiro ou gestor.
+model Investment {
+  id        String         @id @default(cuid())
+  // Primeiro dia do mês
+  month     DateTime       @db.Date
+  kind      InvestmentKind
+  // Canal com o mesmo nome usado na origem dos leads; vazio = não é de um canal
+  channel   String         @default("")
+  // Produto (serviço); vazio = vale para todos
+  serviceId Int?
+  service   Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  amount    Decimal        @db.Decimal(14, 2)
+  notes     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([month])
+}
+
+enum HandoffScopeStatus {
+  PENDING // Em entrega
+  FULL // Entregue como vendido
+  PARTIAL // Entregue em parte
+  NOT_DELIVERED // Não entregue
+}
+
+/// Registro de handoff ao ganhar: o que o comercial prometeu e, depois, o que a operação entregou.
+model Handoff {
+  id                  String             @id @default(cuid())
+  dealId              Int                @unique
+  deal                Deal               @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  // Prometido pelo comercial
+  scope               String             @db.Text
+  promisedAt          DateTime           @db.Date
+  successFeeEstimate  Decimal            @default(0) @db.Decimal(14, 2)
+  specialConditions   String?            @db.Text
+  // Responsável pela entrega (pode ser alguém fora do CRM)
+  deliveryOwner       String
+  // Margem prevista (%) copiada do serviço ao ganhar; editável
+  marginPlanned       Decimal?           @db.Decimal(5, 2)
+  // Realizado (preenchido pela operação)
+  scopeStatus         HandoffScopeStatus @default(PENDING)
+  deliveryNote        String?            @db.Text
+  startedAt           DateTime?          @db.Date
+  deliveredAt         DateTime?          @db.Date
+  successFeeActual    Decimal?           @db.Decimal(14, 2)
+  marginActual        Decimal?           @db.Decimal(5, 2)
+  // Satisfação pós-entrega (0 a 10)
+  satisfaction        Int?
+  satisfactionNote    String?
+  createdById         String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([scopeStatus])
 }
