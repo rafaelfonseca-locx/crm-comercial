@@ -125,7 +125,7 @@ export function ProposalsCard({ deal }: { deal: DealDetail }) {
 		try {
 			await update({ id: proposal.id, dealId: deal.id, status }).unwrap();
 			notify.success(
-				status === "SENT" ? "Proposta enviada: FUP agendado e validade de 30 dias contando" : "Proposta atualizada",
+				status === "SENT" ? "Proposta enviada: retorno agendado e validade de 30 dias contando" : "Proposta atualizada",
 			);
 		} catch (err) {
 			notify.apiError(err);

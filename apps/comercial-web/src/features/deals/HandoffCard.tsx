@@ -52,7 +52,7 @@ function PromiseDialog({ dealId, handoff, onClose }: { dealId: number; handoff: 
 				deliveryOwner: form.deliveryOwner,
 				marginPlanned: num(form.marginPlanned),
 			}).unwrap();
-			notify.success("Handoff salvo");
+			notify.success("Passagem salva");
 			onClose();
 		} catch (err) {
 			notify.apiError(err);

@@ -194,10 +194,10 @@ function InfoCard({ deal }: { deal: DealDetail }) {
 			/>
 			<div className="grid grid-cols-2 gap-3">
 				<SimpleSelect
-					label="Farol"
+					label="Temperatura"
 					value={deal.temperature}
 					onChange={(v) => save({ temperature: v })}
-					emptyLabel="Sem farol"
+					emptyLabel="Sem temperatura"
 					options={Object.entries(TEMPERATURE_META).map(([value, m]) => ({ value, label: m.label }))}
 				/>
 				<SimpleSelect
@@ -246,7 +246,7 @@ function DatesCard({ deal }: { deal: DealDetail }) {
 	const rows: [string, string | null][] = [
 		["Reunião", deal.meetingAt],
 		["Envio da proposta", deal.proposalSentAt],
-		["Último FUP", deal.lastFollowUpAt],
+		["Último retorno", deal.lastFollowUpAt],
 		["Último contato", deal.lastContactAt],
 		["Venda", deal.wonAt],
 		["Última mudança de status", deal.lastStatusAt],

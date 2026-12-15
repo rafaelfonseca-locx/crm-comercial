@@ -79,7 +79,7 @@ export function SettingsPage() {
 							onChange={(e) => setEmails(e.target.value)}
 						/>
 					</Section>
-					<Section title="Alertas" hint="Prazos que acendem o farol e geram avisos.">
+					<Section title="Alertas" hint="Prazos que geram alertas nos contratos e negócios.">
 						<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
 							<TextField
 								size="small"
@@ -105,7 +105,7 @@ export function SettingsPage() {
 						</div>
 					</Section>
 					<Section
-						title="SLA do lead"
+						title="Prazo de resposta ao lead"
 						hint="Metas usadas no painel: horas até o primeiro contato com o lead e dias até a primeira reunião."
 					>
 						<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

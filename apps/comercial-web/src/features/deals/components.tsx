@@ -31,12 +31,12 @@ export function StatusChip({ status }: { status: DealStatus }) {
 	return <Chip size="small" label={meta.label} color={meta.color} />;
 }
 
-/** Farol: bolinha colorida (frio, morno, quente). */
+/** Temperatura: bolinha colorida (frio, morno, quente). */
 export function TemperatureDot({ value, withLabel }: { value: Temperature | null; withLabel?: boolean }) {
-	if (!value) return withLabel ? <span className="opacity-50 text-sm">Sem farol</span> : null;
+	if (!value) return withLabel ? <span className="opacity-50 text-sm">Sem temperatura</span> : null;
 	const meta = TEMPERATURE_META[value];
 	return (
-		<Tooltip title={`Farol: ${meta.label}`}>
+		<Tooltip title={`Temperatura: ${meta.label}`}>
 			<span className="inline-flex items-center gap-1.5">
 				<Box component="span" className="inline-block w-2.5 h-2.5 rounded-full" sx={{ bgcolor: meta.color }} />
 				{withLabel && <span className="text-sm">{meta.label}</span>}

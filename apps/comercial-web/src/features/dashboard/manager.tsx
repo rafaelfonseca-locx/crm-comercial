@@ -384,20 +384,20 @@ export function ActivityCard({ rows, label }: { rows: ManagerDashboard["activiti
 	const parts = [
 		{ key: "calls" as const, label: "Ligações, e-mails e WhatsApp", color: colors[0] },
 		{ key: "meetings" as const, label: "Reuniões", color: colors[1] },
-		{ key: "followUps" as const, label: "FUPs", color: colors[2] },
+		{ key: "followUps" as const, label: "Retornos", color: colors[2] },
 	];
 	const sorted = [...rows].sort((a, b) => b.calls + b.meetings + b.followUps - (a.calls + a.meetings + a.followUps));
 	const late = sorted.filter((a) => a.overdue > 0).sort((a, b) => b.overdue - a.overdue);
 	return (
 		<Panel
 			title={`Atividade por executivo (${label})`}
-			info="Ligações, e-mails, WhatsApp, reuniões e FUPs registrados no período. Passe o mouse na barra para ver os números; anotações e negócios em andamento vão na exportação."
+			info="Ligações, e-mails, WhatsApp, reuniões e retornos registrados no período. Passe o mouse na barra para ver os números; anotações e negócios em andamento vão na exportação."
 			exportRows={() => ({
 				columns: [
 					{ key: "name", label: "Executivo" },
 					{ key: "calls", label: "Ligações, e-mails e WhatsApp", type: "number" },
 					{ key: "meetings", label: "Reuniões", type: "number" },
-					{ key: "followUps", label: "FUPs", type: "number" },
+					{ key: "followUps", label: "Retornos", type: "number" },
 					{ key: "notes", label: "Anotações", type: "number" },
 					{ key: "overdue", label: "Tarefas atrasadas", type: "number" },
 					{ key: "openDeals", label: "Negócios em andamento", type: "number" },

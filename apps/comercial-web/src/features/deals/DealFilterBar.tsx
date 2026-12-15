@@ -84,7 +84,7 @@ export function DealFilterBar({
 				options={(services?.data.lines ?? []).map((line) => ({ value: line, label: line }))}
 			/>
 			<SimpleSelect
-				label="Farol"
+				label="Temperatura"
 				value={filters.temperature}
 				onChange={(v) => onChange({ ...filters, temperature: v ?? "" })}
 				emptyLabel="Todos"

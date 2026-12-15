@@ -81,7 +81,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 									</div>
 									<span className="text-xs whitespace-nowrap text-right">
 										<b>{formatTime(m.dueAt)}</b>
-										{m.noShow ? " · no-show" : m.completedAt ? " · feita" : ""}
+										{m.noShow ? " · não compareceu" : m.completedAt ? " · feita" : ""}
 										{m.meetingUrl && !m.completedAt && (
 											<a
 												href={m.meetingUrl}
@@ -144,7 +144,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 						)}
 					</Panel>
 					<Panel
-						info="Negócio sem tarefa, FUP ou reunião futura esfria. Agende o próximo passo."
+						info="Negócio sem tarefa, retorno ou reunião futura esfria. Agende o próximo passo."
 						title={`Sem próximo passo (${d.noNextStep.length})`}
 						exportRows={() => ({
 							columns: [...DEAL_COLUMNS, { key: "link", label: "Link" }],
@@ -322,7 +322,7 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				/>
 			</div>
 
-			<Group title="1. Funil por etapa: conversão e tempo médio (aging)" info="É aqui que se vê o gargalo.">
+			<Group title="1. Funil por etapa: conversão e tempo médio" info="É aqui que se vê o gargalo.">
 				<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
 				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 					<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
@@ -332,14 +332,14 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 
 			<Group
 				title="2. Esforço: reuniões e propostas por vendedor"
-				info="Agendadas x realizadas x no-show, e propostas enviadas."
+				info="Agendadas x realizadas x não compareceu, e propostas enviadas."
 			>
 				<EffortCard data={d} label={label} />
 				<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 
 			<Group
-				title="3. Forecast ponderado por etapa"
+				title="3. Previsão ponderada por etapa"
 				info="Compromisso, ponderado e bruto lado a lado, e não só a lista de quentes."
 			>
 				<ForecastCard ownerId={ownerId} serviceId={serviceId} />
@@ -373,13 +373,13 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 			</Group>
 
 			<Group
-				title="6. Higiene dos dados"
+				title="6. Dados incompletos"
 				info="Sem próximo passo, sem valor e parados. Se isso não é medido, o painel perde credibilidade."
 			>
 				<HygieneCard ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 
-			<Group title="7. SLA de resposta ao lead e tempo até a primeira reunião">
+			<Group title="7. Tempo de resposta ao lead e até a primeira reunião">
 				<SlaCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 		</div>
@@ -510,7 +510,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 			</div>
 
 			<Group
-				title="1. Receita realizada x meta e forecast de 3, 6 e 12 meses"
+				title="1. Receita realizada x meta e previsão de 3, 6 e 12 meses"
 				info="Separando recorrente, por entrega e success fee. Success fee é potencial, não receita certa."
 			>
 				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -564,7 +564,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				</div>
 				<RevenueRealizedCard serviceId={serviceId} />
 				<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
-				<ForecastCard serviceId={serviceId} title="Forecast de 3, 6 e 12 meses por tipo de receita" />
+				<ForecastCard serviceId={serviceId} title="Previsão de 3, 6 e 12 meses por tipo de receita" />
 			</Group>
 
 			<Group
@@ -575,7 +575,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				<CascadeCard serviceId={serviceId} />
 			</Group>
 
-			<Group title="3. Win rate, ticket médio e ciclo de venda por produto e segmento">
+			<Group title="3. Taxa de ganho, ticket médio e ciclo de venda por produto e segmento">
 				<ClientsSection serviceId={serviceId} />
 				<LeadTimeCard serviceId={serviceId} />
 			</Group>
@@ -589,7 +589,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 
 			<Group
 				title="5. Margem prevista x realizada e entrega do que foi vendido"
-				info="Margem do serviço (modelo de precificação) contra a realizada, e o handoff para a operação."
+				info="Margem do serviço (modelo de precificação) contra a realizada, e a passagem para a operação."
 			>
 				<HandoffStatsCard serviceId={serviceId} />
 			</Group>

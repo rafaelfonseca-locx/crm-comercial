@@ -61,7 +61,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
 	EMAIL: "E-mail",
 	WHATSAPP: "WhatsApp",
 	MEETING: "Reunião",
-	FOLLOW_UP: "FUP",
+	FOLLOW_UP: "Retorno",
 	TASK: "Tarefa",
 	STAGE_CHANGE: "Etapa",
 	SYSTEM: "Sistema",

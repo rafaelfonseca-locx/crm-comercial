@@ -153,7 +153,7 @@ export function DealsPage() {
 										<TableCell sx={WIDE}>Situação</TableCell>
 										<TableCell align="right">Valor</TableCell>
 										<TableCell sx={WIDE}>Mês previsto</TableCell>
-										<TableCell sx={WIDE}>Farol</TableCell>
+										<TableCell sx={WIDE}>Temperatura</TableCell>
 										<TableCell sx={WIDE}>Responsável</TableCell>
 										<TableCell sx={archived ? undefined : WIDE}>{archived ? "Ações" : "Último contato"}</TableCell>
 									</TableRow>
