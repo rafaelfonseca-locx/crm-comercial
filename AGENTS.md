@@ -44,6 +44,11 @@ Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX
 - Tour de primeiro acesso (`src/components/ui/WelcomeTour.tsx`, passos em `src/components/ui/tour/steps.ts`): usa prints reais em `apps/comercial-web/public/tour`. Quando as telas mudarem, regenere com `apps/comercial-web/scripts/tour-screenshots.mjs` (banco local com `--exemplos`, nunca produção).
 - Pendente para produção (TI): nova instância da API, novo banco no mesmo RDS, subdomínio `comercial.locxre.com` e URI de callback do Google `https://comercial.locxre.com/api/integrations/google/callback` e, para o RD Station, `https://comercial.locxre.com/api/integrations/rd-station/callback` no app do RD.
 
+## Padrão visual (os dois apps)
+- Kit único em `src/components/ui/Panel.tsx` de cada app: `Panel` (cartão com título, `info`, `subtitle`, ações e exportação), indicador (`Kpi` no comercial, `KpiTile`/`Stat` no RE), `Delta` (variação compacta, comercial), `Group` e `Figure` (grupo de cartões com título e número sem borda dentro de cartão, comercial) e `Section` (páginas de configuração). Não crie cartão, indicador ou seção local em módulo novo: use o kit e, se faltar algo, estenda o kit.
+- Regra do texto: no cartão ficam título, número e variação. Explicação de cálculo vai no `info` (ícone "i" com tooltip, `InfoTip`); comparação com período anterior vai no tooltip da variação. Nada de parágrafo cinza solto embaixo de gráfico. Em formulários e configurações, a orientação de preenchimento pode ficar escrita (`Section hint`).
+- Gráficos com `@mui/x-charts` (já instalado; segue o tema claro/escuro e tem tooltip). Não instale outra biblioteca de gráficos. No comercial: `ChartView` para séries e `StackedBars` para barras horizontais empilhadas com clique.
+
 ## Produção (mantida pelo TI)
 - AWS us-east-1: Elastic Beanstalk single instance (API) + RDS PostgreSQL + S3/CloudFront (front) em **`crm.locxre.com`**. Detalhes em `iac/production/README.md`.
 - Variáveis de ambiente ficam no AWS Secrets Manager (`Production/crm-locx/app`), lidas a cada deploy. Modelo comentado em `apps/api/.env.example`.

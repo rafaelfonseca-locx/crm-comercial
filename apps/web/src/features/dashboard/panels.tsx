@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Panel, Stat } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { STAGE_META } from "@/features/leads/constants";
 import { HEALTH_META } from "@/features/postsale/constants";
@@ -12,10 +13,10 @@ import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Settings2, Target } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { GoalsDialog, ProbabilitiesDialog } from "./SettingsDialogs";
-import { DrillNumber, HorizontalBars, Panel, relativeDelta } from "./components";
+import { DrillNumber, HorizontalBars, relativeDelta } from "./components";
 
 const days = (value: number | null) =>
 	value === null ? "N/A" : `${value < 10 ? value.toFixed(1) : Math.round(value)} dias`;
@@ -47,37 +48,6 @@ function UserCell({ user }: { user: Dashboard["team"][number]["user"] }) {
 		<div className="flex items-center gap-2">
 			<UserAvatar user={user} size={26} tooltip={false} />
 			<span className="font-medium truncate">{user.name}</span>
-		</div>
-	);
-}
-
-/** Indicador pequeno dentro de um painel: rótulo, número clicável e uma linha de contexto. */
-function Stat({
-	label,
-	value,
-	ids,
-	hint,
-	tone,
-}: { label: string; value: ReactNode; ids?: number[]; hint?: ReactNode; tone?: string }) {
-	return (
-		<div className="min-w-0">
-			<Typography variant="caption" color="text.secondary" noWrap component="div">
-				{label}
-			</Typography>
-			<Typography className="text-xl font-bold tabular-nums leading-tight" sx={{ color: tone }}>
-				{ids ? (
-					<DrillNumber ids={ids} title={label}>
-						{value}
-					</DrillNumber>
-				) : (
-					value
-				)}
-			</Typography>
-			{hint && (
-				<Typography variant="caption" color="text.secondary" component="div" noWrap>
-					{hint}
-				</Typography>
-			)}
 		</div>
 	);
 }

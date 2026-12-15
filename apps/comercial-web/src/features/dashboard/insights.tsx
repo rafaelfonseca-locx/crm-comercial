@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Figure, Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { formatMonth } from "@/features/deals/components";
 import { DECLINE_LABELS, STAGE_META } from "@/features/deals/constants";
@@ -35,51 +36,9 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useTone } from "./manager";
-import { BarList, Card, DEAL_COLUMNS, DealLink, Key, SimpleList, dealRow } from "./ui";
+import { BarList, DEAL_COLUMNS, DealLink, Key, SimpleList, dealRow } from "./ui";
 
 // ---------------------------------------------------------------- Peças comuns
-
-/** Seção do painel: título numerado da lista de requisitos e uma frase do porquê. */
-export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-	return (
-		<section className="flex flex-col gap-3">
-			<div className="border-b border-gray-500/20 pb-1">
-				<Typography variant="h6" className="font-bold">
-					{title}
-				</Typography>
-				{hint && (
-					<Typography variant="body2" color="text.secondary">
-						{hint}
-					</Typography>
-				)}
-			</div>
-			{children}
-		</section>
-	);
-}
-
-/** Número em destaque dentro de um cartão (sem cartão em volta, para não empilhar bordas). */
-export function Figure({
-	label,
-	value,
-	hint,
-	tone,
-}: {
-	label: string;
-	value: ReactNode;
-	hint?: ReactNode;
-	tone?: string;
-}) {
-	return (
-		<div className="min-w-0">
-			<div className="text-xs uppercase tracking-wide opacity-70">{label}</div>
-			<div className="text-2xl font-bold tabular-nums" style={tone ? { color: tone } : undefined}>
-				{value}
-			</div>
-			{hint && <div className="text-xs opacity-80">{hint}</div>}
-		</div>
-	);
-}
 
 const REVENUE_LABELS: Record<keyof RevenueParts, string> = {
 	recurring: "Recorrente",
@@ -152,7 +111,7 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 			});
 	rows.sort((a, b) => b.held - a.held || b.proposals - a.proposals);
 	return (
-		<Card
+		<Panel
 			title={`Esforço por vendedor ${label}`}
 			exportRows={() => ({
 				columns: [
@@ -215,7 +174,7 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 					</table>
 				</div>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -223,7 +182,8 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 export function ChannelConversionCard({ data, label }: { data: ManagerDashboard; label: string }) {
 	const rows = data.bySource;
 	return (
-		<Card
+		<Panel
+			info="Taxa de ganho = ganhos ÷ (ganhos + perdidos) dos leads que chegaram no período."
 			title={`Origem dos leads e conversão ${label}`}
 			exportRows={() => ({
 				columns: [
@@ -253,10 +213,7 @@ export function ChannelConversionCard({ data, label }: { data: ManagerDashboard;
 				)}
 				empty="Nenhum lead no período"
 			/>
-			<Typography variant="caption" color="text.secondary">
-				Taxa de ganho = ganhos ÷ (ganhos + perdidos) dos leads que chegaram no período.
-			</Typography>
-		</Card>
+		</Panel>
 	);
 }
 
@@ -307,7 +264,8 @@ export function SlaCard({
 	const { data, isLoading } = useGetSlaQuery({ period, ownerId, serviceId });
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
+			info="Primeiro contato = primeira ligação, e-mail, WhatsApp, FUP ou reunião registrada como feita. As metas ficam em Configurações › SLA do lead."
 			title={`SLA de resposta e tempo até a 1ª reunião ${label}`}
 			action={
 				<ToggleButtonGroup size="small" exclusive value={by} onChange={(_e, v) => v && setBy(v)}>
@@ -373,13 +331,9 @@ export function SlaCard({
 							/>
 						</div>
 					)}
-					<Typography variant="caption" color="text.secondary">
-						Primeiro contato = primeira ligação, e-mail, WhatsApp, FUP ou reunião registrada como feita. As metas ficam
-						em Configurações › SLA do lead.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -404,7 +358,7 @@ export function HygieneCard({
 	const d = data?.data;
 	const color = (v: number | null) => (v === null ? undefined : v > 0.3 ? tone.bad : v > 0.1 ? tone.warn : tone.good);
 	return (
-		<Card
+		<Panel
 			title="Higiene dos dados"
 			exportRows={() => ({
 				columns: [...DEAL_COLUMNS, { key: "problem", label: "Problema" }, { key: "link", label: "Link" }],
@@ -497,7 +451,7 @@ export function HygieneCard({
 					)}
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -510,7 +464,7 @@ export function LossesCard({ period, label, serviceId }: { period: string; label
 	const reasons = d?.reasons.map((r) => r.reason) ?? [];
 	const reasonLabel = (r: string) => (r === "NONE" ? "Não informado" : DECLINE_LABELS[r as DeclineReason]);
 	return (
-		<Card
+		<Panel
 			title={`Motivos de perda ${label}`}
 			action={
 				<ToggleButtonGroup size="small" exclusive value={by} onChange={(_e, v) => v && setBy(v)}>
@@ -585,7 +539,7 @@ export function LossesCard({ period, label, serviceId }: { period: string; label
 					</div>
 				</div>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -604,7 +558,8 @@ export function ForecastCard({
 	const { data, isLoading } = useGetForecastQuery({ ownerId, serviceId });
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
+			info={`Compromisso = só Contrato. Ponderado = valor x chance da etapa${d?.probabilities.usesDefaults ? " (hoje com chances genéricas; ajuste em Metas)" : ""}. Bruto = tudo previsto. Mensalidades entram mês a mês. Success fee é potencial e fica fora da soma.${d?.noExpectedMonth ? ` ${d.noExpectedMonth} negócio(s) sem mês previsto ficaram de fora.` : ""}`}
 			title={title}
 			exportRows={() => ({
 				columns: [
@@ -755,15 +710,9 @@ export function ForecastCard({
 							/>
 						</div>
 					)}
-					<Typography variant="caption" color="text.secondary">
-						Compromisso = só Contrato. Ponderado = valor x chance da etapa
-						{d.probabilities.usesDefaults ? " (hoje com chances genéricas; ajuste em Metas)" : ""}. Bruto = tudo
-						previsto. Mensalidades entram mês a mês. Success fee é potencial e fica fora da soma.
-						{d.noExpectedMonth > 0 ? ` ${d.noExpectedMonth} negócio(s) sem mês previsto ficaram de fora.` : ""}
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -774,7 +723,10 @@ export function RevenueRealizedCard({ ownerId, serviceId }: { ownerId?: string; 
 	if (!r) return <LoadingContent />;
 	const firm = r.recurring + r.delivery;
 	return (
-		<Card title={`Receita realizada em ${r.year} por tipo`}>
+		<Panel
+			info="Valor dos negócios ganhos no ano separado pelo modelo de cobrança. Success fee depende do resultado do cliente: compare com o realizado no handoff."
+			title={`Receita realizada em ${r.year} por tipo`}
+		>
 			<div className="grid gap-4 grid-cols-2 md:grid-cols-4">
 				<Figure
 					label="Realizado x meta"
@@ -802,11 +754,7 @@ export function RevenueRealizedCard({ ownerId, serviceId }: { ownerId?: string; 
 					hint={`Potencial · ${firm ? formatPercent(r.successFee / (firm + r.successFee)) : "-"} do total`}
 				/>
 			</div>
-			<Typography variant="caption" color="text.secondary">
-				Valor dos negócios ganhos no ano separado pelo modelo de cobrança. Success fee depende do resultado do cliente:
-				compare com o realizado no handoff.
-			</Typography>
-		</Card>
+		</Panel>
 	);
 }
 
@@ -819,7 +767,8 @@ export function CoverageCard({ serviceId }: { serviceId?: number }) {
 	const d = data?.data;
 	const color = (r: number | null) => (r === null ? undefined : r >= 3 ? tone.good : r >= 1.5 ? tone.warn : tone.bad);
 	return (
-		<Card
+		<Panel
+			info={`Qualificado = Apresentação em diante, com previsão de fechar até o fim do período.${d?.withoutExpectedMonth ? ` ${d.withoutExpectedMonth} negócio(s) sem mês previsto ficaram de fora.` : ""} Cobertura alta concentrada em poucas empresas é risco.`}
 			title="Cobertura de pipeline"
 			action={
 				<ToggleButtonGroup size="small" exclusive value={scope} onChange={(_e, v) => v && setScope(v)}>
@@ -905,14 +854,9 @@ export function CoverageCard({ serviceId }: { serviceId?: number }) {
 							/>
 						</div>
 					</div>
-					<Typography variant="caption" color="text.secondary">
-						Qualificado = Apresentação em diante, com previsão de fechar até o fim do período.
-						{d.withoutExpectedMonth ? ` ${d.withoutExpectedMonth} negócio(s) sem mês previsto ficaram de fora.` : ""}{" "}
-						Cobertura alta concentrada em poucas empresas é risco.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -923,7 +867,7 @@ export function AcquisitionCard() {
 	const { data, isLoading } = useGetAcquisitionQuery({});
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
 			title="Eficiência de aquisição (últimos 12 meses)"
 			exportRows={() => ({
 				columns: [
@@ -1050,7 +994,7 @@ export function AcquisitionCard() {
 					)}
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -1061,7 +1005,8 @@ export function ConcentrationCard({ serviceId }: { serviceId?: number }) {
 	const { data, isLoading } = useGetConcentrationQuery({ serviceId });
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
+			info="Receita = negócios ganhos. Expansão = receita de quem já era cliente antes do período. Retenção = clientes do ano anterior que não cancelaram na carteira."
 			title="Concentração de receita e retenção (últimos 12 meses)"
 			exportRows={() => ({
 				columns: [
@@ -1120,13 +1065,9 @@ export function ConcentrationCard({ serviceId }: { serviceId?: number }) {
 						)}
 						empty=""
 					/>
-					<Typography variant="caption" color="text.secondary">
-						Receita = negócios ganhos. Expansão = receita de quem já era cliente antes do período. Retenção = clientes
-						do ano anterior que não cancelaram na carteira.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -1143,7 +1084,8 @@ export function PortfolioCard({ ownerId, serviceId }: { ownerId?: string; servic
 	const { data, isLoading } = useGetServicesDashboardQuery({ ownerId, serviceId });
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
+			info="Leitura sugerida para a conversa: Escalar = cresce e converte acima da mediana; Apostar = pouco histórico e pipeline relevante; Repensar = caiu e converte abaixo da mediana, ou margem negativa. A margem vem do cadastro do serviço."
 			title={`Visão por produto${d ? ` em ${d.year}` : ""}`}
 			exportRows={() => ({
 				columns: [
@@ -1218,14 +1160,9 @@ export function PortfolioCard({ ownerId, serviceId }: { ownerId?: string; servic
 							</tbody>
 						</table>
 					</div>
-					<Typography variant="caption" color="text.secondary">
-						Leitura sugerida para a conversa: Escalar = cresce e converte acima da mediana; Apostar = pouco histórico e
-						pipeline relevante; Repensar = caiu e converte abaixo da mediana, ou margem negativa. A margem vem do
-						cadastro do serviço.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -1236,7 +1173,8 @@ export function HandoffStatsCard({ ownerId, serviceId }: { ownerId?: string; ser
 	const { data, isLoading } = useGetHandoffStatsQuery({ ownerId, serviceId });
 	const d = data?.data;
 	return (
-		<Card
+		<Panel
+			info="A operação atualiza a entrega no card do negócio (Handoff para a operação). Margem prevista vem do serviço."
 			title="Handoff: prometido pelo comercial x entregue pela operação"
 			exportRows={() => ({
 				columns: [
@@ -1345,11 +1283,8 @@ export function HandoffStatsCard({ ownerId, serviceId }: { ownerId?: string; ser
 							/>
 						</div>
 					)}
-					<Typography variant="caption" color="text.secondary">
-						A operação atualiza a entrega no card do negócio (Handoff para a operação). Margem prevista vem do serviço.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }

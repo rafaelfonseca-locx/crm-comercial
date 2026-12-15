@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Stat } from "@/components/ui/Panel";
 import { StageChip } from "@/components/ui/StageChip";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useNotify } from "@/hooks/useNotify";
@@ -21,19 +22,6 @@ import { Handshake, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { COMMISSION_STATUS_META, describeCommission, describeDiscount } from "./agreement";
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-	return (
-		<div>
-			<Typography variant="caption" color="text.secondary" component="div">
-				{label}
-			</Typography>
-			<Typography variant="h6" fontWeight={700} className="tabular-nums">
-				{value}
-			</Typography>
-		</div>
-	);
-}
 
 /** Status da remuneração da venda indicada; clicar permite marcar como paga, pendente ou não se aplica. */
 function CommissionStatusChip({ lead, partnerId }: { lead: Lead; partnerId: number }) {

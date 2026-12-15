@@ -1,3 +1,4 @@
+import { Section } from "@/components/ui/Panel";
 import { useNotify } from "@/hooks/useNotify";
 import { downloadFile } from "@/store/api/contractsApi";
 import {
@@ -14,30 +15,11 @@ import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import Paper from "@mui/material/Paper";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-	return (
-		<Paper variant="outlined" className="p-4 space-y-3 min-w-0">
-			<div>
-				<Typography variant="subtitle1" className="font-bold">
-					{title}
-				</Typography>
-				{hint && (
-					<Typography variant="body2" color="text.secondary">
-						{hint}
-					</Typography>
-				)}
-			</div>
-			{children}
-		</Paper>
-	);
-}
 
 type Props = {
 	form: AppSettings;

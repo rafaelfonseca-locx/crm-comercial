@@ -1,3 +1,4 @@
+import { Delta, Kpi, Panel } from "@/components/ui/Panel";
 import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
 import { ChartView } from "@/features/charts/ChartView";
 import { usePersistentState } from "@/hooks/usePersistentState";
@@ -7,32 +8,12 @@ import { formatCompactCurrency, formatCurrency, formatPercent } from "@/utils/fo
 import Chip from "@mui/material/Chip";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import type { ReactNode } from "react";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 type Measure = "amount" | "count";
-
-function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: string }) {
-	return (
-		<Paper variant="outlined" className="p-4">
-			<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-				{label}
-			</Typography>
-			<Typography variant="h5" className="font-bold" color={tone}>
-				{value}
-			</Typography>
-			{hint && (
-				<Typography variant="caption" color="text.secondary" component="div">
-					{hint}
-				</Typography>
-			)}
-		</Paper>
-	);
-}
 
 /**
  * Meta x realizado mês a mês, comparando os anos escolhidos (um ou vários), em R$ ou em quantidade de negócios,
@@ -92,11 +73,10 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 	const show = (v: number) => (money ? formatCurrency(v) : `${Math.round(v)} negócio(s)`);
 
 	return (
-		<Paper variant="outlined" className="p-4 flex flex-col gap-3 min-w-0">
-			<div className="flex items-center justify-between gap-2 flex-wrap">
-				<Typography variant="subtitle2" className="font-bold">
-					Meta x realizado{serviceName ? `: ${serviceName}` : ""}
-				</Typography>
+		<Panel
+			title={`Meta x realizado${serviceName ? `: ${serviceName}` : ""}`}
+			info="Realizado e meta do ano mais recente escolhido, até o mês atual quando for o ano corrente. Compare anos, troque R$ por quantidade e veja o acumulado."
+			action={
 				<div className="flex items-center gap-2 flex-wrap">
 					<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />
 					<TextField
@@ -111,7 +91,8 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 						<MenuItem value="count">Em nº de negócios</MenuItem>
 					</TextField>
 				</div>
-			</div>
+			}
+		>
 			<div className="flex items-center gap-2 flex-wrap">
 				<Typography variant="caption" color="text.secondary">
 					Comparar anos:
@@ -144,28 +125,37 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 					<Kpi
 						label={`Realizado ${latest.year}${upTo < 12 ? " até hoje" : ""}`}
 						value={show(realized)}
-						hint={
-							prevRealized !== null && previous ? `${previous.year} no mesmo período: ${show(prevRealized)}` : undefined
+						delta={
+							prevRealized !== null && previous ? (
+								<Delta
+									current={realized}
+									previous={prevRealized}
+									money={money}
+									label={`${previous.year} no mesmo período`}
+								/>
+							) : undefined
 						}
 					/>
 					<Kpi
 						label={`Meta ${latest.year}${upTo < 12 ? " até este mês" : ""}`}
 						value={target ? show(target) : "Sem meta"}
-						hint={yearTarget ? `Meta do ano inteiro: ${show(yearTarget)}` : "Cadastre em Metas"}
+						hint={yearTarget ? undefined : "cadastre em Metas"}
+						info={yearTarget ? `Meta do ano inteiro: ${show(yearTarget)}` : undefined}
 					/>
 					<Kpi
 						label="Atingido"
 						value={target ? formatPercent(realized / target) : "-"}
 						tone={target ? (realized >= target ? "success.main" : "warning.main") : undefined}
-						hint={yearTarget ? `${formatPercent(realized / yearTarget)} da meta do ano` : undefined}
+						progress={target ? { value: realized, goal: target } : undefined}
+						info={yearTarget ? `${formatPercent(realized / yearTarget)} da meta do ano inteiro` : undefined}
 					/>
 					<Kpi
 						label={gap > 0 ? "Gap (falta)" : "Acima da meta"}
 						value={target ? show(Math.abs(gap)) : "-"}
 						tone={target ? (gap > 0 ? "error.main" : "success.main") : undefined}
-						hint={
+						info={
 							yearTarget && yearTarget > realized
-								? `Para a meta do ano faltam ${show(yearTarget - realized)}`
+								? `Para a meta do ano inteiro faltam ${show(yearTarget - realized)}`
 								: undefined
 						}
 					/>
@@ -186,6 +176,6 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 					height={320}
 				/>
 			)}
-		</Paper>
+		</Panel>
 	);
 }

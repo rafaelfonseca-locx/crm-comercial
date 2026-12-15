@@ -1,5 +1,6 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Panel } from "@/components/ui/Panel";
 import { STAGE_META, STAGE_ORDER } from "@/features/deals/constants";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetCycleDashboardQuery } from "@/store/api/endpoints";
@@ -7,10 +8,9 @@ import type { CycleGroup, DealStage } from "@/store/api/types";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
 import { Clock } from "lucide-react";
 import { PeriodPicker, periodLabel } from "./period";
-import { Card, Key } from "./ui";
+import { Key } from "./ui";
 
 type By = "byOwner" | "bySegment" | "byService";
 const BY_LABELS: Record<By, string> = { byOwner: "Executivo", bySegment: "Segmento", byService: "Serviço" };
@@ -41,8 +41,9 @@ export function LeadTimeCard({ ownerId, serviceId }: { ownerId?: string; service
 	const slowest = overall?.slowestStage ?? null;
 	const slowGroup = groups.find((g) => g.won.samples >= MIN_SAMPLES && total(g) > avg * 1.15);
 	return (
-		<Card
+		<Panel
 			title={`Lead time do ciclo de venda (${periodLabel(period)})`}
+			info={`A barra soma a média de dias em cada etapa (passe o mouse para ver cada uma). Linhas claras têm menos de ${MIN_SAMPLES} ganhos e servem só de referência.`}
 			exportRows={() => ({
 				columns: [
 					{ key: "name", label: BY_LABELS[by] },
@@ -167,12 +168,8 @@ export function LeadTimeCard({ ownerId, serviceId }: { ownerId?: string; service
 							})}
 						</div>
 					</div>
-					<Typography variant="caption" color="text.secondary">
-						A barra soma a média de dias em cada etapa (passe o mouse para ver cada uma). Linhas claras têm menos de{" "}
-						{MIN_SAMPLES} ganhos e servem só de referência.
-					</Typography>
 				</>
 			)}
-		</Card>
+		</Panel>
 	);
 }

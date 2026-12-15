@@ -1,16 +1,10 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { KpiTile, Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { MyCharts } from "@/features/charts/MyCharts";
-import {
-	DrillNumber,
-	HorizontalBars,
-	KpiTile,
-	Panel,
-	relativeDelta,
-	useSeriesColor,
-} from "@/features/dashboard/components";
+import { DrillNumber, HorizontalBars, relativeDelta, useSeriesColor } from "@/features/dashboard/components";
 import {
 	ActivityPanel,
 	FirstContactPanel,
