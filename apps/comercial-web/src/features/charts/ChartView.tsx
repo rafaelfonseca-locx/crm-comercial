@@ -101,7 +101,8 @@ export function ChartView(props: ChartViewProps) {
 
 	if (chart === "table") return <DataTable {...props} series={series} />;
 	if (chart === "heatmap") return <Heatmap {...props} series={series} />;
-	if (chart === "funnel") return <Funnel {...props} colorFor={colorForGroup} />;
+	// Funil numa cor só: a largura já conta a história; cor por etapa só disputaria atenção.
+	if (chart === "funnel") return <Funnel {...props} colorFor={() => palette[0]} />;
 
 	if ((chart === "pie" || chart === "donut") && additive) {
 		const data = foldOthers(groups.filter((g) => g.value > 0));
