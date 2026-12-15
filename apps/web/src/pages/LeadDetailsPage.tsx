@@ -278,15 +278,6 @@ export function LeadDetailsPage() {
 									)}
 									<Button
 										variant="outlined"
-										color="info"
-										startIcon={<Sprout size={16} strokeWidth={1.5} />}
-										onClick={() => dialogs.openNurture(lead)}
-										data-cy="lead-action-nurture"
-									>
-										Nutrição
-									</Button>
-									<Button
-										variant="outlined"
 										color="error"
 										startIcon={<CircleX size={16} strokeWidth={1.5} />}
 										onClick={() => dialogs.openLose(lead)}
@@ -335,6 +326,21 @@ export function LeadDetailsPage() {
 									</ListItemIcon>
 									Editar
 								</MenuItem>
+								{isOpen && !isPartner && (
+									<MenuItem
+										dense
+										onClick={() => {
+											setMenuAnchor(null);
+											dialogs.openNurture(lead);
+										}}
+										data-cy="lead-action-nurture"
+									>
+										<ListItemIcon>
+											<Sprout size={18} strokeWidth={1.5} />
+										</ListItemIcon>
+										Mover para nutrição
+									</MenuItem>
+								)}
 								<MenuItem dense onClick={handleToggleKind} data-cy="lead-action-toggle-partner">
 									<ListItemIcon>
 										<Handshake size={18} strokeWidth={1.5} />

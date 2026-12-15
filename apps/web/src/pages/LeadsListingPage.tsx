@@ -17,9 +17,11 @@ import { useAppSelector } from "@/store/hooks";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
@@ -27,7 +29,7 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { Download, Eye, KanbanSquare, Megaphone, Plus, Rows3, Search } from "lucide-react";
+import { Download, EllipsisVertical, Eye, Megaphone, Plus, Rows3, Search } from "lucide-react";
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
@@ -38,7 +40,7 @@ import {
 } from "material-react-table";
 import { MRT_Localization_PT_BR } from "material-react-table/locales/pt-BR";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 type ListFilters = {
 	/** ARCHIVED: aba dos arquivados (todas as situações) */
@@ -61,6 +63,7 @@ export function LeadsListingPage() {
 	const { data: campaigns } = useGetCampaignsQuery();
 	const { isManager } = useAuth();
 	const [isCampaignsOpen, setIsCampaignsOpen] = useState(false);
+	const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
 	const [filters, setFilters] = usePersistentState<ListFilters>("leadListFilters", {
 		status: "OPEN",
 		stage: "",
@@ -387,37 +390,47 @@ export function LeadsListingPage() {
 							subInfo={`${data?.count ?? 0} registros`}
 						/>
 						<PageActions>
-							<Button
-								component={Link}
-								to="/pipeline"
-								variant="outlined"
-								color="inherit"
-								startIcon={<KanbanSquare size={16} strokeWidth={1.5} />}
+							<IconButton
+								onClick={(e) => setActionsAnchor(e.currentTarget)}
+								aria-label="Mais ações"
+								data-cy="leads-more-actions"
 							>
-								Ver funil
-							</Button>
-							{isManager && (
-								<Button
-									variant="outlined"
-									color="inherit"
-									startIcon={<Megaphone size={16} strokeWidth={1.5} />}
-									onClick={() => setIsCampaignsOpen(true)}
-									data-cy="open-campaigns"
+								<EllipsisVertical size={20} strokeWidth={1.5} />
+							</IconButton>
+							<Menu anchorEl={actionsAnchor} open={!!actionsAnchor} onClose={() => setActionsAnchor(null)}>
+								{isManager && (
+									<MenuItem
+										onClick={() => {
+											setActionsAnchor(null);
+											setIsCampaignsOpen(true);
+										}}
+										data-cy="open-campaigns"
+									>
+										<ListItemIcon>
+											<Megaphone size={16} strokeWidth={1.5} />
+										</ListItemIcon>
+										Campanhas
+									</MenuItem>
+								)}
+								<MenuItem
+									disabled={isExporting}
+									onClick={() => {
+										setActionsAnchor(null);
+										exportCsv();
+									}}
+									data-cy="export-leads"
 								>
-									Campanhas
-								</Button>
-							)}
+									<ListItemIcon>
+										<Download size={16} strokeWidth={1.5} />
+									</ListItemIcon>
+									Exportar CSV
+								</MenuItem>
+							</Menu>
 							<Button
-								variant="outlined"
-								color="inherit"
-								startIcon={<Download size={16} strokeWidth={1.5} />}
-								onClick={exportCsv}
-								loading={isExporting}
-								data-cy="export-leads"
+								startIcon={<Plus size={16} strokeWidth={2} />}
+								onClick={openCreateLead}
+								sx={{ display: { lg: "none" } }}
 							>
-								Exportar
-							</Button>
-							<Button startIcon={<Plus size={16} strokeWidth={2} />} onClick={openCreateLead}>
 								Novo lead
 							</Button>
 						</PageActions>

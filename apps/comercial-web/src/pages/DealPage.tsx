@@ -46,10 +46,23 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ArrowLeft, Building2, CircleCheck, CirclePause, CircleX, RotateCcw, Trash2 } from "lucide-react";
+import {
+	ArrowLeft,
+	Building2,
+	CircleCheck,
+	CirclePause,
+	CircleX,
+	EllipsisVertical,
+	RotateCcw,
+	Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -381,6 +394,7 @@ export function DealPage() {
 	const { ask } = useAskDialog();
 	const [restoreDeal] = useRestoreDealMutation();
 	const [winning, setWinning] = useState(false);
+	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 	const [editingClose, setEditingClose] = useState(false);
 	const { openDecline, openStandBy } = useDealDialogs();
 	const { data, isLoading, isError } = useGetDealQuery(Number(id));
@@ -443,14 +457,6 @@ export function DealPage() {
 									</Button>
 									<Button
 										variant="outlined"
-										color="warning"
-										startIcon={<CirclePause size={16} />}
-										onClick={() => openStandBy(deal.id)}
-									>
-										Stand by
-									</Button>
-									<Button
-										variant="outlined"
 										color="error"
 										startIcon={<CircleX size={16} />}
 										onClick={() => openDecline(deal.id)}
@@ -463,27 +469,51 @@ export function DealPage() {
 									Reabrir
 								</Button>
 							)}
-							{isManager && (
-								<Button
-									variant="text"
-									color="error"
-									startIcon={<Trash2 size={16} />}
-									onClick={() =>
-										ask({
-											title: "Arquivar negócio?",
-											subtitle:
-												"Ele some do funil, das listas e dos painéis. Dá para restaurar em Negócios › Ver arquivados.",
-											confirmText: "Arquivar",
-											destructive: true,
-											onConfirm: async () => {
-												await remove(deal.id).unwrap();
-												navigate("/funil");
-											},
-										})
-									}
-								>
-									Arquivar
-								</Button>
+							{(deal.status === "OPEN" || isManager) && (
+								<>
+									<IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} aria-label="Mais ações">
+										<EllipsisVertical size={20} />
+									</IconButton>
+									<Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+										{deal.status === "OPEN" && (
+											<MenuItem
+												onClick={() => {
+													setMenuAnchor(null);
+													openStandBy(deal.id);
+												}}
+											>
+												<ListItemIcon>
+													<CirclePause size={16} />
+												</ListItemIcon>
+												Colocar em stand by
+											</MenuItem>
+										)}
+										{isManager && (
+											<MenuItem
+												sx={{ color: "error.main" }}
+												onClick={() => {
+													setMenuAnchor(null);
+													ask({
+														title: "Arquivar negócio?",
+														subtitle:
+															"Ele some do funil, das listas e dos painéis. Dá para restaurar em Negócios › Ver arquivados.",
+														confirmText: "Arquivar",
+														destructive: true,
+														onConfirm: async () => {
+															await remove(deal.id).unwrap();
+															navigate("/funil");
+														},
+													});
+												}}
+											>
+												<ListItemIcon sx={{ color: "inherit" }}>
+													<Trash2 size={16} />
+												</ListItemIcon>
+												Arquivar
+											</MenuItem>
+										)}
+									</Menu>
+								</>
 							)}
 						</div>
 					</div>
