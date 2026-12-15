@@ -3,21 +3,22 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Breakpoints e escala de fonte iguais aos do design system LocX (md = 960px) */
+/* Breakpoints do design system LocX (md = 960px). Escala de fonte do padrão do CRM (ver theme/theme.ts):
+   ninguém abaixo de 12px, exceto contadores em bolinha (text-xxs). */
 @theme {
 	--breakpoint-sm: 37.5rem;
 	--breakpoint-md: 60rem;
 	--breakpoint-lg: 75rem;
 	--breakpoint-xl: 120rem;
-	--text-xxs: 0.5rem;
-	--text-xs: 0.625rem;
-	--text-sm: 0.75rem;
+	--text-xxs: 0.6875rem;
+	--text-xs: 0.75rem;
+	--text-sm: 0.8125rem;
 	--text-base: 0.875rem;
-	--text-lg: 1.125rem;
-	--text-xl: 1.25rem;
-	--text-2xl: 1.5rem;
-	--text-3xl: 1.875rem;
-	--text-4xl: 2.25rem;
+	--text-lg: 1rem;
+	--text-xl: 1.125rem;
+	--text-2xl: 1.375rem;
+	--text-3xl: 1.75rem;
+	--text-4xl: 2.125rem;
 	--font-sans: "Inter", Roboto, "Helvetica", Arial, sans-serif;
 	--color-table-selected-row: #fff9c4;
 }

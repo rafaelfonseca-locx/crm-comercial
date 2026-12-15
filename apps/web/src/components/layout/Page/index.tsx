@@ -22,19 +22,19 @@ export function PageTitle({ title, icon, subInfo, className }: PageTitleProps) {
 		<div className={clsx("flex items-center gap-3 min-w-0", className)}>
 			{icon && (
 				<Box
-					className="flex items-center justify-center shrink-0 w-8 h-8 rounded-md"
-					sx={{ backgroundColor: "primary.main", color: "primary.contrastText" }}
+					className="flex items-center justify-center shrink-0 w-9 h-9 rounded-lg"
+					sx={{ backgroundColor: "action.selected", color: "text.secondary" }}
 					aria-hidden
 				>
 					{icon}
 				</Box>
 			)}
 			<div className="min-w-0">
-				<Typography component="h1" className="text-xl font-bold truncate leading-tight">
+				<Typography component="h1" className="text-2xl font-bold truncate leading-tight">
 					{title}
 				</Typography>
 				{subInfo && (
-					<Typography variant="caption" color="text.secondary" component="div" className="truncate">
+					<Typography variant="body2" color="text.secondary" component="div" className="mt-0.5 truncate">
 						{subInfo}
 					</Typography>
 				)}
