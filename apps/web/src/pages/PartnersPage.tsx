@@ -155,7 +155,7 @@ export function PartnersPage() {
 					<PageActions>
 						<Typography variant="caption" color="text.secondary" className="flex items-center gap-1">
 							Como funciona
-							<InfoTip title="Parceiros não compram: vendem o RE Patrimonial e indicam clientes. Ficam fora do pipeline e das vendas; o que conta são as indicações. Para cadastrar, abra o lead e use ⋯ › Marcar como parceiro." />
+							<InfoTip title="Parceiros não compram: vendem o RE Patrimonial e indicam clientes. Ficam fora do funil e das vendas; o que conta são as indicações. Para cadastrar, abra o lead e use ⋯ › Marcar como parceiro." />
 						</Typography>
 					</PageActions>
 				</PageHeader>

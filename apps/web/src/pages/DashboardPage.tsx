@@ -174,7 +174,7 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 	const total = data.pipeline.reduce((a, s) => a + s.count, 0) || 1;
 	return (
 		<Panel
-			title="Pipeline atual"
+			title="Funil atual"
 			exportTable={() => ({
 				columns: [
 					{ key: "stage", label: "Etapa" },
@@ -214,7 +214,7 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 							{STAGE_META[s.stage].label}
 						</Typography>
 						<Typography variant="body2" fontWeight={600} className="tabular-nums w-10 text-right">
-							<DrillNumber ids={s.ids} title={`Pipeline · ${STAGE_META[s.stage].label}`}>
+							<DrillNumber ids={s.ids} title={`Funil · ${STAGE_META[s.stage].label}`}>
 								{s.count}
 							</DrillNumber>
 						</Typography>

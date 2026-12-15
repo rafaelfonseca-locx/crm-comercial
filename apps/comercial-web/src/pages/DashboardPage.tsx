@@ -48,6 +48,8 @@ import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -710,9 +712,9 @@ export function DashboardPage() {
 			header={
 				<PageHeader>
 					<PageTitle
-						title="Painéis"
+						title={`Olá, ${user?.name.split(" ")[0] ?? ""}`}
 						icon={<LayoutDashboard size={18} />}
-						subInfo={user ? `Olá, ${user.name.split(" ")[0]}` : undefined}
+						subInfo={format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
 					/>
 					{current !== "custom" && (
 						<TextField

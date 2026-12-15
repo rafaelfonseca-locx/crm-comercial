@@ -59,7 +59,7 @@ export function PipelinePage() {
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<div className="mr-2">
 					<Typography component="h1" className="text-xl font-bold leading-tight">
-						Pipeline
+						Funil
 					</Typography>
 					<Typography variant="caption" color="text.secondary" className="tabular-nums">
 						{leads.length} em aberto · {formatCurrency(total)}/mês

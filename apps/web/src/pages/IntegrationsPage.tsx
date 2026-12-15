@@ -189,7 +189,7 @@ export function IntegrationsPage() {
 		try {
 			if (channel === "DEMO") await sendCalTest().unwrap();
 			else await sendRdTest({ channel }).unwrap();
-			notify.success("Lead de teste recebido. Confira no pipeline");
+			notify.success("Lead de teste recebido. Confira no funil");
 		} catch (error) {
 			notify.apiError(error);
 		}

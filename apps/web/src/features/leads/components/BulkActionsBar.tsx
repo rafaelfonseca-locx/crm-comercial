@@ -236,7 +236,7 @@ export function BulkActionsBar({ ids, onDone }: { ids: number[]; onDone: () => v
 								error={!!errors.resumeAt}
 								helperText={
 									errors.resumeAt?.message ??
-									"Saem do pipeline ativo, não contam como perda e cada um ganha uma tarefa de retomada. Leads ganhos ou já em nutrição são pulados."
+									"Saem do funil ativo, não contam como perda e cada um ganha uma tarefa de retomada. Leads ganhos ou já em nutrição são pulados."
 								}
 							/>
 							<RHFTextField

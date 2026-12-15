@@ -394,7 +394,7 @@ export function LeadsListingPage() {
 								color="inherit"
 								startIcon={<KanbanSquare size={16} strokeWidth={1.5} />}
 							>
-								Ver pipeline
+								Ver funil
 							</Button>
 							{isManager && (
 								<Button

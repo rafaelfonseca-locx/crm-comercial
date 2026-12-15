@@ -49,7 +49,7 @@ const STEPS: Step[] = [
 	},
 	{
 		icon: KanbanSquare,
-		title: "Pipeline",
+		title: "Funil",
 		body: (
 			<>
 				<p>

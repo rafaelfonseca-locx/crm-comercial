@@ -26,11 +26,11 @@ export const NAVIGATION: NavSection[] = [
 		title: "",
 		items: [
 			{ id: "dashboard", label: "Início", to: "/", icon: Gauge },
-			{ id: "pipeline", label: "Pipeline", to: "/pipeline", icon: KanbanSquare },
+			{ id: "pipeline", label: "Funil", to: "/pipeline", icon: KanbanSquare },
 			{ id: "leads", label: "Leads", to: "/leads", icon: Rows3 },
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
 			{ id: "trials", label: "Trials", to: "/trials", icon: FlaskConical },
-			{ id: "postsale", label: "Pós-venda", to: "/pos-venda", icon: HeartHandshake },
+			{ id: "postsale", label: "Carteira", to: "/pos-venda", icon: HeartHandshake },
 		],
 	},
 	{

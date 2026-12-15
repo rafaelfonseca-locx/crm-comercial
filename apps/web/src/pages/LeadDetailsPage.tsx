@@ -312,7 +312,7 @@ export function LeadDetailsPage() {
 									loading={isReopening}
 									data-cy="lead-action-reopen"
 								>
-									{lead.status === "NURTURING" ? "Voltar ao pipeline" : "Reabrir lead"}
+									{lead.status === "NURTURING" ? "Voltar ao funil" : "Reabrir lead"}
 								</Button>
 							)}
 							<IconButton
@@ -374,7 +374,7 @@ export function LeadDetailsPage() {
 							data-cy="lead-archived-alert"
 						>
 							Arquivado em {formatShortDate(lead.archivedAt)}
-							{lead.archivedBy ? ` por ${lead.archivedBy.name}` : ""}. Não aparece em listas, pipeline nem painéis.
+							{lead.archivedBy ? ` por ${lead.archivedBy.name}` : ""}. Não aparece em listas, funil nem painéis.
 						</Alert>
 					)}
 					{isPartner && (
