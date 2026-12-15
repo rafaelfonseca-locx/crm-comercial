@@ -1,5 +1,4 @@
 import { EmptyState } from "@/components/ui/EmptyState";
-import { InfoTip } from "@/components/ui/InfoTip";
 import { useLeadDialogs } from "@/features/leads/components/dialogs/LeadDialogsProvider";
 import { STAGE_META, STAGE_ORDER } from "@/features/leads/constants";
 import { useNotify } from "@/hooks/useNotify";
@@ -79,10 +78,9 @@ function StageHeader({
 		>
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center gap-1">
-					<Typography variant="body2" fontWeight={700} noWrap>
+					<Typography variant="body2" fontWeight={700} noWrap title={STAGE_META[stage].description}>
 						{STAGE_META[stage].label}
 					</Typography>
-					<InfoTip title={STAGE_META[stage].description} size={13} />
 				</div>
 				<Typography variant="caption" color="text.secondary" className="tabular-nums" noWrap component="div">
 					{total > 0 ? `${formatCompactCurrency(total)}/mês · ` : ""}

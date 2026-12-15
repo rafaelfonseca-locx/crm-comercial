@@ -75,7 +75,6 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 	return (
 		<Panel
 			title={`Meta x realizado${serviceName ? `: ${serviceName}` : ""}`}
-			info="Realizado e meta do ano mais recente escolhido, até o mês atual quando for o ano corrente. Compare anos, troque R$ por quantidade e veja o acumulado."
 			action={
 				<div className="flex items-center gap-2 flex-wrap">
 					<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />

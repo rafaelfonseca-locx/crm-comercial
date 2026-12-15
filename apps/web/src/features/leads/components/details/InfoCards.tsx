@@ -283,7 +283,6 @@ export function OriginCard({ lead }: { lead: Lead }) {
 	return (
 		<InfoCard
 			title="Origem"
-			info="De onde o lead veio. Os dados de campanha (UTM) chegam do RD Station."
 			action={
 				fromRd && lead.rdPublicUrl ? (
 					<Link

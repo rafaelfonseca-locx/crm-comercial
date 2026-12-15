@@ -69,7 +69,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 	const followUps = [...d.tasks.overdue, ...d.tasks.today];
 	return (
 		<div className="flex flex-col gap-8">
-			<Group title="Meu dia" info="Reuniões de hoje, follow-ups vencidos e oportunidades sem próximo passo.">
+			<Group title="Meu dia">
 				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 					<Panel title={`Reuniões de hoje (${d.meetingsToday.length})`}>
 						<SimpleList
@@ -146,7 +146,6 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 						)}
 					</Panel>
 					<Panel
-						info="Negócio sem tarefa, retorno ou reunião futura esfria. Agende o próximo passo."
 						title={`Sem próximo passo (${d.noNextStep.length})`}
 						exportRows={() => ({
 							columns: [...DEAL_COLUMNS, { key: "link", label: "Link" }],
@@ -193,7 +192,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 				</div>
 			</Group>
 
-			<Group title="Minha performance x meta" info="Para se acompanhar sem esperar a cobrança.">
+			<Group title="Minha meta">
 				<div className="flex justify-end">
 					<MonthPicker value={month} onChange={setMonth} />
 				</div>
@@ -240,7 +239,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 				<HygieneCard ownerId={ownerId} serviceId={serviceId} showOwners={false} />
 			</Group>
 
-			<Group title="Propostas, mensagens e materiais" info="Tudo dentro do CRM.">
+			<Group title="Propostas, mensagens e materiais">
 				<Panel title="Onde encontrar">
 					<div className="grid gap-3 grid-cols-1 md:grid-cols-3 text-sm">
 						<div>
@@ -288,7 +287,6 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 			<div className="flex justify-between items-center gap-2 flex-wrap">
 				<Typography variant="body2" className="inline-flex items-center gap-1.5">
 					Negócios criados {label}
-					<InfoTip title="Onde atuar esta semana. As variações comparam com o mesmo período do ano anterior." />
 				</Typography>
 				<PeriodPicker value={period} onChange={setPeriod} />
 			</div>
@@ -324,7 +322,7 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				/>
 			</div>
 
-			<Group title="1. Funil por etapa: conversão e tempo médio" info="É aqui que se vê o gargalo.">
+			<Group title="1. Funil por etapa: conversão e tempo médio">
 				<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
 				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
 					<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
@@ -332,22 +330,16 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				</div>
 			</Group>
 
-			<Group
-				title="2. Esforço: reuniões e propostas por vendedor"
-				info="Agendadas x realizadas x não compareceu, e propostas enviadas."
-			>
+			<Group title="2. Esforço: reuniões e propostas por vendedor">
 				<EffortCard data={d} label={label} />
 				<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 
-			<Group
-				title="3. Previsão ponderada por etapa"
-				info="Compromisso, ponderado e bruto lado a lado, e não só a lista de quentes."
-			>
+			<Group title="3. Previsão ponderada por etapa">
 				<ForecastCard ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 
-			<Group title="4. Motivos de perda" info="Lista fechada, cruzada por produto, segmento e vendedor.">
+			<Group title="4. Motivos de perda">
 				<LossesCard period={period} label={label} serviceId={serviceId} />
 				{d.objections.length > 0 && (
 					<Panel title="Objeções mais ouvidas">
@@ -367,17 +359,11 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				)}
 			</Group>
 
-			<Group
-				title="5. Origem dos leads e conversão por canal"
-				info="Para dizer ao Marketing o que realmente gera venda."
-			>
+			<Group title="5. Origem dos leads e conversão por canal">
 				<ChannelConversionCard data={d} label={label} />
 			</Group>
 
-			<Group
-				title="6. Dados incompletos"
-				info="Sem próximo passo, sem valor e parados. Se isso não é medido, o painel perde credibilidade."
-			>
+			<Group title="6. Dados incompletos">
 				<HygieneCard ownerId={ownerId} serviceId={serviceId} />
 			</Group>
 
@@ -484,7 +470,6 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 			<div className="flex justify-between items-center gap-2 flex-wrap">
 				<Typography variant="body2" className="inline-flex items-center gap-1.5">
 					Visão do ano
-					<InfoTip title="Poucos números, confiáveis e comparáveis com o ano anterior." />
 				</Typography>
 				<div className="flex items-center gap-1">
 					<button type="button" aria-label="Ano anterior" onClick={() => setYear(year - 1)} className="p-1">
@@ -511,10 +496,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				</div>
 			</div>
 
-			<Group
-				title="1. Receita realizada x meta e previsão de 3, 6 e 12 meses"
-				info="Separando recorrente, por entrega e success fee. Success fee é potencial, não receita certa."
-			>
+			<Group title="1. Receita realizada x meta e previsão de 3, 6 e 12 meses">
 				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 					<Kpi
 						label={`Ganho em ${d.year} (R$)`}
@@ -569,10 +551,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				<ForecastCard serviceId={serviceId} title="Previsão de 3, 6 e 12 meses por tipo de receita" />
 			</Group>
 
-			<Group
-				title="2. Cobertura de pipeline"
-				info="Pipeline qualificado dividido pela meta restante, com o peso dos principais clientes."
-			>
+			<Group title="2. Cobertura de pipeline">
 				<CoverageCard serviceId={serviceId} />
 				<CascadeCard serviceId={serviceId} />
 			</Group>
@@ -589,10 +568,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				<AcquisitionCard />
 			</Group>
 
-			<Group
-				title="5. Margem prevista x realizada e entrega do que foi vendido"
-				info="Margem do serviço (modelo de precificação) contra a realizada, e a passagem para a operação."
-			>
+			<Group title="5. Margem prevista x realizada e entrega do que foi vendido">
 				<HandoffStatsCard serviceId={serviceId} />
 			</Group>
 
@@ -600,10 +576,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				<ConcentrationCard serviceId={serviceId} />
 			</Group>
 
-			<Group
-				title="7. Visão por produto para a decisão de portfólio"
-				info="Em qual apostar, qual escalar, qual repensar."
-			>
+			<Group title="7. Visão por produto para a decisão de portfólio">
 				<PortfolioCard serviceId={serviceId} />
 			</Group>
 
@@ -637,7 +610,6 @@ function CustomView() {
 			<div className="flex justify-between items-center gap-2 flex-wrap">
 				<Typography variant="body2" className="inline-flex items-center gap-1.5">
 					Meu painel
-					<InfoTip title="Monte o seu painel com as visões salvas. Troque o tipo de gráfico em cada cartão e exporte para Excel, imagem ou PDF." />
 				</Typography>
 				<div className="flex gap-2">
 					<Button component={Link} to="/visoes" size="small">

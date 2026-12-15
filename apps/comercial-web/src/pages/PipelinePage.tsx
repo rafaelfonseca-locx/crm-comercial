@@ -1,6 +1,5 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageTitle } from "@/components/layout/Page";
-import { InfoTip } from "@/components/ui/InfoTip";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { DealFilterBar, useDealFilters } from "@/features/deals/DealFilterBar";
@@ -140,10 +139,9 @@ function StageColumn({ stage, deals }: { stage: DealStage; deals: DealListItem[]
 		>
 			<div className="px-1 pt-1">
 				<div className="flex items-center gap-1.5 min-w-0">
-					<Typography variant="subtitle2" className="font-bold truncate">
+					<Typography variant="subtitle2" className="font-bold truncate" title={meta.hint}>
 						{meta.label}
 					</Typography>
-					<InfoTip title={meta.hint} />
 					<Box
 						component="span"
 						className="ml-auto shrink-0 rounded-full px-2 text-xs font-semibold tabular-nums leading-5"
