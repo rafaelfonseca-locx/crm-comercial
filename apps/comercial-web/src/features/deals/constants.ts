@@ -29,6 +29,15 @@ export const STAGE_META: Record<DealStage, { label: string; color: string; hint:
 	CONTRACT: { label: "Contrato", color: "#2E7D32", hint: "Minuta e assinatura. Exige CNPJ e o arquivo da proposta." },
 };
 
+/** Dias na mesma etapa a partir dos quais o negócio é considerado parado (espelha STALLED_DAYS da API). */
+export const STALLED_DAYS: Record<DealStage, number> = {
+	NEW_LEAD: 3,
+	PRE_SERVICE: 7,
+	PRESENTATION: 14,
+	PROPOSAL: 14,
+	CONTRACT: 10,
+};
+
 export const STATUS_META: Record<DealStatus, { label: string; color: "default" | "warning" | "success" | "error" }> = {
 	OPEN: { label: "Em andamento", color: "default" },
 	STAND_BY: { label: "Stand by", color: "warning" },

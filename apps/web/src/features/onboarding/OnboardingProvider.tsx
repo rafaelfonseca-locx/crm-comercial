@@ -57,8 +57,8 @@ const STEPS: Step[] = [
 					rodapé.
 				</p>
 				<p>
-					O ícone de relógio no card mostra o próximo passo: <b>verde</b> agendado, <b>vermelho</b> atrasado e{" "}
-					<b>laranja</b> sem próximo passo. Lead sem próximo passo é lead esquecido.
+					O card mostra o próximo passo escrito, em <b>vermelho</b> quando está atrasado. Trial, lead quente e lead
+					parado aparecem só quando pedem ação. Lead sem próximo passo é lead esquecido.
 				</p>
 				<p>
 					Use <b>Meus leads</b> para ver só os seus, como responsável ou participante.

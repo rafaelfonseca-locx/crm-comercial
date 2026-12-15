@@ -3,8 +3,8 @@ import { PageHeader, PageTitle } from "@/components/layout/Page";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { DealFilterBar, useDealFilters } from "@/features/deals/DealFilterBar";
-import { TemperatureDot, formatMonth, toNumber } from "@/features/deals/components";
-import { STAGE_META, STAGE_ORDER } from "@/features/deals/constants";
+import { toNumber } from "@/features/deals/components";
+import { STAGE_META, STAGE_ORDER, STALLED_DAYS } from "@/features/deals/constants";
 import { useNotify } from "@/hooks/useNotify";
 import { useGetDealsQuery, useMoveDealStageMutation } from "@/store/api/endpoints";
 import type { DealListItem, DealStage } from "@/store/api/types";
@@ -23,9 +23,8 @@ import {
 } from "@dnd-kit/core";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
-import { AlarmClock, KanbanSquare, Paperclip, Plus } from "lucide-react";
+import { KanbanSquare, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -43,16 +42,19 @@ function DraggableDealCard({ deal }: { deal: DealListItem }) {
 	);
 }
 
+/**
+ * Card do funil: empresa, serviço, valor e próximo passo. O resto só aparece quando pede ação
+ * (parado além do prazo da etapa, stand by, temperatura quente); o detalhe fica na página do negócio.
+ */
 function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boolean; dimmed?: boolean }) {
 	const next = deal.activities[0];
 	const overdue = next && new Date(next.dueAt) < new Date();
 	const idleDays = daysSince(deal.stageChangedAt);
-	// Valor de base do cliente (success fee e % por faixa), mostrado junto com o valor do serviço
-	const base = deal.pricing?.baseValue;
-	const baseValue = typeof base === "number" || typeof base === "string" ? Number(base) || 0 : 0;
+	const stalled = deal.status === "OPEN" && idleDays >= STALLED_DAYS[deal.stage];
+	const amount = toNumber(deal.amount);
 	return (
 		<Box
-			className="rounded-lg border p-3 space-y-2 cursor-pointer select-none"
+			className="rounded-lg border p-3 space-y-1.5 cursor-pointer select-none"
 			sx={{
 				bgcolor: "background.paper",
 				opacity: dimmed ? 0.4 : deal.status === "STAND_BY" ? 0.6 : 1,
@@ -62,65 +64,50 @@ function DealCard({ deal, overlay, dimmed }: { deal: DealListItem; overlay?: boo
 			data-cy={`deal-card-${deal.id}`}
 		>
 			<div className="flex items-start justify-between gap-2">
-				<div className="min-w-0">
-					<Typography variant="body2" className="font-semibold leading-snug line-clamp-2 break-words">
-						{deal.company.name}
-					</Typography>
-					<Typography variant="caption" color="text.secondary" component="div" className="line-clamp-2 break-words">
-						{deal.service.name}
-					</Typography>
-				</div>
-				<TemperatureDot value={deal.temperature} />
-			</div>
-			<div className="flex items-end justify-between gap-2">
-				<div className="min-w-0">
-					<Typography
-						variant="body2"
-						className="font-bold"
-						color={toNumber(deal.amount) ? "text.primary" : "warning.main"}
-						title="Valor do serviço (o que a LocX recebe)"
-					>
-						{toNumber(deal.amount) ? formatCurrency(toNumber(deal.amount)) : "Sem valor: preencha"}
-					</Typography>
-					{!!baseValue && (
-						<Typography variant="caption" color="text.secondary" component="div" title="Valor de base do cliente">
-							Base {formatCompactCurrency(baseValue)}
-						</Typography>
-					)}
-				</div>
-				<Typography variant="caption" color="text.secondary" className="whitespace-nowrap">
-					{formatMonth(deal.expectedMonth)}
+				<Typography variant="body2" className="font-semibold leading-snug line-clamp-2 break-words min-w-0">
+					{deal.company.name}
 				</Typography>
+				<UserAvatar user={deal.owner} size={20} />
 			</div>
-			<div className="flex items-center gap-1.5 flex-wrap empty:hidden">
-				{deal.status === "STAND_BY" && <Chip size="small" color="warning" label="Stand by" />}
-				{deal.customerType === "RETURNING" && <Chip size="small" variant="outlined" label="Retomada" />}
-				{deal._count.proposals > 0 && (
-					<Chip size="small" variant="outlined" icon={<Paperclip size={12} />} label={`v${deal._count.proposals}`} />
-				)}
-			</div>
-			<div className="flex items-end justify-between gap-2 pt-2 border-t">
+			<Typography variant="caption" color="text.secondary" component="div" className="line-clamp-1 break-words">
+				{deal.service.name}
+			</Typography>
+			<Typography
+				variant="body2"
+				className="font-bold"
+				color={amount ? "text.primary" : "text.secondary"}
+				title="Valor do serviço (o que a LocX recebe)"
+			>
+				{amount ? formatCurrency(amount) : "Sem valor"}
+			</Typography>
+			<div className="pt-1.5 border-t space-y-0.5">
 				{next ? (
 					<Typography
 						variant="caption"
 						color={overdue ? "error" : "text.secondary"}
-						className="min-w-0 line-clamp-2 break-words"
+						component="div"
+						className="line-clamp-2 break-words"
 						title={`${formatRelativeDay(next.dueAt)} · ${next.title ?? "Atividade"}`}
 					>
-						<AlarmClock size={13} className="inline -mt-0.5 mr-1" />
+						{overdue ? "Atrasado: " : ""}
 						{formatRelativeDay(next.dueAt)} · {next.title ?? "Atividade"}
 					</Typography>
 				) : (
-					<Typography variant="caption" color="warning.main">
-						Sem próxima atividade
+					<Typography variant="caption" color="warning.main" component="div">
+						Sem próximo passo
 					</Typography>
 				)}
-				<div className="flex items-center gap-1.5 shrink-0">
-					<Typography variant="caption" color="text.disabled" title="Dias nesta etapa">
-						{idleDays}d
+				{(stalled || deal.status === "STAND_BY" || deal.temperature === "HOT") && (
+					<Typography variant="caption" color="text.secondary" component="div">
+						{[
+							deal.status === "STAND_BY" ? "Stand by" : null,
+							stalled ? `Parado há ${idleDays} dias` : null,
+							deal.temperature === "HOT" ? "Quente" : null,
+						]
+							.filter(Boolean)
+							.join(" · ")}
 					</Typography>
-					<UserAvatar user={deal.owner} size={22} />
-				</div>
+				)}
 			</div>
 		</Box>
 	);

@@ -74,7 +74,7 @@ export const TOUR_STEPS: TourStep[] = [
 		body: "O funil tem cinco etapas: Novo lead, Pré-atendimento, Apresentação, Envio de proposta e Contrato. Arraste o card para a próxima coluna quando o negócio avançar.",
 		tips: [
 			"Se faltar um campo obrigatório para a etapa, o CRM avisa o que preencher",
-			"A bolinha colorida é a temperatura: fria, morna ou quente",
+			"O card mostra só o que pede ação: próximo passo, atraso e negócios parados ou quentes",
 		],
 		icon: KanbanSquare,
 		shot: "funil",
