@@ -50,7 +50,7 @@ export function Panel({
 	return (
 		<Paper
 			ref={ref}
-			className={`rounded-xl p-4 flex flex-col gap-3 min-w-0 ${className ?? ""}`}
+			className={`group rounded-xl p-4 flex flex-col gap-3 min-w-0 ${className ?? ""}`}
 			sx={{ border: 1, borderColor: "divider" }}
 		>
 			<div className="flex items-start justify-between gap-2">
@@ -70,7 +70,11 @@ export function Panel({
 				{(action || exportMenu) && (
 					<div className="flex items-center gap-1 shrink-0">
 						{action}
-						{exportMenu}
+						{exportMenu && (
+							<span className="inline-flex transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+								{exportMenu}
+							</span>
+						)}
 					</div>
 				)}
 			</div>
