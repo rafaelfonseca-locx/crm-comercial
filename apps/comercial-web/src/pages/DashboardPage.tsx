@@ -1,9 +1,7 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Group, Kpi, Panel } from "@/components/ui/Panel";
-import { SavedViewCard } from "@/features/charts/ViewPanel";
 import { ClientsSection } from "@/features/dashboard/ClientsView";
 import { LeadTimeCard } from "@/features/dashboard/CycleView";
 import { GoalVsActual } from "@/features/dashboard/GoalVsActual";
@@ -37,24 +35,19 @@ import {
 	useGetServicesQuery,
 	useGetUsersQuery,
 } from "@/store/api/endpoints";
-import { useGetCascadeQuery, useGetSavedViewsQuery } from "@/store/api/growthApi";
-import type { ViewChart } from "@/store/api/types";
+import { useGetCascadeQuery } from "@/store/api/growthApi";
 import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate, formatTime } from "@/utils/formatters";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
 
-type View = "seller" | "manager" | "director" | "custom";
+type View = "seller" | "manager" | "director";
 
 // ---------------------------------------------------------------- Vendedor: ferramenta de trabalho
 
@@ -544,97 +537,20 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 	);
 }
 
-// ---------------------------------------------------------------- Meus gráficos
-
-/**
- * Painel montável: cada pessoa escolhe quais visões salvas aparecem aqui (guardado no navegador)
- * e pode trocar o tipo de gráfico de cada uma. Sem escolha, mostra as visões padrão da equipe.
- */
-function CustomView() {
-	const { data, isLoading } = useGetSavedViewsQuery();
-	const [prefs, setPrefs] = usePersistentState<{ ids: string[] | null; charts: Record<string, ViewChart> }>(
-		"comercial.dashboard.custom",
-		{ ids: null, charts: {} },
-	);
-	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-	if (isLoading) return <LoadingContent />;
-	const views = data?.data ?? [];
-	const ids = prefs.ids ?? views.filter((v) => v.pinned).map((v) => v.id);
-	const shown = ids.map((id) => views.find((v) => v.id === id)).filter((v) => !!v);
-	const available = views.filter((v) => !ids.includes(v.id));
-	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex justify-between items-center gap-2 flex-wrap">
-				<Typography variant="body2" className="inline-flex items-center gap-1.5">
-					Meu painel
-				</Typography>
-				<div className="flex gap-2">
-					<Button component={Link} to="/visoes" size="small">
-						Criar visão
-					</Button>
-					<Button
-						size="small"
-						variant="contained"
-						startIcon={<Plus size={16} />}
-						onClick={(e) => setAnchor(e.currentTarget)}
-						disabled={!available.length}
-					>
-						Adicionar gráfico
-					</Button>
-					<Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-						{available.map((v) => (
-							<MenuItem
-								key={v.id}
-								onClick={() => {
-									setPrefs({ ...prefs, ids: [...ids, v.id] });
-									setAnchor(null);
-								}}
-							>
-								{v.name}
-								<span className="ml-2 text-xs opacity-60">{v.owner.name}</span>
-							</MenuItem>
-						))}
-					</Menu>
-				</div>
-			</div>
-			{shown.length === 0 ? (
-				<EmptyState
-					title="Nenhum gráfico no seu painel"
-					description={
-						views.length
-							? "Use Adicionar gráfico para escolher entre as visões salvas."
-							: "Crie uma visão em Visões (há modelos prontos, como Onde o negócio trava) e salve para trazê-la para cá."
-					}
-				/>
-			) : (
-				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-					{shown.map((v) => (
-						<SavedViewCard
-							key={v.id}
-							view={v}
-							chart={prefs.charts[v.id]}
-							onChartChange={(chart) => setPrefs({ ...prefs, charts: { ...prefs.charts, [v.id]: chart } })}
-							onRemove={() => setPrefs({ ...prefs, ids: ids.filter((id) => id !== v.id) })}
-						/>
-					))}
-				</div>
-			)}
-		</div>
-	);
-}
-
 export function DashboardPage() {
 	const { user, isManager } = useAuth();
-	const [view, setView] = usePersistentState<View>("comercial.dashboard.view", "seller");
+	// Abre no papel da pessoa; gestor e diretoria trocam pelo "Ver como" (a escolha fica guardada).
+	const roleView: View =
+		user?.role === "DIRECTOR" || user?.role === "ADMIN" ? "director" : isManager ? "manager" : "seller";
+	const [view, setView] = usePersistentState<View | "">("comercial.dashboard.view-as", "");
 	const [userId, setUserId] = useState("");
 	const [serviceFilter, setServiceFilter] = usePersistentState<number | "">("comercial.dashboard.service", "");
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
 	const { data: services } = useGetServicesQuery();
 	const serviceId = serviceFilter || undefined;
 	const serviceName = services?.data.services.find((s) => s.id === serviceId)?.name;
-	const known: View[] = ["seller", "manager", "director", "custom"];
-	const valid = known.includes(view) ? view : "seller";
-	const current: View = isManager || valid === "custom" ? valid : "seller";
+	const known: View[] = ["seller", "manager", "director"];
+	const current: View = isManager && view && known.includes(view) ? view : roleView;
 
 	return (
 		<PageSimple
@@ -645,25 +561,37 @@ export function DashboardPage() {
 						icon={<LayoutDashboard size={18} />}
 						subInfo={format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
 					/>
-					{current !== "custom" && (
+					{isManager && (
 						<TextField
 							select
 							size="small"
-							label="Serviço (filtra a página)"
-							value={serviceFilter}
-							onChange={(e) => setServiceFilter(e.target.value === "" ? "" : Number(e.target.value))}
-							className="w-60"
+							label="Ver como"
+							value={current}
+							onChange={(e) => setView(e.target.value as View)}
+							className="w-40"
 						>
-							<MenuItem value="">Todos os serviços</MenuItem>
-							{(services?.data.services ?? [])
-								.filter((s) => s.active)
-								.map((s) => (
-									<MenuItem key={s.id} value={s.id}>
-										{s.name}
-									</MenuItem>
-								))}
+							<MenuItem value="seller">Vendedor</MenuItem>
+							<MenuItem value="manager">Gestor</MenuItem>
+							<MenuItem value="director">Diretoria</MenuItem>
 						</TextField>
 					)}
+					<TextField
+						select
+						size="small"
+						label="Serviço (filtra a página)"
+						value={serviceFilter}
+						onChange={(e) => setServiceFilter(e.target.value === "" ? "" : Number(e.target.value))}
+						className="w-60"
+					>
+						<MenuItem value="">Todos os serviços</MenuItem>
+						{(services?.data.services ?? [])
+							.filter((s) => s.active)
+							.map((s) => (
+								<MenuItem key={s.id} value={s.id}>
+									{s.name}
+								</MenuItem>
+							))}
+					</TextField>
 					{isManager && (current === "seller" || current === "manager") && (
 						<TextField
 							select
@@ -687,13 +615,7 @@ export function DashboardPage() {
 			}
 			content={
 				<div className="flex flex-col gap-4">
-					<Tabs value={current} onChange={(_e, v: View) => setView(v)} variant="scrollable" allowScrollButtonsMobile>
-						<Tab value="seller" label="Vendedor: meu dia" />
-						{isManager && <Tab value="manager" label="Gestor: onde atuar" />}
-						{isManager && <Tab value="director" label="Diretoria" />}
-						<Tab value="custom" label="Meus gráficos" />
-					</Tabs>
-					{serviceName && current !== "custom" && (
+					{serviceName && (
 						<Alert severity="info" variant="outlined" onClose={() => setServiceFilter("")}>
 							Mostrando só <b>{serviceName}</b> em todos os gráficos e cartões desta página.
 						</Alert>
@@ -701,7 +623,6 @@ export function DashboardPage() {
 					{current === "seller" && <SellerView userId={userId || undefined} serviceId={serviceId} />}
 					{current === "manager" && <ManagerView ownerId={userId || undefined} serviceId={serviceId} />}
 					{current === "director" && <DirectorView serviceId={serviceId} serviceName={serviceName} />}
-					{current === "custom" && <CustomView />}
 				</div>
 			}
 		/>
