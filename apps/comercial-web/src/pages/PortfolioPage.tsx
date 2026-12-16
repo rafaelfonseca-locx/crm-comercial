@@ -23,9 +23,23 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { HeartPulse, Search } from "lucide-react";
+import { Circle, CircleAlert, CircleCheck, CircleX, HeartPulse, Search, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+
+const HEALTH_ICON = {
+	HEALTHY: CircleCheck,
+	ADEQUATE_USE: Circle,
+	ATTENTION: TriangleAlert,
+	AT_RISK: CircleAlert,
+	CANCELED: CircleX,
+} satisfies Record<CustomerHealth, unknown>;
+
+/** Saúde sempre com ícone e palavra, nunca só pela cor. */
+function HealthIcon({ health }: { health: CustomerHealth }) {
+	const Icon = HEALTH_ICON[health];
+	return <Icon size={14} color={HEALTH_META[health].color} aria-hidden />;
+}
 
 export function HealthChip({ health }: { health: CustomerHealth | null }) {
 	if (!health) return <Chip size="small" label="Sem avaliação" variant="outlined" />;
@@ -33,6 +47,7 @@ export function HealthChip({ health }: { health: CustomerHealth | null }) {
 	return (
 		<Chip
 			size="small"
+			icon={<HealthIcon health={health} />}
 			label={meta.label}
 			title={meta.hint}
 			sx={{ backgroundColor: `${meta.color}22`, color: meta.color, fontWeight: 600 }}
@@ -159,13 +174,14 @@ export function PortfolioPage() {
 	const [search, setSearch] = useState("");
 	const [editing, setEditing] = useState<PortfolioCompany | null>(null);
 	const { data: users } = useGetUsersQuery(undefined, { skip: !isManager });
+	// A contagem por saúde vem da carteira inteira; o filtro de saúde é aplicado aqui.
 	const { data, isLoading } = useGetPortfolioQuery({
-		health: health ?? undefined,
 		ownerId: ownerId ?? undefined,
 		search: search || undefined,
 	});
-	const companies = data?.data ?? [];
-	const counts = HEALTH_ORDER.map((h) => ({ h, n: companies.filter((c) => c.health === h).length }));
+	const all = data?.data ?? [];
+	const companies = health ? all.filter((c) => c.health === health) : all;
+	const counts = HEALTH_ORDER.map((h) => ({ h, n: all.filter((c) => c.health === h).length }));
 	const today = new Date().toISOString().slice(0, 10);
 
 	return (
@@ -197,15 +213,6 @@ export function PortfolioPage() {
 									},
 								}}
 							/>
-							<SimpleSelect
-								label="Saúde"
-								value={health}
-								onChange={setHealth}
-								options={HEALTH_ORDER.map((h) => ({ value: h, label: HEALTH_META[h].label }))}
-								emptyLabel="Todas"
-								className="w-44"
-								fullWidth={false}
-							/>
 							{isManager && (
 								<SimpleSelect
 									label="Responsável"
@@ -217,17 +224,27 @@ export function PortfolioPage() {
 									fullWidth={false}
 								/>
 							)}
-							{!health &&
-								counts.map(({ h, n }) => (
+							<div className="flex flex-wrap gap-1.5" aria-label="Filtrar por saúde">
+								<Chip
+									size="small"
+									label={`Todas: ${all.length}`}
+									onClick={() => setHealth(null)}
+									color={health ? "default" : "primary"}
+									variant={health ? "outlined" : "filled"}
+								/>
+								{counts.map(({ h, n }) => (
 									<Chip
 										key={h}
 										size="small"
+										icon={<HealthIcon health={h} />}
 										label={`${HEALTH_META[h].label}: ${n}`}
-										onClick={() => setHealth(h)}
-										sx={{ color: HEALTH_META[h].color }}
-										variant="outlined"
+										onClick={() => setHealth(health === h ? null : h)}
+										variant={health === h ? "filled" : "outlined"}
+										aria-pressed={health === h}
+										sx={health === h ? { backgroundColor: `${HEALTH_META[h].color}22`, fontWeight: 600 } : undefined}
 									/>
 								))}
+							</div>
 						</div>
 					</div>
 				}
@@ -251,16 +268,25 @@ export function PortfolioPage() {
 										<TableCell>Próximo passo</TableCell>
 										<TableCell>Contato</TableCell>
 										<TableCell>Responsável</TableCell>
-										<TableCell />
 									</TableRow>
 								</TableHead>
 								<TableBody>
 									{companies.map((c) => {
 										const late = c.nextStepAt && c.nextStepAt.slice(0, 10) < today;
 										return (
-											<TableRow key={c.id} hover>
+											<TableRow
+												key={c.id}
+												hover
+												className="cursor-pointer"
+												title="Clique para atualizar a saúde e o próximo passo"
+												onClick={() => setEditing(c)}
+											>
 												<TableCell>
-													<Link to={`/empresas/${c.id}`} className="font-semibold hover:underline">
+													<Link
+														to={`/empresas/${c.id}`}
+														className="font-semibold hover:underline"
+														onClick={(e) => e.stopPropagation()}
+													>
 														{c.name}
 													</Link>
 													<Typography variant="caption" color="text.secondary" component="div">
@@ -312,11 +338,6 @@ export function PortfolioPage() {
 														<UserAvatar user={c.owner} size={24} tooltip={false} />
 														<span className="text-sm">{c.owner?.name ?? "—"}</span>
 													</div>
-												</TableCell>
-												<TableCell>
-													<Button size="small" variant="outlined" onClick={() => setEditing(c)}>
-														Atualizar
-													</Button>
 												</TableCell>
 											</TableRow>
 										);
