@@ -476,6 +476,7 @@ export function PlaybookCard({ deal }: { deal: DealDetail }) {
 	const [openId, setOpenId] = useState<number | null>(null);
 	const [chosen, setChosen] = useState<string | null>(null);
 	const [other, setOther] = useState("");
+	const [showMore, setShowMore] = useState(false);
 	const playbook = data?.data;
 	if (!playbook) return null;
 	const register = async () => {
@@ -521,39 +522,54 @@ export function PlaybookCard({ deal }: { deal: DealDetail }) {
 					))}
 				</div>
 			)}
-			{(playbook.materials?.length ?? 0) > 0 && (
-				<div>
-					<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-						Materiais de apoio
-					</Typography>
-					{playbook.materials?.map((m) => (
-						<div
-							key={m.id}
-							className="flex justify-between items-center gap-2 py-1.5 text-sm border-b border-gray-500/15 last:border-0"
-						>
-							<span className="min-w-0">
-								<span className="font-medium">{m.title}</span>
-								{m.body && <span className="block text-xs opacity-70 truncate">{m.body}</span>}
-							</span>
-							{m.url && (
-								<Button size="small" href={m.url} target="_blank" rel="noopener noreferrer" className="shrink-0">
-									Abrir
-								</Button>
-							)}
+			{((playbook.materials?.length ?? 0) > 0 || playbook.objections.length > 0) && (
+				<Button
+					size="small"
+					variant="text"
+					onClick={() => setShowMore(!showMore)}
+					endIcon={showMore ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+					aria-expanded={showMore}
+				>
+					{showMore ? "Esconder materiais e respostas" : "Materiais e respostas a objeções"}
+				</Button>
+			)}
+			<Collapse in={showMore} unmountOnExit>
+				<div className="space-y-3">
+					{(playbook.materials?.length ?? 0) > 0 && (
+						<div>
+							<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
+								Materiais de apoio
+							</Typography>
+							{playbook.materials?.map((m) => (
+								<div
+									key={m.id}
+									className="flex justify-between items-center gap-2 py-1.5 text-sm border-b border-gray-500/15 last:border-0"
+								>
+									<span className="min-w-0">
+										<span className="font-medium">{m.title}</span>
+										{m.body && <span className="block text-xs opacity-70 truncate">{m.body}</span>}
+									</span>
+									{m.url && (
+										<Button size="small" href={m.url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+											Abrir
+										</Button>
+									)}
+								</div>
+							))}
 						</div>
-					))}
+					)}
+					{playbook.objections.length > 0 && (
+						<div>
+							<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
+								Objeções e respostas
+							</Typography>
+							{playbook.objections.map((g) => (
+								<Item key={g.id} {...g} />
+							))}
+						</div>
+					)}
 				</div>
-			)}
-			{playbook.objections.length > 0 && (
-				<div>
-					<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
-						Objeções e respostas
-					</Typography>
-					{playbook.objections.map((g) => (
-						<Item key={g.id} {...g} />
-					))}
-				</div>
-			)}
+			</Collapse>
 			<div className="space-y-2">
 				<Typography variant="caption" color="text.secondary" className="uppercase tracking-wide">
 					Objeções ouvidas neste negócio

@@ -125,9 +125,9 @@ function GoalTable({
 }
 
 const ORIGIN_LABELS: Record<ProbabilityMode, string> = {
-	historical: "Histórico real",
+	historical: "Histórico do time",
 	custom: "Definido pela gestão",
-	default: "Número genérico",
+	default: "Padrão de mercado",
 };
 
 /**
@@ -172,17 +172,17 @@ function ProbabilitiesCard({ editable }: { editable: boolean }) {
 				onChange={(e) => setMode(e.target.value as ProbabilityMode)}
 				className="w-full md:w-96"
 			>
-				<MenuItem value="historical">Histórico real dos negócios encerrados (recomendado)</MenuItem>
+				<MenuItem value="historical">Histórico do time: negócios já encerrados (recomendado)</MenuItem>
 				<MenuItem value="custom">Definir os números manualmente</MenuItem>
-				<MenuItem value="default">Números genéricos de mercado</MenuItem>
+				<MenuItem value="default">Padrão de mercado (não vem dos dados da LocX)</MenuItem>
 			</TextField>
 			<TableContainer>
 				<Table size="small">
 					<TableHead>
 						<TableRow>
 							<TableCell>Etapa</TableCell>
-							<TableCell align="right">Histórico real</TableCell>
-							<TableCell align="right">Genérico</TableCell>
+							<TableCell align="right">Histórico do time</TableCell>
+							<TableCell align="right">Padrão de mercado</TableCell>
 							<TableCell align="right">Em uso</TableCell>
 						</TableRow>
 					</TableHead>

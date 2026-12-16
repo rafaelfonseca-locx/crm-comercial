@@ -21,6 +21,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Collapse from "@mui/material/Collapse";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -30,8 +31,8 @@ import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { CircleCheck, CircleX, Copy, MinusCircle, Plug, RefreshCw, Send } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, CircleCheck, CircleX, Copy, MinusCircle, Plug, RefreshCw, Send } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 const LOG_STATUS = {
@@ -167,6 +168,29 @@ function IntegrationCard({
 	);
 }
 
+/** Passo a passo, URLs e identificadores: recolhidos, porque só quem configura precisa deles. */
+function TechDetails({ children }: { children: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div className="space-y-3">
+			<Button
+				size="small"
+				variant="text"
+				color="inherit"
+				onClick={() => setOpen(!open)}
+				endIcon={<ChevronDown size={14} className={open ? "rotate-180" : undefined} />}
+				aria-expanded={open}
+				className="self-start"
+			>
+				Detalhes para o TI
+			</Button>
+			<Collapse in={open} unmountOnExit>
+				<div className="space-y-3">{children}</div>
+			</Collapse>
+		</div>
+	);
+}
+
 export function IntegrationsPage() {
 	const notify = useNotify();
 	const { isManager } = useAuth();
@@ -299,26 +323,28 @@ export function IntegrationsPage() {
 									text: `${rd.lastReceivedAt ? `Último evento ${timeAgo(rd.lastReceivedAt)}` : "Nenhum evento ainda"} · ${rd.received30d} leads em 30 dias`,
 								}}
 							>
-								<Steps
-									items={[
-										"No RD Station: Conta › Integrações › Webhooks › Criar webhook.",
-										<span key="k1">
-											Gatilho <b>Conversão</b>, filtrando os formulários do site, do WhatsApp e de agendamento.
-										</span>,
-										"Cole a URL abaixo e salve.",
-									]}
-								/>
-								{rd.webhookUrl ? (
-									<CopyField
-										label="URL do webhook do RD"
-										value={rd.webhookUrl}
-										helperText="Contém o token de segurança. Compartilhe só com quem administra o RD."
-										dataCy="rd-webhook-url"
+								<TechDetails>
+									<Steps
+										items={[
+											"No RD Station: Conta › Integrações › Webhooks › Criar webhook.",
+											<span key="k1">
+												Gatilho <b>Conversão</b>, filtrando os formulários do site, do WhatsApp e de agendamento.
+											</span>,
+											"Cole a URL abaixo e salve.",
+										]}
 									/>
-								) : (
-									<Alert severity="info">Somente gestores veem a URL do webhook.</Alert>
-								)}
-								<LeadConversionsEditor identifiers={rd.leadConversions} canEdit={isManager} />
+									{rd.webhookUrl ? (
+										<CopyField
+											label="URL do webhook do RD"
+											value={rd.webhookUrl}
+											helperText="Contém o token de segurança. Compartilhe só com quem administra o RD."
+											dataCy="rd-webhook-url"
+										/>
+									) : (
+										<Alert severity="info">Somente gestores veem a URL do webhook.</Alert>
+									)}
+									<LeadConversionsEditor identifiers={rd.leadConversions} canEdit={isManager} />
+								</TechDetails>
 								<RdApiConnection status={rd.rdApi} canEdit={isManager} />
 							</IntegrationCard>
 
@@ -338,32 +364,34 @@ export function IntegrationsPage() {
 									text: `${rd.calLastReceivedAt ? `Último evento ${timeAgo(rd.calLastReceivedAt)}` : "Nenhum evento ainda"} · ${rd.calBookings30d} reuniões em 30 dias`,
 								}}
 							>
-								<Steps
-									items={[
-										"No Cal.com: Settings › Developer › Webhooks › New.",
-										<span key="k2">
-											Cole a URL abaixo em <b>Subscriber URL</b> e marque <b>Booking Created</b>,{" "}
-											<b>Booking Rescheduled</b> e <b>Booking Cancelled</b>.
-										</span>,
-										<span key="k3">
-											O e-mail de quem atende no Cal.com deve ser o mesmo do CRM (veja em{" "}
-											<Link to="/equipe" className="underline">
-												Equipe
-											</Link>
-											), para a reunião cair na agenda certa.
-										</span>,
-									]}
-								/>
-								{rd.calWebhookUrl ? (
-									<CopyField
-										label="URL do webhook do Cal.com"
-										value={rd.calWebhookUrl}
-										helperText="Remarcações e cancelamentos atualizam a reunião no CRM automaticamente."
-										dataCy="cal-webhook-url"
+								<TechDetails>
+									<Steps
+										items={[
+											"No Cal.com: Settings › Developer › Webhooks › New.",
+											<span key="k2">
+												Cole a URL abaixo em <b>Subscriber URL</b> e marque <b>Booking Created</b>,{" "}
+												<b>Booking Rescheduled</b> e <b>Booking Cancelled</b>.
+											</span>,
+											<span key="k3">
+												O e-mail de quem atende no Cal.com deve ser o mesmo do CRM (veja em{" "}
+												<Link to="/equipe" className="underline">
+													Equipe
+												</Link>
+												), para a reunião cair na agenda certa.
+											</span>,
+										]}
 									/>
-								) : (
-									<Alert severity="info">Somente gestores veem a URL do webhook.</Alert>
-								)}
+									{rd.calWebhookUrl ? (
+										<CopyField
+											label="URL do webhook do Cal.com"
+											value={rd.calWebhookUrl}
+											helperText="Remarcações e cancelamentos atualizam a reunião no CRM automaticamente."
+											dataCy="cal-webhook-url"
+										/>
+									) : (
+										<Alert severity="info">Somente gestores veem a URL do webhook.</Alert>
+									)}
+								</TechDetails>
 							</IntegrationCard>
 						</section>
 
