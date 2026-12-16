@@ -26,6 +26,7 @@ import type { Dashboard } from "@/store/api/@types/dashboard.types";
 import { useGetDashboardQuery, useGetUsersQuery } from "@/store/api/hooks";
 import { formatCompactCurrency, formatCurrency, formatPercent, formatShortDate } from "@/utils/formatters";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -42,6 +43,7 @@ import {
 	AlarmClock,
 	CalendarCheck,
 	CalendarClock,
+	ChevronDown,
 	CircleDollarSign,
 	FlaskConical,
 	Gauge,
@@ -51,6 +53,7 @@ import {
 	Percent,
 	Trophy,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 
 const PERIODS = [
@@ -263,10 +266,11 @@ function LeadsPerDayPanel({ data }: { data: Dashboard }) {
 	);
 }
 
-function ChannelsPanel({ data }: { data: Dashboard }) {
+function ChannelsPanel({ data, action }: { data: Dashboard; action?: ReactNode }) {
 	return (
 		<Panel
 			title="Canal de entrada"
+			action={action}
 			exportTable={() => ({
 				columns: [
 					{ key: "channel", label: "Canal" },
@@ -306,10 +310,11 @@ function ChannelsPanel({ data }: { data: Dashboard }) {
 }
 
 /** "Como chegou até nós", perguntado no pré-atendimento. */
-function ArrivalsPanel({ data }: { data: Dashboard }) {
+function ArrivalsPanel({ data, action }: { data: Dashboard; action?: ReactNode }) {
 	return (
 		<Panel
 			title="Como chegou até nós"
+			action={action}
 			subtitle="Leads do período e quantos viraram venda"
 			info="Resposta do pré-atendimento. Complementa o canal de entrada (por onde o lead se cadastrou)."
 		>
@@ -343,10 +348,11 @@ function ArrivalsPanel({ data }: { data: Dashboard }) {
 	);
 }
 
-function CampaignsPanel({ data }: { data: Dashboard }) {
+function CampaignsPanel({ data, action }: { data: Dashboard; action?: ReactNode }) {
 	return (
 		<Panel
 			title="Campanhas"
+			action={action}
 			exportTable={() => ({
 				columns: [
 					{ key: "name", label: "Campanha" },
@@ -697,10 +703,49 @@ function LostReasonsPanel({ data }: { data: Dashboard }) {
 	);
 }
 
+type OriginKind = "channel" | "arrival" | "campaign" | "utm";
+const ORIGIN_OPTIONS: { value: OriginKind; label: string }[] = [
+	{ value: "channel", label: "Canal" },
+	{ value: "arrival", label: "Como chegou" },
+	{ value: "campaign", label: "Campanha" },
+	{ value: "utm", label: "UTM" },
+];
+
+/** As 4 leituras de origem num cartão só: a pessoa escolhe por qual olhar. */
+function OriginSwitcher({ data }: { data: Dashboard }) {
+	const [kind, setKind] = usePersistentState<OriginKind>("dashboard.origin", "channel");
+	const action = (
+		<TextField
+			select
+			size="small"
+			value={kind}
+			onChange={(e) => setKind(e.target.value as OriginKind)}
+			aria-label="Ver origem por"
+			sx={{ width: 150 }}
+		>
+			{ORIGIN_OPTIONS.map((o) => (
+				<MenuItem key={o.value} value={o.value}>
+					{o.label}
+				</MenuItem>
+			))}
+		</TextField>
+	);
+	if (kind === "arrival") return <ArrivalsPanel data={data} action={action} />;
+	if (kind === "campaign") return <CampaignsPanel data={data} action={action} />;
+	if (kind === "utm") return <OriginsPanel data={data} action={action} />;
+	return <ChannelsPanel data={data} action={action} />;
+}
+
+type RoleView = "seller" | "manager";
+
 export function DashboardPage() {
 	const { user, isManager } = useAuth();
 	const [prefs, setPrefs] = usePersistentState("dashboardPrefs", { days: 30, ownerId: "" });
 	const { data: users } = useGetUsersQuery();
+	// Abre no papel da pessoa; a gestão troca pelo "Ver como".
+	const [viewAs, setViewAs] = usePersistentState<RoleView | "">("dashboard.view-as", "");
+	const current: RoleView = isManager ? viewAs || "manager" : "seller";
+	const [analysis, setAnalysis] = usePersistentState("dashboard.analysis", false);
 	const { data, isLoading, isFetching } = useGetDashboardQuery({
 		days: prefs.days,
 		ownerId: prefs.ownerId || undefined,
@@ -719,6 +764,20 @@ export function DashboardPage() {
 						subInfo={format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
 					/>
 					<PageActions>
+						{isManager && (
+							<TextField
+								select
+								size="small"
+								label="Ver como"
+								value={current}
+								onChange={(e) => setViewAs(e.target.value as RoleView)}
+								sx={{ width: 140 }}
+								fullWidth={false}
+							>
+								<MenuItem value="seller">Vendedor</MenuItem>
+								<MenuItem value="manager">Gestão</MenuItem>
+							</TextField>
+						)}
 						<TextField
 							select
 							size="small"
@@ -759,119 +818,146 @@ export function DashboardPage() {
 				) : (
 					<div className="space-y-4" style={{ opacity: isFetching ? 0.7 : 1, transition: "opacity 150ms" }}>
 						<TodayStrip data={dashboard} />
-						<div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-							<KpiTile
-								label="Novos leads"
-								value={String(k.newLeads)}
-								delta={relativeDelta(k.newLeads, k.newLeadsPrev)}
-								hint="vs. anterior"
-								ids={ids?.newLeads}
-								icon={<Inbox size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Reuniões"
-								value={String(k.meetings)}
-								delta={relativeDelta(k.meetings, k.meetingsPrev)}
-								hint="vs. anterior"
-								ids={ids?.meetings}
-								icon={<CalendarCheck size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Trials"
-								value={String(k.trialsStarted)}
-								delta={relativeDelta(k.trialsStarted, k.trialsStartedPrev)}
-								hint={`${k.activeTrials} ativos agora`}
-								ids={ids?.trialsStarted}
-								icon={<FlaskConical size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Vendas"
-								value={String(k.won)}
-								delta={relativeDelta(k.won, k.wonPrev)}
-								hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}
-								ids={ids?.won}
-								to="/leads?status=WON"
-								icon={<Trophy size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="MRR novo"
-								info="Soma do valor mensal das vendas do período. Planos anuais contam pelo valor mensal com desconto."
-								value={formatCurrency(k.wonValue)}
-								delta={relativeDelta(k.wonValue, k.wonValuePrev)}
-								hint="vs. anterior"
-								ids={ids?.won}
-								icon={<CircleDollarSign size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Taxa de ganho"
-								info="Das oportunidades encerradas no período, quantas foram ganhas (ganhos ÷ ganhos + perdidos). A variação é em pontos percentuais."
-								value={formatPercent(k.winRate)}
-								delta={k.winRate !== null && k.winRatePrev !== null ? k.winRate - k.winRatePrev : null}
-								deltaUnit="points"
-								hint="dos encerrados"
-								ids={ids?.closed}
-								icon={<Percent size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Ciclo de venda"
-								info="Tempo médio entre a chegada do lead e a venda, nas vendas do período."
-								value={k.avgCycleDays === null ? "N/A" : `${Math.round(k.avgCycleDays)} dias`}
-								delta={relativeDelta(k.avgCycleDays, k.avgCycleDaysPrev)}
-								lowerIsBetter
-								hint="vs. anterior"
-								ids={ids?.won}
-								icon={<Hourglass size={16} strokeWidth={1.5} />}
-							/>
-						</div>
-						<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-							<div className="lg:col-span-7">
-								<GoalsPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5">
-								<ForecastPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-7">
-								<FunnelPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5">
-								<PipelinePanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-7 space-y-4">
-								<StuckPanel data={dashboard} />
-								<VelocityPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5 space-y-4">
-								<TrialStatsPanel data={dashboard} />
-								<OriginsPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-12">
-								<WonDealsPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-7">
-								<LeadsPerDayPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5 space-y-4">
-								<ChannelsPanel data={dashboard} />
-								<ArrivalsPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-7 space-y-4">
-								<TeamPanel data={dashboard} />
-								<ActivityPanel data={dashboard} />
-								<FirstContactPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5 space-y-4">
-								<TrialsEndingPanel data={dashboard} />
-								<LostReasonsPanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-5 space-y-4">
-								<CampaignsPanel data={dashboard} />
-								<PostSalePanel data={dashboard} />
-							</div>
-							<div className="lg:col-span-7 space-y-4">
-								<PartnersPanel data={dashboard} />
-								<RequestedFeaturesPanel data={dashboard} />
-							</div>
-						</div>
+						{current === "seller" ? (
+							<>
+								<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+									<KpiTile
+										label="Novos leads"
+										value={String(k.newLeads)}
+										delta={relativeDelta(k.newLeads, k.newLeadsPrev)}
+										hint="vs. anterior"
+										ids={ids?.newLeads}
+										icon={<Inbox size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="Reuniões"
+										value={String(k.meetings)}
+										delta={relativeDelta(k.meetings, k.meetingsPrev)}
+										hint="vs. anterior"
+										ids={ids?.meetings}
+										icon={<CalendarCheck size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="Trials"
+										value={String(k.trialsStarted)}
+										delta={relativeDelta(k.trialsStarted, k.trialsStartedPrev)}
+										hint={`${k.activeTrials} ativos agora`}
+										ids={ids?.trialsStarted}
+										icon={<FlaskConical size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="Vendas"
+										value={String(k.won)}
+										delta={relativeDelta(k.won, k.wonPrev)}
+										hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}
+										ids={ids?.won}
+										to="/leads?status=WON"
+										icon={<Trophy size={16} strokeWidth={1.5} />}
+									/>
+								</div>
+								<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+									<div className="lg:col-span-7 space-y-4">
+										<GoalsPanel data={dashboard} />
+										<StuckPanel data={dashboard} />
+									</div>
+									<div className="lg:col-span-5 space-y-4">
+										<TrialsEndingPanel data={dashboard} />
+										<PipelinePanel data={dashboard} />
+									</div>
+								</div>
+							</>
+						) : (
+							<>
+								<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+									<KpiTile
+										label="Vendas"
+										value={String(k.won)}
+										delta={relativeDelta(k.won, k.wonPrev)}
+										hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}
+										ids={ids?.won}
+										to="/leads?status=WON"
+										icon={<Trophy size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="MRR novo"
+										info="Soma do valor mensal das vendas do período. Planos anuais contam pelo valor mensal com desconto."
+										value={formatCurrency(k.wonValue)}
+										delta={relativeDelta(k.wonValue, k.wonValuePrev)}
+										hint="vs. anterior"
+										ids={ids?.won}
+										icon={<CircleDollarSign size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="Taxa de ganho"
+										info="Das oportunidades encerradas no período, quantas foram ganhas (ganhos ÷ ganhos + perdidos). A variação é em pontos percentuais."
+										value={formatPercent(k.winRate)}
+										delta={k.winRate !== null && k.winRatePrev !== null ? k.winRate - k.winRatePrev : null}
+										deltaUnit="points"
+										hint="dos encerrados"
+										ids={ids?.closed}
+										icon={<Percent size={16} strokeWidth={1.5} />}
+									/>
+									<KpiTile
+										label="Ciclo de venda"
+										info="Tempo médio entre a chegada do lead e a venda, nas vendas do período."
+										value={k.avgCycleDays === null ? "N/A" : `${Math.round(k.avgCycleDays)} dias`}
+										delta={relativeDelta(k.avgCycleDays, k.avgCycleDaysPrev)}
+										lowerIsBetter
+										hint="vs. anterior"
+										ids={ids?.won}
+										icon={<Hourglass size={16} strokeWidth={1.5} />}
+									/>
+								</div>
+								<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+									<div className="lg:col-span-7 space-y-4">
+										<GoalsPanel data={dashboard} />
+										<FunnelPanel data={dashboard} />
+									</div>
+									<div className="lg:col-span-5 space-y-4">
+										<ForecastPanel data={dashboard} />
+										<StuckPanel data={dashboard} />
+									</div>
+									<div className="lg:col-span-12">
+										<TeamPanel data={dashboard} />
+									</div>
+								</div>
+								<Button
+									variant="text"
+									onClick={() => setAnalysis(!analysis)}
+									endIcon={<ChevronDown size={16} className={analysis ? "rotate-180" : undefined} />}
+									aria-expanded={analysis}
+								>
+									{analysis ? "Esconder análise" : "Ver análise: trials, origem, perdas, atividade e carteira"}
+								</Button>
+								{analysis && (
+									<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+										<div className="lg:col-span-7 space-y-4">
+											<PipelinePanel data={dashboard} />
+											<VelocityPanel data={dashboard} />
+											<ActivityPanel data={dashboard} />
+											<FirstContactPanel data={dashboard} />
+										</div>
+										<div className="lg:col-span-5 space-y-4">
+											<TrialStatsPanel data={dashboard} />
+											<TrialsEndingPanel data={dashboard} />
+											<OriginSwitcher data={dashboard} />
+											<LostReasonsPanel data={dashboard} />
+										</div>
+										<div className="lg:col-span-12">
+											<WonDealsPanel data={dashboard} />
+										</div>
+										<div className="lg:col-span-7 space-y-4">
+											<LeadsPerDayPanel data={dashboard} />
+											<PartnersPanel data={dashboard} />
+										</div>
+										<div className="lg:col-span-5 space-y-4">
+											<PostSalePanel data={dashboard} />
+											<RequestedFeaturesPanel data={dashboard} />
+										</div>
+									</div>
+								)}
+							</>
+						)}
 						<MyCharts />
 					</div>
 				)

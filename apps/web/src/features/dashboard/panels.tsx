@@ -13,7 +13,7 @@ import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Settings2, Target } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { GoalsDialog, ProbabilitiesDialog } from "./SettingsDialogs";
 import { DrillNumber, HorizontalBars, relativeDelta } from "./components";
@@ -731,11 +731,12 @@ export function StuckPanel({ data }: { data: Dashboard }) {
 
 // ---------- Origem por campanha (UTM) ----------
 
-export function OriginsPanel({ data }: { data: Dashboard }) {
+export function OriginsPanel({ data, action }: { data: Dashboard; action?: ReactNode }) {
 	const rows = data.origins.slice(0, 15);
 	return (
 		<Panel
 			title="Origem por campanha"
+			action={action}
 			subtitle="UTMs dos leads que entraram no período, com vendas"
 			info="Origem, mídia e campanha vêm dos UTMs do link ou do formulário (pelo RD Station). Convenção: utm_source = de onde veio, utm_medium = tipo de mídia, utm_campaign = <produto>-<público>-<aaaa-mm>."
 			exportTable={() => ({
