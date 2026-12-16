@@ -23,13 +23,24 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
+import Popover from "@mui/material/Popover";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { Download, EllipsisVertical, Eye, Megaphone, Plus, Rows3, Search } from "lucide-react";
+import {
+	ChevronDown,
+	Download,
+	EllipsisVertical,
+	Eye,
+	Megaphone,
+	Plus,
+	Rows3,
+	Search,
+	SlidersHorizontal,
+} from "lucide-react";
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
@@ -41,6 +52,12 @@ import {
 import { MRT_Localization_PT_BR } from "material-react-table/locales/pt-BR";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
+
+const MORE_TABS: { value: "NURTURING" | "ALL" | "ARCHIVED"; label: string }[] = [
+	{ value: "NURTURING", label: "Em nutrição" },
+	{ value: "ALL", label: "Todos" },
+	{ value: "ARCHIVED", label: "Arquivados" },
+];
 
 type ListFilters = {
 	/** ARCHIVED: aba dos arquivados (todas as situações) */
@@ -64,6 +81,8 @@ export function LeadsListingPage() {
 	const { isManager } = useAuth();
 	const [isCampaignsOpen, setIsCampaignsOpen] = useState(false);
 	const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
+	const [filtersAnchor, setFiltersAnchor] = useState<HTMLElement | null>(null);
+	const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 	const [filters, setFilters] = usePersistentState<ListFilters>("leadListFilters", {
 		status: "OPEN",
 		stage: "",
@@ -165,18 +184,12 @@ export function LeadsListingPage() {
 	const columns = useMemo<MRT_ColumnDef<Lead>[]>(
 		() => [
 			{
-				accessorKey: "id",
-				header: "Id",
-				size: 80,
-				Cell: ({ row }) => <span className="opacity-60 tabular-nums">#{row.original.id}</span>,
-			},
-			{
 				accessorKey: "companyName",
 				header: "Empresa e contato",
 				size: 280,
 				Cell: ({ row }) => (
 					<div className="min-w-0">
-						<div className="font-semibold truncate">{row.original.companyName ?? "N/A"}</div>
+						<div className="font-semibold truncate">{row.original.companyName ?? row.original.name}</div>
 						<div className="text-sm opacity-60 truncate">
 							{[row.original.name, row.original.email].filter(Boolean).join(" · ")}
 						</div>
@@ -229,7 +242,7 @@ export function LeadsListingPage() {
 							Cell: ({ row }) =>
 								row.original.plan
 									? `${row.original.plan}${row.original.billingCycle === "ANNUAL" ? " anual" : row.original.billingCycle ? " mensal" : ""}`
-									: "N/A",
+									: "Sem plano",
 						} satisfies MRT_ColumnDef<Lead>,
 					]
 				: isLost
@@ -250,7 +263,7 @@ export function LeadsListingPage() {
 											)}
 										</div>
 									) : (
-										"N/A"
+										<span className="opacity-60">Sem motivo</span>
 									),
 							} satisfies MRT_ColumnDef<Lead>,
 							{
@@ -277,7 +290,11 @@ export function LeadsListingPage() {
 									enableSorting: false,
 									size: 170,
 									Cell: ({ row }) =>
-										row.original.status === "OPEN" ? <NextActivityLabel activity={row.original.nextActivity} /> : "N/A",
+										row.original.status === "OPEN" ? (
+											<NextActivityLabel activity={row.original.nextActivity} />
+										) : (
+											<span className="opacity-60">-</span>
+										),
 								} satisfies MRT_ColumnDef<Lead>,
 							]),
 			{
@@ -354,10 +371,30 @@ export function LeadsListingPage() {
 			</MenuItem>,
 		],
 		renderEmptyRowsFallback: () => (
-			<EmptyState title="Nenhum registro encontrado" description="Ajuste os filtros ou a busca." />
+			<EmptyState
+				title="Nenhum lead encontrado"
+				description="Tente outra busca ou limpe os filtros."
+				action={
+					<Button
+						variant="outlined"
+						onClick={() => {
+							setSearch("");
+							update({ channel: "", campaignId: "", stage: "", ownerId: "" });
+						}}
+					>
+						Limpar filtros
+					</Button>
+				}
+			/>
 		),
 	});
 
+	const activeFilters = [
+		filters.channel,
+		filters.campaignId,
+		filters.stage,
+		filters.scope === "all" && filters.ownerId,
+	].filter(Boolean).length;
 	const update = (patch: Partial<ListFilters>) => {
 		setFilters({ ...filters, ...patch });
 		setPagination((p) => ({ ...p, pageIndex: 0 }));
@@ -450,95 +487,41 @@ export function LeadsListingPage() {
 						</Alert>
 					)}
 					<Tabs
-						value={filters.status}
-						onChange={(_, v) => changeStatus(v)}
+						value={MORE_TABS.some((t) => t.value === filters.status) ? "MORE" : filters.status}
+						onChange={(_, v) => v !== "MORE" && changeStatus(v)}
 						aria-label="Status dos leads"
 						sx={drill ? { display: "none" } : undefined}
 					>
 						<Tab value="OPEN" label="Em aberto" data-cy="tab-leads-open" />
 						<Tab value="WON" label="Ganhos" data-cy="tab-leads-won" />
-						<Tab value="NURTURING" label="Em nutrição" data-cy="tab-leads-nurturing" />
 						<Tab value="LOST" label="Perdidos" data-cy="tab-leads-lost" />
-						<Tab value="ALL" label="Todos" data-cy="tab-leads-all" />
-						{isManager && <Tab value="ARCHIVED" label="Arquivados" data-cy="tab-leads-archived" />}
+						<Tab
+							value="MORE"
+							label={
+								<span className="inline-flex items-center gap-1">
+									{MORE_TABS.find((t) => t.value === filters.status)?.label ?? "Mais"}
+									<ChevronDown size={14} />
+								</span>
+							}
+							onClick={(e) => setMoreAnchor(e.currentTarget)}
+							data-cy="tab-leads-more"
+						/>
 					</Tabs>
+					<Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
+						{MORE_TABS.filter((t) => t.value !== "ARCHIVED" || isManager).map((t) => (
+							<MenuItem
+								key={t.value}
+								selected={filters.status === t.value}
+								onClick={() => {
+									setMoreAnchor(null);
+									changeStatus(t.value);
+								}}
+							>
+								{t.label}
+							</MenuItem>
+						))}
+					</Menu>
 					<div className={`${drill ? "hidden" : "flex"} flex-wrap gap-2 items-center`}>
-						<ToggleButtonGroup
-							exclusive
-							size="small"
-							value={filters.scope}
-							onChange={(_, v) => v && update({ scope: v })}
-							sx={{ "& .MuiToggleButton-root": { height: 36, px: 1.75, textTransform: "none", fontWeight: 600 } }}
-						>
-							<ToggleButton value="all">Todos</ToggleButton>
-							<ToggleButton value="mine">Meus leads</ToggleButton>
-						</ToggleButtonGroup>
-						<TextField
-							select
-							size="small"
-							label="Canal"
-							value={filters.channel}
-							onChange={(e) => update({ channel: e.target.value as LeadChannel | "" })}
-							sx={{ width: 160 }}
-							fullWidth={false}
-						>
-							<MenuItem value="">Todos</MenuItem>
-							{Object.entries(CHANNEL_META).map(([k, m]) => (
-								<MenuItem key={k} value={k}>
-									{m.short}
-								</MenuItem>
-							))}
-						</TextField>
-						<TextField
-							select
-							size="small"
-							label="Campanha"
-							value={filters.campaignId ?? ""}
-							onChange={(e) => update({ campaignId: e.target.value })}
-							sx={{ width: 180 }}
-							fullWidth={false}
-						>
-							<MenuItem value="">Todas</MenuItem>
-							{(campaigns?.data ?? []).map((c) => (
-								<MenuItem key={c.id} value={String(c.id)}>
-									{c.name}
-								</MenuItem>
-							))}
-						</TextField>
-						<TextField
-							select
-							size="small"
-							label="Etapa"
-							value={filters.stage}
-							onChange={(e) => update({ stage: e.target.value as LeadStage | "" })}
-							sx={{ width: 170 }}
-							fullWidth={false}
-						>
-							<MenuItem value="">Todas</MenuItem>
-							{STAGE_ORDER.map((s) => (
-								<MenuItem key={s} value={s}>
-									{STAGE_META[s].label}
-								</MenuItem>
-							))}
-						</TextField>
-						<TextField
-							select
-							size="small"
-							label="Responsável"
-							value={filters.ownerId}
-							onChange={(e) => update({ ownerId: e.target.value })}
-							sx={{ width: 180 }}
-							fullWidth={false}
-							disabled={filters.scope === "mine"}
-						>
-							<MenuItem value="">Todos</MenuItem>
-							<MenuItem value="none">Sem responsável</MenuItem>
-							{(users?.data ?? []).map((u) => (
-								<MenuItem key={u.id} value={u.id}>
-									{u.name}
-								</MenuItem>
-							))}
-						</TextField>
 						<TextField
 							size="small"
 							placeholder="Buscar por nome, empresa, e-mail ou telefone"
@@ -559,6 +542,101 @@ export function LeadsListingPage() {
 								},
 							}}
 						/>
+						<ToggleButtonGroup
+							exclusive
+							size="small"
+							value={filters.scope}
+							onChange={(_, v) => v && update({ scope: v })}
+							sx={{ "& .MuiToggleButton-root": { height: 36, px: 1.75, textTransform: "none", fontWeight: 600 } }}
+						>
+							<ToggleButton value="all">Todos</ToggleButton>
+							<ToggleButton value="mine">Meus leads</ToggleButton>
+						</ToggleButtonGroup>
+						<Button
+							variant={activeFilters ? "contained" : "outlined"}
+							color={activeFilters ? "primary" : "inherit"}
+							startIcon={<SlidersHorizontal size={16} strokeWidth={1.5} />}
+							onClick={(e) => setFiltersAnchor(e.currentTarget)}
+							sx={{ height: 36 }}
+						>
+							Filtros{activeFilters ? ` (${activeFilters})` : ""}
+						</Button>
+						<Popover
+							open={!!filtersAnchor}
+							anchorEl={filtersAnchor}
+							onClose={() => setFiltersAnchor(null)}
+							anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+						>
+							<div className="p-4 grid gap-3 w-72">
+								<TextField
+									select
+									size="small"
+									label="Canal"
+									value={filters.channel}
+									onChange={(e) => update({ channel: e.target.value as LeadChannel | "" })}
+									fullWidth
+								>
+									<MenuItem value="">Todos</MenuItem>
+									{Object.entries(CHANNEL_META).map(([k, m]) => (
+										<MenuItem key={k} value={k}>
+											{m.short}
+										</MenuItem>
+									))}
+								</TextField>
+								<TextField
+									select
+									size="small"
+									label="Campanha"
+									value={filters.campaignId ?? ""}
+									onChange={(e) => update({ campaignId: e.target.value })}
+									fullWidth
+								>
+									<MenuItem value="">Todas</MenuItem>
+									{(campaigns?.data ?? []).map((c) => (
+										<MenuItem key={c.id} value={String(c.id)}>
+											{c.name}
+										</MenuItem>
+									))}
+								</TextField>
+								<TextField
+									select
+									size="small"
+									label="Etapa"
+									value={filters.stage}
+									onChange={(e) => update({ stage: e.target.value as LeadStage | "" })}
+									fullWidth
+								>
+									<MenuItem value="">Todas</MenuItem>
+									{STAGE_ORDER.map((s) => (
+										<MenuItem key={s} value={s}>
+											{STAGE_META[s].label}
+										</MenuItem>
+									))}
+								</TextField>
+								<TextField
+									select
+									size="small"
+									label="Responsável"
+									value={filters.ownerId}
+									onChange={(e) => update({ ownerId: e.target.value })}
+									fullWidth
+									disabled={filters.scope === "mine"}
+								>
+									<MenuItem value="">Todos</MenuItem>
+									<MenuItem value="none">Sem responsável</MenuItem>
+									{(users?.data ?? []).map((u) => (
+										<MenuItem key={u.id} value={u.id}>
+											{u.name}
+										</MenuItem>
+									))}
+								</TextField>
+								{activeFilters > 0 && (
+									<Button size="small" onClick={() => update({ channel: "", campaignId: "", stage: "", ownerId: "" })}>
+										Limpar filtros
+									</Button>
+								)}
+							</div>
+						</Popover>
 					</div>
 				</div>
 			}

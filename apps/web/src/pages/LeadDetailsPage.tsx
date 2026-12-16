@@ -25,6 +25,7 @@ import { getTrialProgress, trialDaysLeftLabel } from "@/features/trials/trialPro
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
+import { usePersistentState } from "@/hooks/usePersistentState";
 import {
 	useArchiveLeadMutation,
 	useClaimLeadMutation,
@@ -65,6 +66,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 const TABS = ["atividades", "trial", "historico", "indicacoes"] as const;
 type TabKey = (typeof TABS)[number];
+type SideTab = "resumo" | "proposta" | "contato";
 
 export function LeadDetailsPage() {
 	const { id } = useParams();
@@ -72,7 +74,7 @@ export function LeadDetailsPage() {
 	const navigate = useNavigate();
 	const notify = useNotify();
 	const { isManager, isAdmin } = useAuth();
-	const { ask, askBeforeDelete } = useAskDialog();
+	const { askBeforeDelete } = useAskDialog();
 	const dialogs = useLeadDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -87,6 +89,7 @@ export function LeadDetailsPage() {
 	const isPartner = data?.data.kind === "PARTNER";
 
 	// Parceiro abre nas indicações; cliente em potencial, nas atividades
+	const [sideTab, setSideTab] = usePersistentState<SideTab>("lead.side-tab", "resumo");
 	const defaultTab: TabKey = isPartner ? "indicacoes" : "atividades";
 	const allowedTabs: readonly TabKey[] = isPartner
 		? ["indicacoes", "atividades"]
@@ -150,20 +153,18 @@ export function LeadDetailsPage() {
 
 	const handleArchive = () => {
 		setMenuAnchor(null);
-		ask({
-			title: "Arquivar lead",
-			subtitle: `O lead #${lead.id} sai das listas, do pipeline e dos painéis, mas o histórico fica guardado e ele pode ser restaurado na aba Arquivados da lista de leads.`,
-			confirmText: "Arquivar",
-			onConfirm: async () => {
-				try {
-					await archiveLead(lead.id).unwrap();
-					notify.success("Lead arquivado");
-					navigate("/pipeline");
-				} catch (error) {
-					notify.apiError(error);
-				}
-			},
-		});
+		// Arquiva na hora e oferece "Desfazer" (o lead também volta pela aba Arquivados).
+		const id = lead.id;
+		archiveLead(id)
+			.unwrap()
+			.then(() => {
+				notify.undoable("Lead arquivado", async () => {
+					await restoreLead(id).unwrap();
+					navigate(`/leads/${id}`);
+				});
+				navigate("/pipeline");
+			})
+			.catch((error) => notify.apiError(error));
 	};
 
 	const handleRestore = async () => {
@@ -481,16 +482,38 @@ export function LeadDetailsPage() {
 						{tab === "trial" && <TrialPanel lead={lead} />}
 						{tab === "historico" && <StageHistory leadId={lead.id} />}
 					</div>
-					<aside className="lg:col-span-4 space-y-4">
-						<TeamCard lead={lead} />
-						{!isPartner && lead.status === "WON" && <PostSaleCard lead={lead} />}
-						{isPartner && <AgreementCard partner={lead} />}
-						{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
-						<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
-						{!isPartner && <OpportunityCard lead={lead} />}
-						{!isPartner && <ProposalsCard lead={lead} />}
-						{!isPartner && <ConditionsCard lead={lead} />}
-						<OriginCard lead={lead} />
+					<aside className="lg:col-span-4 space-y-4 min-w-0">
+						<Tabs
+							value={isPartner && sideTab === "proposta" ? "resumo" : sideTab}
+							onChange={(_, v: SideTab) => setSideTab(v)}
+							aria-label="Dados do lead"
+							sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36, px: 1.5 } }}
+						>
+							<Tab value="resumo" label="Resumo" />
+							{!isPartner && <Tab value="proposta" label="Proposta" />}
+							<Tab value="contato" label="Contato e origem" />
+						</Tabs>
+						{(sideTab === "resumo" || (isPartner && sideTab === "proposta")) && (
+							<>
+								<TeamCard lead={lead} />
+								{!isPartner && lead.status === "WON" && <PostSaleCard lead={lead} />}
+								{isPartner && <AgreementCard partner={lead} />}
+								{!isPartner && <OpportunityCard lead={lead} />}
+								{!isPartner && <QualificationCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />}
+							</>
+						)}
+						{sideTab === "proposta" && !isPartner && (
+							<>
+								<ProposalsCard lead={lead} />
+								<ConditionsCard lead={lead} />
+							</>
+						)}
+						{sideTab === "contato" && (
+							<>
+								<ContactCard lead={lead} onEdit={() => dialogs.openEditLead(lead)} />
+								<OriginCard lead={lead} />
+							</>
+						)}
 					</aside>
 				</div>
 			}

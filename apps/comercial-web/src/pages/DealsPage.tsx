@@ -5,13 +5,14 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { BulkActionsBar } from "@/features/deals/BulkActionsBar";
 import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { DealFilterBar, useDealFilters } from "@/features/deals/DealFilterBar";
-import { StageChip, StatusChip, TemperatureDot, formatMonth, toNumber } from "@/features/deals/components";
-import { DECLINE_LABELS } from "@/features/deals/constants";
+import { StageChip, formatMonth, toNumber } from "@/features/deals/components";
+import { DECLINE_LABELS, STATUS_META, TEMPERATURE_META } from "@/features/deals/constants";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import { useGetDealsQuery } from "@/store/api/endpoints";
 import { usePurgeDealMutation, useRestoreDealMutation } from "@/store/api/growthApi";
-import { formatCurrency, timeAgo } from "@/utils/formatters";
+import type { DealListItem, DealStatus } from "@/store/api/types";
+import { formatCurrency, formatRelativeDay, timeAgo } from "@/utils/formatters";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
@@ -31,6 +32,39 @@ import { useNavigate, useSearchParams } from "react-router";
 
 /** Colunas secundárias somem no celular (empresa, etapa e valor bastam para achar o negócio). */
 const WIDE = { display: { xs: "none", md: "table-cell" } } as const;
+
+const STATUS_COLOR: Record<DealStatus, string> = {
+	OPEN: "text.secondary",
+	STAND_BY: "warning.main",
+	WON: "success.main",
+	DECLINED: "error.main",
+};
+
+/** Próximo passo em frase curta; a temperatura entra como texto só quando está quente. */
+function NextStep({ deal }: { deal: DealListItem }) {
+	if (deal.status === "WON" || deal.status === "DECLINED") return <span className="opacity-60">-</span>;
+	const next = deal.activities[0];
+	const overdue = next && new Date(next.dueAt) < new Date();
+	return (
+		<div className="text-sm leading-tight">
+			{next ? (
+				<Typography variant="body2" color={overdue ? "error" : undefined} className="line-clamp-2">
+					{overdue ? "Atrasado: " : ""}
+					{formatRelativeDay(next.dueAt)} · {next.title ?? "Atividade"}
+				</Typography>
+			) : (
+				<Typography variant="body2" color="warning.main">
+					Sem próximo passo
+				</Typography>
+			)}
+			{deal.temperature === "HOT" && (
+				<Typography variant="caption" color="text.secondary">
+					{TEMPERATURE_META.HOT.label}
+				</Typography>
+			)}
+		</div>
+	);
+}
 
 export function DealsPage() {
 	const navigate = useNavigate();
@@ -128,7 +162,23 @@ export function DealsPage() {
 				isLoading ? (
 					<LoadingContent />
 				) : deals.length === 0 ? (
-					<EmptyState title="Nenhum negócio com esses filtros" />
+					<EmptyState
+						title="Nenhum negócio com esses filtros"
+						description="Tente outra busca ou limpe os filtros."
+						action={
+							<div className="flex gap-2 justify-center">
+								<Button
+									variant="outlined"
+									onClick={() => setFilters({ ...filters, search: "", line: "", temperature: "", status: "" })}
+								>
+									Limpar filtros
+								</Button>
+								<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
+									Novo negócio
+								</Button>
+							</div>
+						}
+					/>
 				) : (
 					<>
 						{!archived && <BulkActionsBar ids={selected} onDone={() => setSelected([])} />}
@@ -150,10 +200,9 @@ export function DealsPage() {
 										<TableCell>Empresa</TableCell>
 										<TableCell sx={WIDE}>Serviço</TableCell>
 										<TableCell>Etapa</TableCell>
-										<TableCell sx={WIDE}>Situação</TableCell>
 										<TableCell align="right">Valor</TableCell>
 										<TableCell sx={WIDE}>Mês previsto</TableCell>
-										<TableCell sx={WIDE}>Temperatura</TableCell>
+										<TableCell sx={WIDE}>Próximo passo</TableCell>
 										<TableCell sx={WIDE}>Responsável</TableCell>
 										<TableCell sx={archived ? undefined : WIDE}>{archived ? "Ações" : "Último contato"}</TableCell>
 									</TableRow>
@@ -192,12 +241,15 @@ export function DealsPage() {
 											</TableCell>
 											<TableCell>
 												<StageChip stage={deal.stage} />
-											</TableCell>
-											<TableCell sx={WIDE}>
-												<StatusChip status={deal.status} />
-												{deal.declineReason && (
-													<Typography variant="caption" color="text.secondary" component="div">
-														{DECLINE_LABELS[deal.declineReason]}
+												{deal.status !== "OPEN" && (
+													<Typography
+														variant="caption"
+														color={STATUS_COLOR[deal.status]}
+														component="div"
+														className="whitespace-nowrap"
+													>
+														{STATUS_META[deal.status].label}
+														{deal.declineReason ? `: ${DECLINE_LABELS[deal.declineReason]}` : ""}
 													</Typography>
 												)}
 											</TableCell>
@@ -211,7 +263,7 @@ export function DealsPage() {
 												)}
 											</TableCell>
 											<TableCell sx={WIDE}>
-												<TemperatureDot value={deal.temperature} withLabel />
+												<NextStep deal={deal} />
 											</TableCell>
 											<TableCell sx={WIDE}>
 												<div className="flex items-center gap-2">

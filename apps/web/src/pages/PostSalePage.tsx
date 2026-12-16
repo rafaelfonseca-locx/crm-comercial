@@ -1,9 +1,9 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageActions, PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { KpiTile, Panel } from "@/components/ui/Panel";
+import { Panel } from "@/components/ui/Panel";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { HealthChip } from "@/features/postsale/HealthChip";
+import { HealthChip, HealthIcon } from "@/features/postsale/HealthChip";
 import { HealthDialog } from "@/features/postsale/HealthDialog";
 import { HEALTH_META, HEALTH_ORDER } from "@/features/postsale/constants";
 import { useNotify } from "@/hooks/useNotify";
@@ -17,7 +17,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { AlarmClock, Check, HeartHandshake, HeartPulse, ShieldAlert, Smile, TriangleAlert, UserX } from "lucide-react";
+import { AlarmClock, Check, HeartHandshake } from "lucide-react";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router";
 
@@ -81,10 +81,24 @@ function TaskList({ tasks, overdue, empty }: { tasks: PostSaleTask[]; overdue?: 
 
 function CustomerRow({ customer, onHealth }: { customer: PostSaleCustomer; onHealth: () => void }) {
 	return (
-		<div className="flex items-center gap-3 py-2.5" data-cy={`postsale-customer-${customer.id}`}>
+		// Clicar na linha abre a atualização de saúde; o nome leva ao lead.
+		<div
+			className="flex items-center gap-3 py-2.5 cursor-pointer hover:bg-[var(--mui-palette-action-hover)] rounded px-1 -mx-1"
+			data-cy={`postsale-customer-${customer.id}`}
+			title="Clique para atualizar a saúde"
+			onClick={onHealth}
+			onKeyDown={(e) => e.key === "Enter" && onHealth()}
+		>
 			<UserAvatar user={customer.owner} size={28} />
 			<div className="min-w-0 flex-1">
-				<Link component={RouterLink} to={`/leads/${customer.id}`} variant="body2" fontWeight={600} underline="hover">
+				<Link
+					component={RouterLink}
+					to={`/leads/${customer.id}`}
+					variant="body2"
+					fontWeight={600}
+					underline="hover"
+					onClick={(e) => e.stopPropagation()}
+				>
 					{leadLabel(customer)}
 				</Link>
 				<Typography variant="caption" color="text.secondary" component="div" noWrap>
@@ -96,11 +110,6 @@ function CustomerRow({ customer, onHealth }: { customer: PostSaleCustomer; onHea
 				</Typography>
 			</div>
 			<HealthChip health={customer.health} />
-			<Tooltip title="Atualizar saúde">
-				<IconButton size="small" onClick={onHealth} aria-label="Atualizar saúde">
-					<HeartPulse size={16} strokeWidth={1.5} />
-				</IconButton>
-			</Tooltip>
 		</div>
 	);
 }
@@ -147,37 +156,10 @@ export function PostSalePage() {
 					<LoadingContent />
 				) : (
 					<div className="space-y-4">
-						<div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-							<KpiTile
-								label="Saudáveis"
-								info={HEALTH_META.HEALTHY.description}
-								value={String(overview.counts.HEALTHY)}
-								icon={<Smile size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Atenção"
-								info={HEALTH_META.ATTENTION.description}
-								value={String(overview.counts.ATTENTION)}
-								icon={<TriangleAlert size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Em risco"
-								info={HEALTH_META.AT_RISK.description}
-								value={String(overview.counts.AT_RISK)}
-								icon={<ShieldAlert size={16} strokeWidth={1.5} />}
-							/>
-							<KpiTile
-								label="Cancelamentos no mês"
-								info="Clientes marcados como Cancelou desde o dia 1º deste mês."
-								value={String(overview.counts.CHURNED)}
-								icon={<UserX size={16} strokeWidth={1.5} />}
-							/>
-						</div>
 						<div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
 							<div className="lg:col-span-7">
 								<Panel
 									title="Clientes por saúde"
-									subtitle="Atualize a saúde a cada contato com o cliente"
 									action={
 										<ToggleButtonGroup
 											exclusive
@@ -191,8 +173,9 @@ export function PostSalePage() {
 										>
 											<ToggleButton value="ALL">Todos</ToggleButton>
 											{HEALTH_ORDER.filter((h) => h !== "CHURNED").map((h) => (
-												<ToggleButton key={h} value={h}>
-													{HEALTH_META[h].label}
+												<ToggleButton key={h} value={h} sx={{ gap: 0.5 }}>
+													<HealthIcon health={h} />
+													{HEALTH_META[h].label}: {overview.counts[h]}
 												</ToggleButton>
 											))}
 										</ToggleButtonGroup>

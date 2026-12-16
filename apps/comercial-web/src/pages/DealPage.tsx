@@ -13,6 +13,7 @@ import {
 	SimpleSelect,
 	StatusChip,
 	TemperatureDot,
+	formatMonth,
 	fromMonthInput,
 	toMonthInput,
 	toNumber,
@@ -25,9 +26,9 @@ import {
 	TEMPERATURE_META,
 } from "@/features/deals/constants";
 import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
-import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
+import { usePersistentState } from "@/hooks/usePersistentState";
 import {
 	type DealInput,
 	useDeleteDealMutation,
@@ -51,6 +52,8 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import {
@@ -386,15 +389,17 @@ function CompanyCard({ deal }: { deal: DealDetail }) {
 	);
 }
 
+type SideTab = "summary" | "proposal" | "contract" | "company";
+
 export function DealPage() {
 	const { id } = useParams();
 	const navigate = useNavigate();
 	const notify = useNotify();
 	const { isManager } = useAuth();
-	const { ask } = useAskDialog();
 	const [restoreDeal] = useRestoreDealMutation();
 	const [winning, setWinning] = useState(false);
 	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+	const [sideTab, setSideTab] = usePersistentState<SideTab>("comercial.deal.side-tab", "summary");
 	const [editingClose, setEditingClose] = useState(false);
 	const { openDecline, openStandBy } = useDealDialogs();
 	const { data, isLoading, isError } = useGetDealQuery(Number(id));
@@ -403,7 +408,18 @@ export function DealPage() {
 	const deal = data?.data;
 
 	if (isLoading) return <LoadingContent />;
-	if (isError || !deal) return <EmptyState title="Negócio não encontrado" />;
+	if (isError || !deal)
+		return (
+			<EmptyState
+				title="Negócio não encontrado"
+				description="Ele pode ter sido arquivado. Gestores restauram em Negócios › Ver arquivados."
+				action={
+					<Button component={Link} to="/negocios" variant="outlined">
+						Ir para Negócios
+					</Button>
+				}
+			/>
+		);
 
 	const { requirements } = deal;
 	const win = () => setWinning(true);
@@ -448,6 +464,15 @@ export function DealPage() {
 									? ` · retomar em ${formatShortDate(deal.standByUntil)}`
 									: ""}
 							</Typography>
+							<Typography variant="body2" className="flex flex-wrap gap-x-3">
+								<span>
+									<b>{formatCurrency(toNumber(deal.amount))}</b>
+								</span>
+								<span>Responsável: {deal.owner?.name ?? "sem responsável"}</span>
+								{deal.expectedMonth && deal.status === "OPEN" && (
+									<span>Previsto para {formatMonth(deal.expectedMonth)}</span>
+								)}
+							</Typography>
 						</div>
 						<div className="flex flex-wrap gap-2">
 							{deal.status === "OPEN" ? (
@@ -491,19 +516,19 @@ export function DealPage() {
 										{isManager && (
 											<MenuItem
 												sx={{ color: "error.main" }}
-												onClick={() => {
+												onClick={async () => {
 													setMenuAnchor(null);
-													ask({
-														title: "Arquivar negócio?",
-														subtitle:
-															"Ele some do funil, das listas e dos painéis. Dá para restaurar em Negócios › Ver arquivados.",
-														confirmText: "Arquivar",
-														destructive: true,
-														onConfirm: async () => {
-															await remove(deal.id).unwrap();
-															navigate("/funil");
-														},
-													});
+													try {
+														await remove(deal.id).unwrap();
+														const id = deal.id;
+														notify.undoable(`${deal.company.name} arquivado`, async () => {
+															await restoreDeal(id).unwrap();
+															navigate(`/negocios/${id}`);
+														});
+														navigate("/funil");
+													} catch (err) {
+														notify.apiError(err);
+													}
 												}}
 											>
 												<ListItemIcon sx={{ color: "inherit" }}>
@@ -576,29 +601,53 @@ export function DealPage() {
 					<div className="lg:col-span-2">
 						<ActivityPanel deal={deal} />
 					</div>
-					<div className="space-y-4">
-						<HandoffCard deal={deal} />
-						<ValueCard deal={deal} />
-						<CadenceCard deal={deal} />
-						<WhatsAppOutreachCard
-							kind="deals"
-							id={deal.id}
-							dealId={deal.id}
-							research={deal.company.aiResearch}
-							researchAt={deal.company.aiResearchAt}
-							message={deal.aiMessage}
-							messageAt={deal.aiMessageAt}
-							contacts={deal.company.contacts}
-							defaultContactId={deal.contactId}
-						/>
-						<TrialCard deal={deal} />
-						<ProposalsCard deal={deal} />
-						<OriginCard deal={deal} />
-						<ContractCard deal={deal} />
-						<PlaybookCard deal={deal} />
-						<CompanyCard deal={deal} />
-						<InfoCard deal={deal} />
-						<DatesCard deal={deal} />
+					<div className="space-y-4 min-w-0">
+						<Tabs
+							value={sideTab}
+							onChange={(_e, v: SideTab) => setSideTab(v)}
+							variant="scrollable"
+							allowScrollButtonsMobile
+							sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36, px: 1.5 } }}
+						>
+							<Tab value="summary" label="Resumo" />
+							<Tab value="proposal" label={`Proposta${deal.proposals.length ? ` (${deal.proposals.length})` : ""}`} />
+							<Tab value="contract" label="Contrato" />
+							<Tab value="company" label="Empresa" />
+						</Tabs>
+						{sideTab === "summary" && (
+							<>
+								<HandoffCard deal={deal} />
+								<ValueCard deal={deal} />
+								<TrialCard deal={deal} />
+								<CadenceCard deal={deal} />
+								<InfoCard deal={deal} />
+								<DatesCard deal={deal} />
+							</>
+						)}
+						{sideTab === "proposal" && (
+							<>
+								<ProposalsCard deal={deal} />
+								<PlaybookCard deal={deal} />
+							</>
+						)}
+						{sideTab === "contract" && <ContractCard deal={deal} />}
+						{sideTab === "company" && (
+							<>
+								<CompanyCard deal={deal} />
+								<WhatsAppOutreachCard
+									kind="deals"
+									id={deal.id}
+									dealId={deal.id}
+									research={deal.company.aiResearch}
+									researchAt={deal.company.aiResearchAt}
+									message={deal.aiMessage}
+									messageAt={deal.aiMessageAt}
+									contacts={deal.company.contacts}
+									defaultContactId={deal.contactId}
+								/>
+								<OriginCard deal={deal} />
+							</>
+						)}
 					</div>
 				</div>
 			}

@@ -19,7 +19,19 @@ type Measure = "amount" | "count";
  * com a opção de ver acumulado. Cartões com realizado, meta, % e gap do ano mais recente escolhido (até hoje).
  * Respeita o serviço filtrado na página.
  */
-export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; serviceName?: string }) {
+export function GoalVsActual({
+	serviceId,
+	serviceName,
+	forecast,
+	hideSummary,
+}: {
+	serviceId?: number;
+	serviceName?: string;
+	/** Previsão ponderada por mês ("2026-07"); vira uma série a mais nos meses que ainda não acabaram. */
+	forecast?: { month: string; forecast: number }[];
+	/** Esconde os 4 indicadores quando a página já mostra os mesmos números no topo. */
+	hideSummary?: boolean;
+}) {
 	const thisYear = new Date().getFullYear();
 	const options = [thisYear - 4, thisYear - 3, thisYear - 2, thisYear - 1, thisYear];
 	const [years, setYears] = usePersistentState<number[]>("comercial.goals.years", [thisYear - 1, thisYear]);
@@ -37,10 +49,17 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 	const accumulate = (values: number[]) =>
 		cumulative ? values.map((_, i) => values.slice(0, i + 1).reduce((a, b) => a + b, 0)) : values;
 
-	const series = rows.flatMap((r) => [
-		{ key: `won-${r.year}`, label: `Realizado ${r.year}` },
-		...(showGoal ? [{ key: `goal-${r.year}`, label: `Meta ${r.year}` }] : []),
-	]);
+	const currentMonth = new Date().getMonth() + 1;
+	const forecastOf = (i: number) =>
+		forecast?.find((f) => f.month === `${thisYear}-${String(i + 1).padStart(2, "0")}`)?.forecast ?? 0;
+	const withForecast = !!forecast?.length && money && !cumulative && selected.includes(thisYear);
+	const series = [
+		...rows.flatMap((r) => [
+			{ key: `won-${r.year}`, label: `Realizado ${r.year}` },
+			...(showGoal ? [{ key: `goal-${r.year}`, label: `Meta ${r.year}` }] : []),
+		]),
+		...(withForecast ? [{ key: "forecast", label: `Previsão ${thisYear}` }] : []),
+	];
 	const perYear = rows.map((r) => ({
 		year: r.year,
 		won: accumulate(r.months.map(won)),
@@ -51,12 +70,13 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 		label,
 		value: 0,
 		count: 0,
-		series: Object.fromEntries(
-			perYear.flatMap((y) => [
+		series: Object.fromEntries([
+			...perYear.flatMap((y) => [
 				[`won-${y.year}`, { value: y.won[i], count: 0 }],
 				...(showGoal ? [[`goal-${y.year}`, { value: y.goal[i], count: 0 }]] : []),
 			]),
-		),
+			...(withForecast ? [["forecast", { value: i + 1 >= currentMonth ? forecastOf(i) : 0, count: 0 }]] : []),
+		]),
 	}));
 
 	// Cartões: ano mais recente escolhido, até o mês atual quando for o ano corrente
@@ -73,7 +93,7 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 
 	return (
 		<Panel
-			title={`Meta x realizado${serviceName ? `: ${serviceName}` : ""}`}
+			title={`${withForecast ? "Meta, realizado e previsão" : "Meta x realizado"}${serviceName ? `: ${serviceName}` : ""}`}
 			action={
 				<div className="flex items-center gap-2 flex-wrap">
 					<TextField
@@ -117,7 +137,7 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 					label={<Typography variant="body2">Mostrar meta</Typography>}
 				/>
 			</div>
-			{latest && (
+			{latest && !hideSummary && (
 				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 					<Kpi
 						label={`Realizado ${latest.year}${upTo < 12 ? " até hoje" : ""}`}

@@ -1,7 +1,7 @@
 import { LoadingContent } from "@/components/feedback/LoadingContent";
 import { PageHeader, PageSimple, PageTitle } from "@/components/layout/Page";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
+import { ChartTypeSelect } from "@/features/charts/ChartTypePicker";
 import { DrillDialog, ViewChart, describeView, useExportRecords } from "@/features/charts/ViewPanel";
 import {
 	DATE_LABELS,
@@ -390,7 +390,7 @@ export function ViewsPage() {
 										)}
 									</div>
 									<div className="flex items-center gap-1 flex-wrap">
-										<ChartTypePicker value={config.chart} onChange={(chart) => set({ chart })} />
+										<ChartTypeSelect value={config.chart} onChange={(chart) => set({ chart })} />
 										{result && (
 											<ExportMenu
 												chartRef={chartRef}

@@ -254,7 +254,7 @@ export function HandoffCard({ deal }: { deal: DealDetail }) {
 		<Paper variant="outlined" className="p-4 space-y-3 min-w-0">
 			<div className="flex items-center justify-between gap-2 flex-wrap">
 				<Typography variant="subtitle2" className="font-bold">
-					Handoff para a operação
+					Passagem para a operação
 				</Typography>
 				{h && <Chip size="small" color={SCOPE_COLOR[h.scopeStatus]} label={SCOPE_STATUS_LABELS[h.scopeStatus]} />}
 			</div>
