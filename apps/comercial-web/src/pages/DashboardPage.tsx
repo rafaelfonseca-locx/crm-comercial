@@ -23,7 +23,7 @@ import {
 	RevenueRealizedCard,
 	SlaCard,
 } from "@/features/dashboard/insights";
-import { FunnelCard, PipelineStagesCard, StalledCard } from "@/features/dashboard/manager";
+import { FunnelCard, StalledCard } from "@/features/dashboard/manager";
 import { MonthPicker, PeriodPicker, periodLabel, recentMonths } from "@/features/dashboard/period";
 import { BarList, DealLink, Drill, SimpleList } from "@/features/dashboard/ui";
 import { formatMonth } from "@/features/deals/components";
@@ -50,7 +50,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -233,6 +233,7 @@ function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number
 
 function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.dashboard.period", "90");
+	const [analysis, setAnalysis] = usePersistentState("comercial.dashboard.manager-analysis", false);
 	const { data, isLoading } = useGetManagerDashboardQuery({ period, ownerId, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
@@ -272,7 +273,7 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 					hint={`${d.cohort.declined} negócio(s)`}
 				/>
 				<Kpi
-					label="Pipeline em andamento hoje"
+					label="Em andamento hoje"
 					value={<Drill to={{ status: "OPEN", ownerId, label: "Em andamento" }}>{formatCurrency(pipeline)}</Drill>}
 					info="Valor dos negócios em andamento hoje. Em vermelho, a parte parada além do prazo da etapa."
 					delta={<StalledHint amount={stalledAmount} />}
@@ -280,54 +281,54 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				/>
 			</div>
 
-			<Group title="1. Funil por etapa: conversão e tempo médio">
-				<FunnelCard conversion={d.conversion} avgDays={d.avgDaysInStage} label={label} />
-				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-					<PipelineStagesCard stages={d.funnel} ownerId={ownerId} />
-					<StalledCard stalled={d.stalled} stages={d.funnel} ownerId={ownerId} />
+			<FunnelCard
+				conversion={d.conversion}
+				avgDays={d.avgDaysInStage}
+				label={label}
+				stages={d.funnel}
+				ownerId={ownerId}
+			/>
+			<StalledCard stalled={d.stalled} stages={d.funnel} ownerId={ownerId} />
+			<EffortCard data={d} label={label} />
+
+			<div>
+				<Button
+					variant="text"
+					onClick={() => setAnalysis(!analysis)}
+					endIcon={<ChevronDown size={16} className={analysis ? "rotate-180" : undefined} />}
+					aria-expanded={analysis}
+				>
+					{analysis ? "Esconder análise" : "Ver análise: previsão, perdas, origem, reuniões e prazos"}
+				</Button>
+			</div>
+			{analysis && (
+				<div className="flex flex-col gap-8">
+					<ForecastCard ownerId={ownerId} serviceId={serviceId} />
+					<Group title="Perdas">
+						<LossesCard period={period} label={label} serviceId={serviceId} />
+						{d.objections.length > 0 && (
+							<Panel title="Objeções mais ouvidas">
+								<BarList
+									items={d.objections}
+									keyOf={(o) => o.label}
+									label={(o) => o.label}
+									value={(o) => o.count}
+									text={(o) => (
+										<>
+											<b>{o.count}x</b> <span className="opacity-70 text-xs">· {o.resolved} contornada(s)</span>
+										</>
+									)}
+									empty="Nenhuma objeção registrada no período"
+								/>
+							</Panel>
+						)}
+					</Group>
+					<ChannelConversionCard data={d} label={label} />
+					<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
+					<SlaCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
+					<HygieneCard ownerId={ownerId} serviceId={serviceId} />
 				</div>
-			</Group>
-
-			<Group title="2. Esforço: reuniões e propostas por vendedor">
-				<EffortCard data={d} label={label} />
-				<MeetingsCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
-			</Group>
-
-			<Group title="3. Previsão ponderada por etapa">
-				<ForecastCard ownerId={ownerId} serviceId={serviceId} />
-			</Group>
-
-			<Group title="4. Motivos de perda">
-				<LossesCard period={period} label={label} serviceId={serviceId} />
-				{d.objections.length > 0 && (
-					<Panel title="Objeções mais ouvidas">
-						<BarList
-							items={d.objections}
-							keyOf={(o) => o.label}
-							label={(o) => o.label}
-							value={(o) => o.count}
-							text={(o) => (
-								<>
-									<b>{o.count}x</b> <span className="opacity-70 text-xs">· {o.resolved} contornada(s)</span>
-								</>
-							)}
-							empty="Nenhuma objeção registrada no período"
-						/>
-					</Panel>
-				)}
-			</Group>
-
-			<Group title="5. Origem dos leads e conversão por canal">
-				<ChannelConversionCard data={d} label={label} />
-			</Group>
-
-			<Group title="6. Dados incompletos">
-				<HygieneCard ownerId={ownerId} serviceId={serviceId} />
-			</Group>
-
-			<Group title="7. Tempo de resposta ao lead e até a primeira reunião">
-				<SlaCard period={period} label={label} ownerId={ownerId} serviceId={serviceId} />
-			</Group>
+			)}
 		</div>
 	);
 }

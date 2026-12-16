@@ -13,7 +13,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { AlertTriangle, Clock, TrendingDown } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { DEAL_COLUMNS, dealRow } from "./ui";
 
 /** Cores de estado (com rótulo escrito ao lado, nunca só a cor). */
@@ -37,85 +37,6 @@ const stageLink = (stage: DealStage, ownerId?: string) => {
 };
 
 /**
- * Pipeline em andamento por etapa: uma barra por etapa, com a parte parada além do prazo em vermelho.
- * O tooltip traz quantidade, valor, quantidade parada e valor parado; clicar abre os negócios da etapa.
- */
-export function PipelineStagesCard({
-	stages,
-	ownerId,
-	title = "Pipeline em andamento por etapa",
-}: {
-	stages: StageMoney[];
-	ownerId?: string;
-	title?: string;
-}) {
-	const tone = useTone();
-	const [measure, setMeasure] = usePersistentState<"amount" | "count">("comercial.dashboard.pipelineMeasure", "amount");
-	const val = (s: StageMoney) => (measure === "amount" ? s.amount : s.count);
-	const stalledVal = (s: StageMoney) => (measure === "amount" ? s.stalledAmount : s.stalledCount);
-	const fmt = (v: number) => (measure === "amount" ? formatCompactCurrency(v) : String(v));
-	const navigate = useNavigate();
-	const total = stages.reduce((a, s) => a + s.amount, 0);
-	const totalCount = stages.reduce((a, s) => a + s.count, 0);
-	const stalled = stages.reduce((a, s) => a + s.stalledAmount, 0);
-	return (
-		<Panel
-			title={title}
-			info="Negócios em andamento por etapa. Em vermelho, a parte parada além do prazo da etapa. Clique numa barra para abrir os negócios da etapa."
-			exportRows={() => ({
-				columns: [
-					{ key: "stage", label: "Etapa" },
-					{ key: "count", label: "Negócios", type: "number" },
-					{ key: "amount", label: "Valor", type: "currency" },
-					{ key: "stalledCount", label: "Parados", type: "number" },
-					{ key: "stalledAmount", label: "Valor parado", type: "currency" },
-				],
-				rows: stages.map((s) => ({ ...s, stage: STAGE_META[s.stage].label })),
-			})}
-			action={
-				<ToggleButtonGroup
-					size="small"
-					exclusive
-					value={measure}
-					onChange={(_e, v) => v && setMeasure(v)}
-					aria-label="Medida"
-				>
-					<ToggleButton value="amount">R$</ToggleButton>
-					<ToggleButton value="count">Qtd.</ToggleButton>
-				</ToggleButtonGroup>
-			}
-		>
-			<div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-				<span>
-					<span className="text-2xl font-bold">{formatCurrency(total)}</span>{" "}
-					<span className="text-sm opacity-70">em {totalCount} negócio(s)</span>
-				</span>
-				{stalled > 0 && (
-					<span className="text-sm">
-						<b style={{ color: tone.bad }}>{formatCompactCurrency(stalled)}</b> parado
-						{total > 0 && <span className="opacity-70"> ({formatPercent(stalled / total)})</span>}
-					</span>
-				)}
-			</div>
-			<StackedBars
-				rows={stages.map((s) => ({
-					key: s.stage,
-					label: STAGE_META[s.stage].label,
-					values: { onTime: val(s) - stalledVal(s), stalled: stalledVal(s) },
-				}))}
-				parts={[
-					{ key: "onTime", label: "No prazo", color: tone.ok },
-					{ key: "stalled", label: "Parado além do prazo", color: tone.bad },
-				]}
-				format={measure === "amount" ? formatCurrency : (v) => `${v} negócio(s)`}
-				formatAxis={fmt}
-				onSelect={(stage) => navigate(stageLink(stage as DealStage, ownerId))}
-			/>
-		</Panel>
-	);
-}
-
-/**
  * Funil e onde trava, num cartão só: quantos chegam a cada etapa, quantos passam para a próxima e quanto
  * tempo ficam nela. A maior perda e a etapa mais lenta ganham destaque.
  */
@@ -123,10 +44,15 @@ export function FunnelCard({
 	conversion,
 	avgDays,
 	label,
+	stages,
+	ownerId,
 }: {
 	conversion: ManagerDashboard["conversion"];
 	avgDays: ManagerDashboard["avgDaysInStage"];
 	label: string;
+	/** Em andamento hoje por etapa: vira a última coluna, com a parte parada em vermelho. */
+	stages?: StageMoney[];
+	ownerId?: string;
 }) {
 	const tone = useTone();
 	const last = conversion[conversion.length - 1];
@@ -152,9 +78,9 @@ export function FunnelCard({
 	const maxDays = Math.max(1, ...rows.map((r) => r.days ?? 0));
 	return (
 		<Panel
-			title={`Funil e onde o negócio trava (criados ${label})`}
+			title={`Onde o negócio trava (criados ${label})`}
 			info={
-				'"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Dias na etapa: média dos negócios criados no período. Em destaque, a maior perda e a etapa mais lenta.'
+				'"Passam adiante" é a parte dos que chegaram à etapa que seguiu para a próxima. Dias na etapa: média dos negócios criados no período. "Em andamento hoje" vale para todos os negócios abertos, de qualquer data.'
 			}
 			exportRows={() => ({
 				columns: [
@@ -163,9 +89,21 @@ export function FunnelCard({
 					{ key: "fromStart", label: "Do total que entrou", type: "percent" },
 					{ key: "rate", label: "Passam para a próxima", type: "percent" },
 					{ key: "days", label: "Dias na etapa (média)", type: "number" },
+					{ key: "openCount", label: "Em andamento hoje", type: "number" },
+					{ key: "openAmount", label: "Valor em andamento", type: "currency" },
+					{ key: "stalledCount", label: "Parados", type: "number" },
 				],
 				rows: [
-					...rows.map((r) => ({ ...r, fromStart: first ? r.reached / first : null })),
+					...rows.map((r) => {
+						const s = stages?.find((x) => x.stage === r.key);
+						return {
+							...r,
+							fromStart: first ? r.reached / first : null,
+							openCount: s?.count ?? null,
+							openAmount: s?.amount ?? null,
+							stalledCount: s?.stalledCount ?? null,
+						};
+					}),
 					{ label: "Ganho", reached: won, fromStart: first ? won / first : null, rate: null, days: null },
 				],
 			})}
@@ -192,11 +130,18 @@ export function FunnelCard({
 						)}
 					</div>
 					<div className="overflow-x-auto">
-						<div className="grid grid-cols-[8.5rem_minmax(12rem,1fr)_7.5rem_minmax(8rem,12rem)] gap-x-4 items-center text-sm min-w-[560px]">
+						<div
+							className={`grid gap-x-4 items-center text-sm ${
+								stages
+									? "grid-cols-[8.5rem_minmax(12rem,1fr)_7.5rem_minmax(8rem,12rem)_minmax(7rem,10rem)] min-w-[720px]"
+									: "grid-cols-[8.5rem_minmax(12rem,1fr)_7.5rem_minmax(8rem,12rem)] min-w-[560px]"
+							}`}
+						>
 							<span className="text-xs opacity-60 pb-1">Etapa</span>
 							<span className="text-xs opacity-60 pb-1 text-center">Chegaram</span>
 							<span className="text-xs opacity-60 pb-1 text-center">Passam adiante</span>
 							<span className="text-xs opacity-60 pb-1">Dias na etapa (média)</span>
+							{stages && <span className="text-xs opacity-60 pb-1 text-right">Em andamento hoje</span>}
 							{[...rows, { key: "WON", label: "Ganho", reached: won, rate: null, nextLabel: "", days: null }].map(
 								(r) => {
 									const isWorst = worst?.key === r.key;
@@ -247,6 +192,7 @@ export function FunnelCard({
 													</>
 												)}
 											</div>
+											{stages && <OpenStageCell stage={stages.find((x) => x.stage === r.key)} ownerId={ownerId} />}
 										</div>
 									);
 								},
@@ -256,6 +202,21 @@ export function FunnelCard({
 				</>
 			)}
 		</Panel>
+	);
+}
+
+function OpenStageCell({ stage, ownerId }: { stage?: StageMoney; ownerId?: string }) {
+	const tone = useTone();
+	if (!stage) return <span />;
+	return (
+		<Link to={stageLink(stage.stage, ownerId)} className="text-right tabular-nums hover:underline leading-tight">
+			<b>{stage.count}</b> · {formatCompactCurrency(stage.amount)}
+			{stage.stalledCount > 0 && (
+				<span className="block text-xs" style={{ color: tone.bad }}>
+					{stage.stalledCount} parado(s)
+				</span>
+			)}
+		</Link>
 	);
 }
 

@@ -95,6 +95,8 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 			proposals: a.proposalsSent ?? 0,
 			accepted: a.proposalsAccepted ?? 0,
 			contacts: a.calls + a.followUps,
+			openDeals: a.openDeals,
+			overdue: a.overdue,
 		};
 	});
 	for (const m of data.meetingsByUser)
@@ -108,14 +110,18 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 				proposals: 0,
 				accepted: 0,
 				contacts: 0,
+				openDeals: 0,
+				overdue: 0,
 			});
 	rows.sort((a, b) => b.held - a.held || b.proposals - a.proposals);
 	return (
 		<Panel
-			title={`Esforço por vendedor ${label}`}
+			title={`Time ${label}`}
 			exportRows={() => ({
 				columns: [
 					{ key: "name", label: "Vendedor" },
+					{ key: "openDeals", label: "Negócios em andamento", type: "number" },
+					{ key: "overdue", label: "Tarefas atrasadas", type: "number" },
 					{ key: "scheduled", label: "Reuniões agendadas", type: "number" },
 					{ key: "held", label: "Realizadas", type: "number" },
 					{ key: "noShow", label: "Não compareceu", type: "number" },
@@ -131,10 +137,12 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 				<EmptyState compact title="Nenhuma atividade no período" />
 			) : (
 				<div className="overflow-x-auto">
-					<table className="w-full text-sm min-w-[560px]">
+					<table className="w-full text-sm min-w-[720px]">
 						<thead>
 							<tr className="text-xs opacity-70 text-right">
 								<th className="text-left py-1 font-normal">Vendedor</th>
+								<th className="py-1 font-normal">Em andamento</th>
+								<th className="py-1 font-normal">Atrasadas</th>
 								<th className="py-1 font-normal">Agendadas</th>
 								<th className="py-1 font-normal">
 									<Key color={tone.good}>Realizadas</Key>
@@ -155,6 +163,8 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 											{r.user.name}
 										</span>
 									</td>
+									<td>{r.openDeals}</td>
+									<td style={r.overdue ? { color: tone.bad, fontWeight: 700 } : undefined}>{r.overdue}</td>
 									<td>{r.scheduled}</td>
 									<td>
 										<b>{r.held}</b>
