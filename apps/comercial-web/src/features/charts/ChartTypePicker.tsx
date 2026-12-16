@@ -1,4 +1,8 @@
 import type { ViewChart } from "@/store/api/types";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
@@ -30,6 +34,49 @@ export const CHART_OPTIONS: { value: ViewChart; label: string; icon: ReactNode; 
 	{ value: "heatmap", label: "Mapa de calor", icon: <Grid3x3 size={16} />, hint: "Cruzamento de duas dimensões" },
 	{ value: "table", label: "Tabela", icon: <Table2 size={16} />, hint: "Números exatos" },
 ];
+
+/** Tipo de gráfico pelo nome, com ícone e para que serve: usado no montador de visões. */
+export function ChartTypeSelect({
+	value,
+	onChange,
+	options,
+}: {
+	value: ViewChart;
+	onChange: (chart: ViewChart) => void;
+	options?: ViewChart[];
+}) {
+	const list = options ? CHART_OPTIONS.filter((o) => options.includes(o.value)) : CHART_OPTIONS;
+	return (
+		<TextField
+			select
+			size="small"
+			label="Tipo de gráfico"
+			value={value}
+			onChange={(e) => onChange(e.target.value as ViewChart)}
+			sx={{ minWidth: 200 }}
+			slotProps={{
+				select: {
+					renderValue: (v) => {
+						const o = CHART_OPTIONS.find((c) => c.value === v);
+						return (
+							<span className="inline-flex items-center gap-2">
+								{o?.icon}
+								{o?.label}
+							</span>
+						);
+					},
+				},
+			}}
+		>
+			{list.map((o) => (
+				<MenuItem key={o.value} value={o.value}>
+					<ListItemIcon>{o.icon}</ListItemIcon>
+					<ListItemText primary={o.label} secondary={o.hint} />
+				</MenuItem>
+			))}
+		</TextField>
+	);
+}
 
 /** Escolha do tipo de visualização em ícones (com o nome no tooltip). */
 export function ChartTypePicker({
