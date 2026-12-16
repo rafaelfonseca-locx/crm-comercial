@@ -247,9 +247,9 @@ export function Section({
  */
 export function Group({ title, info, children }: { title: ReactNode; info?: ReactNode; children: ReactNode }) {
 	return (
-		<section className="flex flex-col gap-3">
-			<div className="flex items-center gap-1.5 border-b border-gray-500/20 pb-1">
-				<Typography variant="h6" className="font-bold">
+		<section className="flex flex-col gap-3 pt-2">
+			<div className="flex items-center gap-1.5">
+				<Typography variant="subtitle1" component="h2" className="font-bold">
 					{title}
 				</Typography>
 				{info && <InfoTip title={info} />}
