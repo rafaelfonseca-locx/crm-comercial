@@ -418,6 +418,7 @@ function CascadeCard({ serviceId }: { serviceId?: number }) {
 function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceName?: string }) {
 	const [year, setYear] = useState(new Date().getFullYear());
 	const [month, setMonth] = useState<string>("");
+	const [analysis, setAnalysis] = usePersistentState("comercial.dashboard.director-analysis", false);
 	const { data, isLoading } = useGetDirectorDashboardQuery({
 		year,
 		month: month.startsWith(`${year}-`) ? month : undefined,
@@ -456,10 +457,10 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 				</div>
 			</div>
 
-			<Group title="1. Receita realizada x meta e previsão de 3, 6 e 12 meses">
+			<div className="flex flex-col gap-4">
 				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 					<Kpi
-						label={`Ganho em ${d.year} (R$)`}
+						label={`Ganho em ${d.year}`}
 						value={formatCurrency(d.totals.wonYear)}
 						progress={{ value: d.totals.wonYear, goal: d.totals.goalYear }}
 						delta={
@@ -473,7 +474,7 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 						hint={d.totals.goalYear > 0 ? `meta ${formatCompactCurrency(d.totals.goalYear)}` : undefined}
 					/>
 					<Kpi
-						label={`Ganho em ${formatMonth(d.month)} (R$)`}
+						label={`Ganho em ${formatMonth(d.month)}`}
 						value={formatCurrency(d.totals.wonMonth)}
 						progress={{ value: d.totals.wonMonth, goal: d.totals.goalMonth }}
 						delta={
@@ -501,48 +502,44 @@ function DirectorView({ serviceId, serviceName }: { serviceId?: number; serviceN
 						}
 					/>
 					<Kpi
-						label="Pipeline em andamento"
+						label="Em andamento"
 						value={formatCurrency(d.totals.pipeline)}
 						hint={`Ponderado ${formatCurrency(d.totals.weightedPipeline)}`}
 					/>
 				</div>
-				<RevenueRealizedCard serviceId={serviceId} />
-				<GoalVsActual serviceId={serviceId} serviceName={serviceName} />
-				<ForecastCard serviceId={serviceId} title="Previsão de 3, 6 e 12 meses por tipo de receita" />
-			</Group>
-
-			<Group title="2. Cobertura de pipeline">
-				<CoverageCard serviceId={serviceId} />
-				<CascadeCard serviceId={serviceId} />
-			</Group>
-
-			<Group title="3. Taxa de ganho, ticket médio e ciclo de venda por produto e segmento">
-				<ClientsSection serviceId={serviceId} />
-				<LeadTimeCard serviceId={serviceId} />
-			</Group>
-
-			<Group
-				title="4. Eficiência de aquisição: custo por canal, CAC e payback"
-				info="Para produtos novos: investimento acumulado x receita gerada x quanto falta vender para se pagar."
-			>
-				<AcquisitionCard />
-			</Group>
-
-			<Group title="5. Margem prevista x realizada e entrega do que foi vendido">
-				<HandoffStatsCard serviceId={serviceId} />
-			</Group>
-
-			<Group title="6. Concentração de receita e retenção/expansão da base">
-				<ConcentrationCard serviceId={serviceId} />
-			</Group>
-
-			<Group title="7. Visão por produto para a decisão de portfólio">
+				<GoalVsActual serviceId={serviceId} serviceName={serviceName} forecast={d.months} hideSummary />
 				<PortfolioCard serviceId={serviceId} />
-			</Group>
+			</div>
 
-			<Group title="8. Reuniões">
-				<MeetingsCard period={`year:${d.year}`} label={`em ${d.year}`} serviceId={serviceId} />
-			</Group>
+			<div>
+				<Button
+					variant="text"
+					onClick={() => setAnalysis(!analysis)}
+					endIcon={<ChevronDown size={16} className={analysis ? "rotate-180" : undefined} />}
+					aria-expanded={analysis}
+				>
+					{analysis ? "Esconder análise" : "Ver análise: previsão, cobertura, ciclo, aquisição e concentração"}
+				</Button>
+			</div>
+			{analysis && (
+				<div className="flex flex-col gap-8">
+					<Group title="Receita e previsão">
+						<RevenueRealizedCard serviceId={serviceId} />
+						<ForecastCard serviceId={serviceId} title="Previsão de 3, 6 e 12 meses por tipo de receita" />
+					</Group>
+					<Group title="Cobertura do pipeline">
+						<CoverageCard serviceId={serviceId} />
+						<CascadeCard serviceId={serviceId} />
+					</Group>
+					<Group title="Taxa de ganho, ticket e ciclo de venda">
+						<ClientsSection serviceId={serviceId} />
+						<LeadTimeCard serviceId={serviceId} />
+					</Group>
+					<AcquisitionCard />
+					<HandoffStatsCard serviceId={serviceId} />
+					<ConcentrationCard serviceId={serviceId} />
+				</div>
+			)}
 		</div>
 	);
 }
