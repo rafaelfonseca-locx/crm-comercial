@@ -12,7 +12,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { AlertTriangle, Clock, TrendingDown } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { DEAL_COLUMNS, dealRow } from "./ui";
 
@@ -397,6 +397,103 @@ export function ActivityCard({ rows, label }: { rows: ManagerDashboard["activiti
 						</div>
 					)}
 				</>
+			)}
+		</Panel>
+	);
+}
+
+/**
+ * Gestor: "onde eu atuo esta semana?". Até 4 frases curtas, da mais grave para a menos grave,
+ * montadas com o que o painel já carrega. Sem alerta, uma linha dizendo que está tudo em dia.
+ */
+export function ManagerAlerts({ data, label }: { data: ManagerDashboard; label: string }) {
+	const tone = useTone();
+	const alerts: { key: string; text: ReactNode; to?: string }[] = [];
+	const stalledAmount = data.funnel.reduce((a, s) => a + s.stalledAmount, 0);
+	const stalledCount = data.funnel.reduce((a, s) => a + s.stalledCount, 0);
+	if (stalledCount > 0)
+		alerts.push({
+			key: "stalled",
+			text: (
+				<>
+					<b>{stalledCount}</b> negócio(s) parado(s) além do prazo da etapa, somando{" "}
+					<b>{formatCurrency(stalledAmount)}</b>.
+				</>
+			),
+		});
+	const late = [...data.activitiesByUser].filter((a) => a.overdue > 0).sort((a, b) => b.overdue - a.overdue);
+	if (late.length)
+		alerts.push({
+			key: "overdue",
+			text: (
+				<>
+					Tarefas atrasadas:{" "}
+					{late.slice(0, 3).map((a, i) => (
+						<span key={a.user.id}>
+							{i > 0 && ", "}
+							{a.user.name.split(" ")[0]} (<b>{a.overdue}</b>)
+						</span>
+					))}
+					{late.length > 3 && ` e mais ${late.length - 3}`}.
+				</>
+			),
+		});
+	const worst = data.conversion
+		.map((c, i) => ({ c, next: data.conversion[i + 1] }))
+		.filter((x) => x.c.rate !== null && x.c.reached >= 3)
+		.sort((a, b) => (a.c.rate ?? 1) - (b.c.rate ?? 1))[0];
+	if (worst && (worst.c.rate ?? 1) < 0.5)
+		alerts.push({
+			key: "conversion",
+			text: (
+				<>
+					Só <b>{formatPercent(worst.c.rate ?? 0)}</b> dos negócios passam de {STAGE_META[worst.c.stage].label} para{" "}
+					{worst.next ? STAGE_META[worst.next.stage].label : "Ganho"} ({label}).
+				</>
+			),
+		});
+	const withoutMeetings = data.activitiesByUser.filter(
+		(a) => a.openDeals > 0 && !data.meetingsByUser.some((m) => m.user.id === a.user.id && m.held > 0),
+	);
+	if (withoutMeetings.length)
+		alerts.push({
+			key: "meetings",
+			text: (
+				<>
+					Sem reunião realizada {label}: {withoutMeetings.map((a) => a.user.name.split(" ")[0]).join(", ")}.
+				</>
+			),
+		});
+	const contracts = data.contractsPending.filter((c) => c.daysInStage > 10);
+	if (contracts.length)
+		alerts.push({
+			key: "contracts",
+			to: "/contratos",
+			text: (
+				<>
+					<b>{contracts.length}</b> contrato(s) na mesma etapa há mais de 10 dias.
+				</>
+			),
+		});
+	return (
+		<Panel title="Onde atuar esta semana">
+			{alerts.length === 0 ? (
+				<Typography variant="body2">Nada fora do prazo. O time está em dia.</Typography>
+			) : (
+				<ul className="flex flex-col gap-2 text-sm">
+					{alerts.slice(0, 4).map((a) => (
+						<li key={a.key} className="flex items-start gap-2">
+							<AlertTriangle size={15} className="mt-0.5 shrink-0" style={{ color: tone.warn }} aria-hidden />
+							{a.to ? (
+								<Link to={a.to} className="hover:underline">
+									{a.text}
+								</Link>
+							) : (
+								<span>{a.text}</span>
+							)}
+						</li>
+					))}
+				</ul>
 			)}
 		</Panel>
 	);

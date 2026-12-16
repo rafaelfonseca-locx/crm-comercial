@@ -23,7 +23,7 @@ import {
 	RevenueRealizedCard,
 	SlaCard,
 } from "@/features/dashboard/insights";
-import { FunnelCard, StalledCard } from "@/features/dashboard/manager";
+import { FunnelCard, ManagerAlerts, StalledCard } from "@/features/dashboard/manager";
 import { MonthPicker, PeriodPicker, periodLabel, recentMonths } from "@/features/dashboard/period";
 import { BarList, DealLink, Drill, SimpleList } from "@/features/dashboard/ui";
 import { formatMonth } from "@/features/deals/components";
@@ -249,6 +249,7 @@ function ManagerView({ ownerId, serviceId }: { ownerId?: string; serviceId?: num
 				</Typography>
 				<PeriodPicker value={period} onChange={setPeriod} />
 			</div>
+			<ManagerAlerts data={d} label={label} />
 			<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 				<Kpi
 					label="Negócios criados"
