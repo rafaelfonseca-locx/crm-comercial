@@ -25,7 +25,7 @@ import {
 } from "@/features/dashboard/insights";
 import { FunnelCard, PipelineStagesCard, StalledCard } from "@/features/dashboard/manager";
 import { MonthPicker, PeriodPicker, periodLabel, recentMonths } from "@/features/dashboard/period";
-import { BarList, DEAL_COLUMNS, DealLink, Drill, SimpleList, dealRow } from "@/features/dashboard/ui";
+import { BarList, DealLink, Drill, SimpleList } from "@/features/dashboard/ui";
 import { formatMonth } from "@/features/deals/components";
 import { STAGE_META } from "@/features/deals/constants";
 import { useAuth } from "@/hooks/useAuth";
@@ -58,215 +58,173 @@ type View = "seller" | "manager" | "director" | "custom";
 
 // ---------------------------------------------------------------- Vendedor: ferramenta de trabalho
 
+type SellerAction = {
+	key: string;
+	kind: string;
+	deal: { id: number; company: { name: string }; service: { name: string } };
+	detail: string;
+	when: string;
+	late: boolean;
+	href?: string;
+};
+
+/**
+ * Vendedor: uma pergunta, "o que eu faço agora?". Uma lista única de ações por urgência
+ * (atrasados, reuniões e tarefas de hoje, parados, sem próximo passo) e a meta do mês numa linha.
+ */
 function SellerView({ userId, serviceId }: { userId?: string; serviceId?: number }) {
-	const { user } = useAuth();
 	const [month, setMonth] = useState(recentMonths(1)[0]);
 	const { data, isLoading } = useGetSellerDashboardQuery({ userId, month, serviceId });
 	const d = data?.data;
 	if (isLoading || !d) return <LoadingContent />;
-	const ownerId = userId ?? user?.id;
-	const stalledAmount = d.byStage.reduce((a, s) => a + s.stalledAmount, 0);
-	const followUps = [...d.tasks.overdue, ...d.tasks.today];
+	const now = new Date();
+	const actions: SellerAction[] = [
+		...d.tasks.overdue.map((t) => ({
+			key: `t${t.id}`,
+			kind: "Atrasado",
+			deal: t.deal,
+			detail: t.title ?? "Tarefa",
+			when: t.dueAt ? `venceu ${formatShortDate(t.dueAt)}` : "",
+			late: true,
+		})),
+		...d.meetingsToday
+			.filter((m) => !m.completedAt && !m.noShow)
+			.map((m) => ({
+				key: `m${m.id}`,
+				kind: "Reunião hoje",
+				deal: m.deal,
+				detail: m.title ?? "Reunião",
+				when: formatTime(m.dueAt),
+				late: false,
+				href: m.meetingUrl ?? undefined,
+			})),
+		...d.tasks.today
+			.filter((t) => !t.dueAt || new Date(t.dueAt) >= now)
+			.map((t) => ({
+				key: `t${t.id}`,
+				kind: "Para hoje",
+				deal: t.deal,
+				detail: t.title ?? "Tarefa",
+				when: t.dueAt ? formatTime(t.dueAt) : "hoje",
+				late: false,
+			})),
+		...d.proposalsExpiring.map((p) => ({
+			key: `p${p.id}`,
+			kind: "Proposta vencendo",
+			deal: { id: p.dealId, ...p.deal },
+			detail: `Proposta v${p.version} vence em ${formatShortDate(p.validUntil)}`,
+			when: "",
+			late: false,
+		})),
+		...d.stalled.map((deal) => ({
+			key: `s${deal.id}`,
+			kind: "Parado",
+			deal,
+			detail: `${deal.daysInStage} dias em ${STAGE_META[deal.stage].label}`,
+			when: "",
+			late: false,
+		})),
+		...d.noNextStep.map((deal) => ({
+			key: `n${deal.id}`,
+			kind: "Sem próximo passo",
+			deal,
+			detail: `${STAGE_META[deal.stage].label} · ${formatCompactCurrency(deal.amount)}`,
+			when: "",
+			late: false,
+		})),
+	];
+	// Um negócio aparece uma vez só, na ação mais urgente.
+	const seen = new Set<number>();
+	const list = actions.filter((a) => {
+		if (a.kind === "Reunião hoje") return true;
+		if (seen.has(a.deal.id)) return false;
+		seen.add(a.deal.id);
+		return true;
+	});
+	const missing = Math.max(0, d.goal - d.won);
 	return (
-		<div className="flex flex-col gap-8">
-			<Group title="Meu dia">
-				<div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-					<Panel title={`Reuniões de hoje (${d.meetingsToday.length})`}>
-						<SimpleList
-							items={d.meetingsToday}
-							empty="Nenhuma reunião hoje"
-							render={(m) => (
-								<div key={m.id} className="py-2 text-sm flex justify-between items-center gap-2">
-									<div className="min-w-0">
-										<DealLink deal={m.deal} />
-										<div className="text-xs opacity-70 truncate">{m.title}</div>
-									</div>
-									<span className="text-xs whitespace-nowrap text-right">
-										<b>{formatTime(m.dueAt)}</b>
-										{m.noShow ? " · não compareceu" : m.completedAt ? " · feita" : ""}
-										{m.meetingUrl && !m.completedAt && (
-											<a
-												href={m.meetingUrl}
-												target="_blank"
-												rel="noopener noreferrer"
-												className="block hover:underline"
-											>
-												Entrar
-											</a>
-										)}
-									</span>
-								</div>
-							)}
-						/>
-					</Panel>
-					<Panel
-						title={`Follow-ups e tarefas (${d.tasks.overdue.length} vencidos)`}
-						exportRows={() => ({
-							columns: [
-								{ key: "title", label: "Tarefa" },
-								{ key: "company", label: "Empresa" },
-								{ key: "service", label: "Serviço" },
-								{ key: "due", label: "Prazo" },
-							],
-							rows: followUps.map((t) => ({
-								title: t.title,
-								company: t.deal.company.name,
-								service: t.deal.service.name,
-								due: t.dueAt ? formatShortDate(t.dueAt) : "",
-							})),
-						})}
-					>
-						<SimpleList
-							items={followUps}
-							empty="Nada vencido nem para hoje"
-							render={(t) => {
-								const late = !!t.dueAt && new Date(t.dueAt) < new Date();
-								return (
-									<div key={t.id} className="py-2 text-sm flex justify-between gap-2">
-										<div className="min-w-0">
-											<div>{t.title}</div>
-											<DealLink deal={t.deal} />
-										</div>
-										<Typography
-											variant="caption"
-											color={late ? "error" : "text.secondary"}
-											className="whitespace-nowrap"
-										>
-											{late ? `venceu ${formatShortDate(t.dueAt)}` : "hoje"}
-										</Typography>
-									</div>
-								);
-							}}
-						/>
-						{d.proposalsExpiring.length > 0 && (
-							<Typography variant="caption" color="warning.main">
-								{d.proposalsExpiring.length} proposta(s) vencem em até 7 dias:{" "}
-								{d.proposalsExpiring.map((p) => p.deal.company.name).join(", ")}
-							</Typography>
-						)}
-					</Panel>
-					<Panel
-						title={`Sem próximo passo (${d.noNextStep.length})`}
-						exportRows={() => ({
-							columns: [...DEAL_COLUMNS, { key: "link", label: "Link" }],
-							rows: d.noNextStep.map(dealRow),
-						})}
-					>
-						<SimpleList
-							items={d.noNextStep.slice(0, 10)}
-							empty="Todos os negócios têm uma tarefa ou reunião marcada"
-							render={(deal) => (
-								<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
-									<DealLink deal={deal} />
-									<span className="text-xs whitespace-nowrap">
-										{STAGE_META[deal.stage].label} · {formatCompactCurrency(deal.amount)}
-									</span>
-								</div>
-							)}
-						/>
-					</Panel>
-					<Panel
-						title={`Parados além do prazo da etapa (${d.stalled.length})`}
-						exportRows={() => ({
-							columns: [
-								...DEAL_COLUMNS,
-								{ key: "days", label: "Dias na etapa", type: "number" },
-								{ key: "link", label: "Link" },
-							],
-							rows: d.stalled.map((deal) => ({ ...dealRow(deal), days: deal.daysInStage })),
-						})}
-					>
-						<SimpleList
-							items={d.stalled.slice(0, 10)}
-							empty="Nenhum negócio parado"
-							render={(deal) => (
-								<div key={deal.id} className="py-2 text-sm flex justify-between items-center gap-2">
-									<DealLink deal={deal} />
-									<Typography variant="caption" color="error" className="whitespace-nowrap">
-										{deal.daysInStage} d em {STAGE_META[deal.stage].label} (prazo {deal.stalledLimit})
-									</Typography>
-								</div>
-							)}
-						/>
-					</Panel>
-				</div>
-			</Group>
-
-			<Group title="Minha meta">
-				<div className="flex justify-end">
-					<MonthPicker value={month} onChange={setMonth} />
-				</div>
-				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+		<div className="flex flex-col gap-6">
+			<Panel title={`Minha meta em ${formatMonth(d.month)}`} action={<MonthPicker value={month} onChange={setMonth} />}>
+				<div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
 					<Kpi
-						label={`Ganho em ${formatMonth(d.month)} (R$)`}
+						size="sm"
+						label="Ganho"
 						value={formatCurrency(d.won)}
 						progress={{ value: d.won, goal: d.goal }}
 						delta={<YearDelta current={d.won} previous={d.lastYear.won} money label="mesmo mês do ano anterior" />}
-						hint={d.goal > 0 ? `meta ${formatCompactCurrency(d.goal)}` : "sem meta em R$"}
+						hint={
+							d.goal > 0
+								? missing > 0
+									? `Faltam ${formatCompactCurrency(missing)} para a meta de ${formatCompactCurrency(d.goal)}`
+									: `Meta de ${formatCompactCurrency(d.goal)} batida`
+								: "Sem meta em R$"
+						}
 					/>
 					<Kpi
-						label="Negócios ganhos no mês"
-						value={d.goalCount > 0 ? `${d.wonCount} de ${d.goalCount}` : d.wonCount}
-						progress={{ value: d.wonCount, goal: d.goalCount }}
-						hint={d.goalCount > 0 ? undefined : "sem meta de quantidade"}
-					/>
-					<Kpi
-						label={`Previsão ponderada de ${formatMonth(d.month)}`}
+						size="sm"
+						label="Previsão ponderada"
 						value={formatCurrency(d.forecast)}
 						info="Soma do valor x chance da etapa dos negócios com fechamento previsto para o mês."
 						hint={
 							d.goal > 0
-								? `${formatPercent((d.won + d.forecast) / d.goal)} da meta com o ganho`
+								? `Com o ganho, chega a ${formatPercent((d.won + d.forecast) / d.goal)} da meta`
 								: `${d.forecastCount} negócio(s)`
 						}
 					/>
-					<Kpi
-						label="Em andamento (R$)"
-						value={formatCurrency(d.openAmount)}
-						info="Valor dos negócios em andamento. Em vermelho, a parte parada além do prazo da etapa."
-						delta={<StalledHint amount={stalledAmount} />}
-						hint={`${d.openCount} negócio(s)`}
-					/>
 				</div>
-				<PipelineStagesCard stages={d.byStage} ownerId={ownerId} title="Meu pipeline por etapa" />
-				<MeetingsCard
-					period={`month:${d.month}`}
-					label={`em ${formatMonth(d.month)}`}
-					ownerId={ownerId}
-					serviceId={serviceId}
-					showUsers={false}
-				/>
-				<HygieneCard ownerId={ownerId} serviceId={serviceId} showOwners={false} />
-			</Group>
+			</Panel>
 
-			<Group title="Propostas, mensagens e materiais">
-				<Panel title="Onde encontrar">
-					<div className="grid gap-3 grid-cols-1 md:grid-cols-3 text-sm">
-						<div>
-							<b>Modelos de proposta</b>
-							<p className="opacity-80">
-								No card do negócio, em Propostas › Gerar do modelo: o texto do serviço já vem com empresa e valores.
-							</p>
+			<Panel
+				title={`Minhas próximas ações (${list.length})`}
+				exportRows={() => ({
+					columns: [
+						{ key: "kind", label: "Ação" },
+						{ key: "company", label: "Empresa" },
+						{ key: "service", label: "Serviço" },
+						{ key: "detail", label: "Detalhe" },
+						{ key: "when", label: "Quando" },
+					],
+					rows: list.map((a) => ({
+						kind: a.kind,
+						company: a.deal.company.name,
+						service: a.deal.service.name,
+						detail: a.detail,
+						when: a.when,
+					})),
+				})}
+			>
+				<SimpleList
+					items={list.slice(0, 30)}
+					empty="Tudo em dia: nenhuma ação pendente"
+					render={(a) => (
+						<div key={a.key} className="py-2 text-sm flex justify-between items-center gap-3">
+							<div className="min-w-0">
+								<DealLink deal={a.deal} />
+								<div className="text-xs opacity-70 truncate">{a.detail}</div>
+							</div>
+							<div className="text-right shrink-0">
+								<Typography
+									variant="caption"
+									component="div"
+									fontWeight={600}
+									color={a.late ? "error" : "text.primary"}
+								>
+									{a.kind}
+								</Typography>
+								<Typography variant="caption" color="text.secondary" component="div">
+									{a.href ? (
+										<a href={a.href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+											{a.when} · Entrar
+										</a>
+									) : (
+										a.when
+									)}
+								</Typography>
+							</div>
 						</div>
-						<div>
-							<b>Mensagens</b>
-							<p className="opacity-80">
-								Cadências com mensagem pronta a cada toque e a mensagem de WhatsApp sugerida pela IA no negócio.
-							</p>
-						</div>
-						<div>
-							<b>Materiais de apoio e objeções</b>
-							<p className="opacity-80">
-								Apresentações, cases, roteiros e respostas a objeções por serviço e etapa no{" "}
-								<Link to="/playbook" className="underline">
-									Playbook
-								</Link>
-								.
-							</p>
-						</div>
-					</div>
-				</Panel>
-			</Group>
+					)}
+				/>
+			</Panel>
 		</div>
 	);
 }
