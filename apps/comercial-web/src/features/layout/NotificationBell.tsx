@@ -150,7 +150,7 @@ export function NotificationBell({ collapsed, itemClass }: { collapsed?: boolean
 							compact
 							icon={<Bell size={28} strokeWidth={1.5} />}
 							title="Nenhuma notificação"
-							description="Negócios atribuídos, tarefas, FUPs e propostas vencendo aparecem aqui."
+							description="Negócios atribuídos, tarefas, retornos e propostas vencendo aparecem aqui."
 						/>
 					) : (
 						items.map((n) => {

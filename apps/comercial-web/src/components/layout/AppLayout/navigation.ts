@@ -20,40 +20,47 @@ import {
 } from "lucide-react";
 
 export type NavItem = { id: string; label: string; to: string; icon: LucideIcon };
-export type NavSection = { title: string; items: NavItem[]; managerOnly?: boolean };
+/**
+ * Seções do menu. A primeira (sem título) traz os destinos de todo dia e fica sempre aberta.
+ * As demais são recolhíveis (`collapsible`): abrem sozinhas quando a página atual está nelas.
+ */
+export type NavSection = { title: string; items: NavItem[]; managerOnly?: boolean; collapsible?: boolean };
 
 export const NAVIGATION: NavSection[] = [
 	{
-		title: "Comercial",
+		title: "",
 		items: [
 			{ id: "dashboard", label: "Início", to: "/", icon: Gauge },
 			{ id: "pipeline", label: "Funil", to: "/funil", icon: KanbanSquare },
 			{ id: "deals", label: "Negócios", to: "/negocios", icon: Rows3 },
-			{ id: "companies", label: "Empresas", to: "/empresas", icon: Building2 },
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
-			{ id: "prospects", label: "Prospecção", to: "/prospeccao", icon: Telescope },
-			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
-			{ id: "playbook", label: "Playbook", to: "/playbook", icon: BookOpen },
-		],
-	},
-	{
-		title: "Clientes",
-		items: [
+			{ id: "companies", label: "Empresas", to: "/empresas", icon: Building2 },
 			{ id: "portfolio", label: "Carteira", to: "/carteira", icon: HeartPulse },
-			{ id: "partners", label: "Parceiros", to: "/parceiros", icon: Handshake },
-			{ id: "events", label: "Feiras e eventos", to: "/eventos", icon: CalendarDays },
 		],
 	},
 	{
-		title: "Contratos",
+		title: "Prospecção",
+		collapsible: true,
+		items: [
+			{ id: "prospects", label: "Fila de prospecção", to: "/prospeccao", icon: Telescope },
+			{ id: "events", label: "Feiras e eventos", to: "/eventos", icon: CalendarDays },
+			{ id: "partners", label: "Parceiros", to: "/parceiros", icon: Handshake },
+		],
+	},
+	{
+		title: "Mais",
+		collapsible: true,
 		items: [
 			{ id: "contracts", label: "Contratos", to: "/contratos", icon: FileSignature },
-			{ id: "report", label: "Relatório semanal", to: "/relatorio", icon: ClipboardList },
+			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
+			{ id: "report", label: "Resumo da semana", to: "/relatorio", icon: ClipboardList },
+			{ id: "playbook", label: "Playbook", to: "/playbook", icon: BookOpen },
 		],
 	},
 	{
 		title: "Gestão",
 		managerOnly: true,
+		collapsible: true,
 		items: [
 			{ id: "services", label: "Serviços", to: "/servicos", icon: Package },
 			{ id: "goals", label: "Metas", to: "/metas", icon: Target },

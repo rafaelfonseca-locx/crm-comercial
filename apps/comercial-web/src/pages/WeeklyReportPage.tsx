@@ -23,7 +23,7 @@ export function WeeklyReportPage() {
 		<PageSimple
 			header={
 				<PageHeader>
-					<PageTitle title="Relatório semanal" icon={<ClipboardList size={18} />} subInfo={report?.title} />
+					<PageTitle title="Resumo da semana" icon={<ClipboardList size={18} />} subInfo={report?.title} />
 					{isManager && (
 						<SimpleSelect
 							label="Pessoa"

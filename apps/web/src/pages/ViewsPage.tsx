@@ -96,7 +96,7 @@ const DEFAULT: ViewConfig = {
 /** Modelos prontos para começar: perguntas comuns da gestão comercial. */
 const PRESETS: { label: string; config: Partial<ViewConfig> }[] = [
 	{
-		label: "Pipeline por etapa",
+		label: "Funil por etapa",
 		config: { measure: "amount", groupBy: "stage", chart: "funnel", filters: { statuses: ["OPEN"] }, period: {} },
 	},
 	{

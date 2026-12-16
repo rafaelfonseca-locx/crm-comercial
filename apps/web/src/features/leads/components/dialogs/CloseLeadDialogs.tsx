@@ -394,7 +394,7 @@ export function NurtureLeadDialog({ open, lead, onClose }: Props) {
 							error={!!errors.resumeAt}
 							helperText={
 								errors.resumeAt?.message ??
-								"Sai do pipeline ativo, não conta como perda e cria uma tarefa de retomada para o responsável."
+								"Sai do funil ativo, não conta como perda e cria uma tarefa de retomada para o responsável."
 							}
 						/>
 						<RHFTextField

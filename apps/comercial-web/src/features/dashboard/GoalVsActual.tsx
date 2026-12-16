@@ -1,5 +1,4 @@
 import { Delta, Kpi, Panel } from "@/components/ui/Panel";
-import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
 import { ChartView } from "@/features/charts/ChartView";
 import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetGoalHistoryQuery } from "@/store/api/endpoints";
@@ -25,7 +24,7 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 	const options = [thisYear - 4, thisYear - 3, thisYear - 2, thisYear - 1, thisYear];
 	const [years, setYears] = usePersistentState<number[]>("comercial.goals.years", [thisYear - 1, thisYear]);
 	const [measure, setMeasure] = usePersistentState<Measure>("comercial.goals.measure", "amount");
-	const [chart, setChart] = usePersistentState<ViewChart>("comercial.goals.chart", "bars");
+	const chart: ViewChart = "bars";
 	const [cumulative, setCumulative] = usePersistentState("comercial.goals.cumulative", false);
 	const [showGoal, setShowGoal] = usePersistentState("comercial.goals.showGoal", true);
 	const selected = years.filter((y) => options.includes(y)).sort();
@@ -75,10 +74,8 @@ export function GoalVsActual({ serviceId, serviceName }: { serviceId?: number; s
 	return (
 		<Panel
 			title={`Meta x realizado${serviceName ? `: ${serviceName}` : ""}`}
-			info="Realizado e meta do ano mais recente escolhido, até o mês atual quando for o ano corrente. Compare anos, troque R$ por quantidade e veja o acumulado."
 			action={
 				<div className="flex items-center gap-2 flex-wrap">
-					<ChartTypePicker value={chart} onChange={setChart} options={["bars", "line", "table"]} />
 					<TextField
 						select
 						size="small"

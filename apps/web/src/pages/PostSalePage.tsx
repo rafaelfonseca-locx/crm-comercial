@@ -120,7 +120,7 @@ export function PostSalePage() {
 			header={
 				<PageHeader>
 					<PageTitle
-						title="Pós-venda"
+						title="Carteira"
 						icon={<HeartHandshake strokeWidth={1.5} size={16} />}
 						subInfo={
 							overview
@@ -202,7 +202,7 @@ export function PostSalePage() {
 										<EmptyState
 											icon={<HeartHandshake size={40} strokeWidth={1.5} />}
 											title="Nenhum cliente aqui"
-											description="Ao marcar um lead como ganho, ele entra no pós-venda com as tarefas de boas-vindas e check-in."
+											description="Ao marcar um lead como ganho, ele entra na carteira com as tarefas de boas-vindas e check-in."
 										/>
 									) : (
 										<div className="divide-y divide-[var(--mui-palette-divider)]">

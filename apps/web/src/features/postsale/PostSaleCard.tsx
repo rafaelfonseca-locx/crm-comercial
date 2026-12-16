@@ -12,7 +12,7 @@ export function PostSaleCard({ lead }: { lead: Lead }) {
 	const [open, setOpen] = useState(false);
 	return (
 		<InfoCard
-			title="Pós-venda"
+			title="Saúde do cliente"
 			info="Atualize a saúde do cliente a cada contato. As tarefas de boas-vindas e check-in ficam na agenda do responsável."
 			action={
 				<Button

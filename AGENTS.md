@@ -46,7 +46,7 @@ Outro produto no mesmo repositório: o CRM que o próprio time comercial da LocX
 
 ## Padrão visual (os dois apps)
 - Kit único em `src/components/ui/Panel.tsx` de cada app: `Panel` (cartão com título, `info`, `subtitle`, ações e exportação), indicador (`Kpi` no comercial, `KpiTile`/`Stat` no RE), `Delta` (variação compacta, comercial), `Group` e `Figure` (grupo de cartões com título e número sem borda dentro de cartão, comercial) e `Section` (páginas de configuração). Não crie cartão, indicador ou seção local em módulo novo: use o kit e, se faltar algo, estenda o kit.
-- Regra do texto: no cartão ficam título, número e variação. Explicação de cálculo vai no `info` (ícone "i" com tooltip, `InfoTip`); comparação com período anterior vai no tooltip da variação. Nada de parágrafo cinza solto embaixo de gráfico. Em formulários e configurações, a orientação de preenchimento pode ficar escrita (`Section hint`).
+- Regra do texto: no cartão ficam título, número e variação. O título precisa se explicar sozinho ("Ganho em dezembro", não "Ganho (R$)" + ícone). O `info` (ícone "i", `InfoTip`) só entra quando a conta não cabe no título (ex.: previsão ponderada, cobertura); frase de motivação ou que repete o título não vira "i". Comparação com período anterior vai no tooltip da variação. Nada de parágrafo cinza solto embaixo de gráfico. Em formulários e configurações, a orientação de preenchimento pode ficar escrita (`Section hint`). Antes de explicar, pergunte se dá para remover.
 - Gráficos com `@mui/x-charts` (já instalado; segue o tema claro/escuro e tem tooltip). Não instale outra biblioteca de gráficos. No comercial: `ChartView` para séries e `StackedBars` para barras horizontais empilhadas com clique.
 
 ## Produção (mantida pelo TI)

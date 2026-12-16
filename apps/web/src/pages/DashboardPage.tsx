@@ -174,7 +174,7 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 	const total = data.pipeline.reduce((a, s) => a + s.count, 0) || 1;
 	return (
 		<Panel
-			title="Pipeline atual"
+			title="Funil atual"
 			exportTable={() => ({
 				columns: [
 					{ key: "stage", label: "Etapa" },
@@ -183,7 +183,6 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 				],
 				rows: data.pipeline.map((p) => ({ ...p, stage: STAGE_META[p.stage].label })),
 			})}
-			info="Todos os leads em aberto agora, por etapa, com o valor mensal estimado."
 			subtitle={`${data.kpis.openLeads} leads em aberto · ${formatCurrency(data.kpis.pipelineValue)}/mês estimado`}
 			action={
 				<Typography
@@ -214,7 +213,7 @@ function PipelinePanel({ data }: { data: Dashboard }) {
 							{STAGE_META[s.stage].label}
 						</Typography>
 						<Typography variant="body2" fontWeight={600} className="tabular-nums w-10 text-right">
-							<DrillNumber ids={s.ids} title={`Pipeline · ${STAGE_META[s.stage].label}`}>
+							<DrillNumber ids={s.ids} title={`Funil · ${STAGE_META[s.stage].label}`}>
 								{s.count}
 							</DrillNumber>
 						</Typography>
@@ -557,11 +556,7 @@ function WonDealsPanel({ data }: { data: Dashboard }) {
 
 function TeamPanel({ data }: { data: Dashboard }) {
 	return (
-		<Panel
-			title="Desempenho do time"
-			info="Vendas e receita do período; leads em aberto e trials ativos são a carteira atual de cada pessoa."
-			subtitle={`Vendas nos últimos ${data.period.days} dias e carteira atual`}
-		>
+		<Panel title="Desempenho do time" subtitle={`Vendas nos últimos ${data.period.days} dias e carteira atual`}>
 			<div className="overflow-x-auto">
 				<table className="w-full text-[13px]">
 					<thead>
@@ -767,7 +762,6 @@ export function DashboardPage() {
 						<div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
 							<KpiTile
 								label="Novos leads"
-								info="Leads que entraram no período, comparado com o período anterior de mesmo tamanho."
 								value={String(k.newLeads)}
 								delta={relativeDelta(k.newLeads, k.newLeadsPrev)}
 								hint="vs. anterior"
@@ -776,7 +770,6 @@ export function DashboardPage() {
 							/>
 							<KpiTile
 								label="Reuniões"
-								info="Reuniões (demonstrações) criadas no período, pelo time ou pelo Cal.com."
 								value={String(k.meetings)}
 								delta={relativeDelta(k.meetings, k.meetingsPrev)}
 								hint="vs. anterior"
@@ -785,7 +778,6 @@ export function DashboardPage() {
 							/>
 							<KpiTile
 								label="Trials"
-								info="Testes gratuitos de 5 a 7 dias iniciados no período."
 								value={String(k.trialsStarted)}
 								delta={relativeDelta(k.trialsStarted, k.trialsStartedPrev)}
 								hint={`${k.activeTrials} ativos agora`}
@@ -794,7 +786,6 @@ export function DashboardPage() {
 							/>
 							<KpiTile
 								label="Vendas"
-								info="Leads marcados como Ganho no período. Clique para ver a lista."
 								value={String(k.won)}
 								delta={relativeDelta(k.won, k.wonPrev)}
 								hint={`${k.lost} perdidos · ${k.nurturing} em nutrição`}

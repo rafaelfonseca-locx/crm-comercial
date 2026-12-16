@@ -68,7 +68,7 @@ export function WinDialog({
 					deliveryOwner: handoff.deliveryOwner.trim(),
 				},
 			}).unwrap();
-			notify.success("Negócio ganho! Handoff registrado para a operação.");
+			notify.success("Negócio ganho! Passagem para a operação registrada.");
 			onClose();
 		} catch (err) {
 			notify.apiError(err);
@@ -92,7 +92,7 @@ export function WinDialog({
 					slotProps={{ inputLabel: { shrink: true }, htmlInput: { max } }}
 				/>
 				<Typography variant="subtitle2" className="font-bold pt-1">
-					Handoff para a operação
+					Passagem para a operação
 				</Typography>
 				<Typography variant="body2" color="text.secondary">
 					O que foi prometido ao cliente. A operação usa para entregar e o painel compara prometido x entregue.

@@ -14,14 +14,10 @@ export function StageChip({ stage, size = "small" }: { stage: DealStage; size?: 
 	return (
 		<Chip
 			size={size}
+			variant="outlined"
 			label={meta.label}
 			icon={<Box component="span" className="w-2 h-2 rounded-full shrink-0" sx={{ bgcolor: meta.color }} />}
-			sx={{
-				bgcolor: `${meta.color}1F`,
-				color: "text.primary",
-				fontWeight: 600,
-				"& .MuiChip-icon": { ml: 1, mr: -0.25 },
-			}}
+			sx={{ "& .MuiChip-icon": { ml: 1, mr: -0.25 } }}
 		/>
 	);
 }
@@ -31,13 +27,16 @@ export function StatusChip({ status }: { status: DealStatus }) {
 	return <Chip size="small" label={meta.label} color={meta.color} />;
 }
 
-/** Farol: bolinha colorida (frio, morno, quente). */
+/** Temperatura: bolinha colorida (frio, morno, quente). */
 export function TemperatureDot({ value, withLabel }: { value: Temperature | null; withLabel?: boolean }) {
-	if (!value) return withLabel ? <span className="opacity-50 text-sm">Sem farol</span> : null;
+	if (!value) return withLabel ? <span className="opacity-50 text-sm">Sem temperatura</span> : null;
 	const meta = TEMPERATURE_META[value];
 	return (
-		<Tooltip title={`Farol: ${meta.label}`}>
-			<span className="inline-flex items-center gap-1.5">
+		<Tooltip title={`Temperatura: ${meta.label}`}>
+			<span
+				className="inline-flex items-center gap-1.5"
+				aria-label={withLabel ? undefined : `Temperatura ${meta.label}`}
+			>
 				<Box component="span" className="inline-block w-2.5 h-2.5 rounded-full" sx={{ bgcolor: meta.color }} />
 				{withLabel && <span className="text-sm">{meta.label}</span>}
 			</span>

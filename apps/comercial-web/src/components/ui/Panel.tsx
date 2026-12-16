@@ -21,7 +21,7 @@ import { Link } from "react-router";
 
 /**
  * Cartão padrão: título com "i" opcional, ações à direita e, com `exportRows`, o botão Exportar
- * (Excel, CSV, imagem do gráfico e PDF). `accent` pinta a borda esquerda para chamar atenção (ex.: parados).
+ * (Excel, CSV, imagem do gráfico e PDF), que só aparece ao passar o mouse ou focar o cartão. `accent` pinta a borda esquerda para chamar atenção (ex.: parados).
  */
 export function Panel({
 	title,
@@ -47,7 +47,7 @@ export function Panel({
 	return (
 		<Paper
 			variant="outlined"
-			className={`rounded-xl p-4 flex flex-col gap-3 min-w-0 ${className}`}
+			className={`group rounded-xl p-4 flex flex-col gap-3 min-w-0 ${className}`}
 			sx={accent ? { borderLeft: `4px solid ${accent}` } : undefined}
 		>
 			<div className="flex items-start justify-between gap-2 flex-wrap">
@@ -67,7 +67,11 @@ export function Panel({
 				{(action || exportRows) && (
 					<div className="flex items-center gap-1 flex-wrap">
 						{action}
-						{exportRows && <ExportMenu chartRef={ref} getTable={() => ({ title: exportTitle, ...exportRows() })} />}
+						{exportRows && (
+							<span className="inline-flex transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+								<ExportMenu chartRef={ref} getTable={() => ({ title: exportTitle, ...exportRows() })} />
+							</span>
+						)}
 					</div>
 				)}
 			</div>

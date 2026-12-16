@@ -1,6 +1,5 @@
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Delta } from "@/components/ui/Panel";
-import { ChartTypePicker } from "@/features/charts/ChartTypePicker";
 import { ChartView } from "@/features/charts/ChartView";
 import { formatMonth } from "@/features/deals/components";
 import { usePersistentState } from "@/hooks/usePersistentState";
@@ -36,7 +35,7 @@ const bucketLabel = (period: string, group: "week" | "month") =>
  */
 export function ArrivalsBlock({ ownerId, serviceId }: { ownerId?: string; serviceId?: number }) {
 	const [period, setPeriod] = usePersistentState("comercial.dashboard.arrivalsPeriod", "90");
-	const [chart, setChart] = usePersistentState<ViewChart>("comercial.dashboard.arrivalsChart2", "stacked");
+	const chart: ViewChart = "stacked";
 	const { data } = useGetArrivalsQuery({ period, ownerId, serviceId });
 	const a = data?.data;
 	// Até 6 canais com cor própria; o resto vira "Outros" e "Não informado" fica neutro (cores não se repetem)
@@ -78,7 +77,6 @@ export function ArrivalsBlock({ ownerId, serviceId }: { ownerId?: string; servic
 					)}
 				</Typography>
 				<div className="flex items-center gap-2">
-					<ChartTypePicker value={chart} onChange={setChart} options={["stacked", "bars", "line", "table"]} />
 					<PeriodPicker value={period} onChange={setPeriod} className="w-44" />
 				</div>
 			</div>

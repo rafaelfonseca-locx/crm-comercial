@@ -27,7 +27,7 @@ export const GROUP_LABELS: Record<string, string> = {
 	owner: "Responsável",
 	stage: "Etapa",
 	status: "Situação",
-	temperature: "Farol",
+	temperature: "Temperatura",
 	segment: "Segmento",
 	source: "Origem",
 	month: "Mês",

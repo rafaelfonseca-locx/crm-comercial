@@ -250,7 +250,7 @@ function ActivityItem({ activity }: { activity: Activity }) {
 	const markNoShow = async (noShow: boolean) => {
 		try {
 			await update({ id: activity.id, noShow }).unwrap();
-			if (noShow) notify.success("Reunião marcada como no-show. Reagende se fizer sentido.");
+			if (noShow) notify.success("Reunião marcada como “não compareceu”. Reagende se fizer sentido.");
 		} catch (err) {
 			notify.apiError(err);
 		}
@@ -286,7 +286,7 @@ function ActivityItem({ activity }: { activity: Activity }) {
 								</Tooltip>
 							)}
 							{isMeeting && overdue && !activity.noShow && (
-								<Tooltip title="O cliente não apareceu (conta como no-show no painel)">
+								<Tooltip title="O cliente não apareceu (conta como “não compareceu” no painel)">
 									<Button size="small" color="warning" onClick={() => markNoShow(true)}>
 										Não compareceu
 									</Button>

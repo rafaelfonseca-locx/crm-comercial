@@ -165,7 +165,7 @@ export function TrialsPage() {
 					<EmptyState
 						icon={<FlaskConical size={40} strokeWidth={1.5} />}
 						title={tab === "ACTIVE" ? "Nenhum trial em andamento" : "Nenhum trial encerrado"}
-						description="Inicie um trial pela página do lead ou arrastando o card para a etapa Trial no pipeline."
+						description="Inicie um trial pela página do lead ou arrastando o card para a etapa Trial no funil."
 					/>
 				) : (
 					<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">

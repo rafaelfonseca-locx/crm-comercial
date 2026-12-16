@@ -118,11 +118,11 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 					{ key: "name", label: "Vendedor" },
 					{ key: "scheduled", label: "Reuniões agendadas", type: "number" },
 					{ key: "held", label: "Realizadas", type: "number" },
-					{ key: "noShow", label: "No-show", type: "number" },
+					{ key: "noShow", label: "Não compareceu", type: "number" },
 					{ key: "notHeld", label: "Não realizadas", type: "number" },
 					{ key: "proposals", label: "Propostas enviadas", type: "number" },
 					{ key: "accepted", label: "Propostas aceitas", type: "number" },
-					{ key: "contacts", label: "Contatos e FUPs", type: "number" },
+					{ key: "contacts", label: "Contatos e retornos", type: "number" },
 				],
 				rows: rows.map((r) => ({ ...r, name: r.user.name })),
 			})}
@@ -140,10 +140,10 @@ export function EffortCard({ data, label }: { data: ManagerDashboard; label: str
 									<Key color={tone.good}>Realizadas</Key>
 								</th>
 								<th className="py-1 font-normal">
-									<Key color={tone.warn}>No-show</Key>
+									<Key color={tone.warn}>Não compareceu</Key>
 								</th>
 								<th className="py-1 font-normal">Propostas</th>
-								<th className="py-1 font-normal">Contatos e FUPs</th>
+								<th className="py-1 font-normal">Contatos e retornos</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -229,7 +229,7 @@ function SlaTable({ rows, targetHours }: { rows: SlaGroup[]; targetHours: number
 						<th className="text-left py-1 font-normal" />
 						<th className="py-1 font-normal">Leads</th>
 						<th className="py-1 font-normal">1º contato (mediana)</th>
-						<th className="py-1 font-normal">No SLA</th>
+						<th className="py-1 font-normal">No prazo</th>
 						<th className="py-1 font-normal">Até a 1ª reunião</th>
 						<th className="py-1 font-normal">Viram reunião</th>
 					</tr>
@@ -265,8 +265,8 @@ export function SlaCard({
 	const d = data?.data;
 	return (
 		<Panel
-			info="Primeiro contato = primeira ligação, e-mail, WhatsApp, FUP ou reunião registrada como feita. As metas ficam em Configurações › SLA do lead."
-			title={`SLA de resposta e tempo até a 1ª reunião ${label}`}
+			info="Primeiro contato = primeira ligação, e-mail, WhatsApp, retorno ou reunião registrada como feita. Os prazos ficam em Configurações › Prazo de resposta ao lead."
+			title={`Tempo de resposta e até a 1ª reunião ${label}`}
 			action={
 				<ToggleButtonGroup size="small" exclusive value={by} onChange={(_e, v) => v && setBy(v)}>
 					<ToggleButton value="byOwner">Vendedor</ToggleButton>
@@ -279,7 +279,7 @@ export function SlaCard({
 					{ key: "name", label: "Grupo" },
 					{ key: "leads", label: "Leads", type: "number" },
 					{ key: "medianResponseHours", label: "Horas até o 1º contato (mediana)", type: "number" },
-					{ key: "withinSla", label: "No SLA", type: "percent" },
+					{ key: "withinSla", label: "No prazo", type: "percent" },
 					{ key: "medianDaysToMeeting", label: "Dias até a 1ª reunião (mediana)", type: "number" },
 					{ key: "meetingRate", label: "Viram reunião", type: "percent" },
 				],
@@ -300,7 +300,7 @@ export function SlaCard({
 							tone={(d.total.medianResponseHours ?? 0) > d.targetHours ? tone.bad : tone.good}
 						/>
 						<Figure
-							label="Respondidos no SLA"
+							label="Respondidos no prazo"
 							value={formatPercent(d.total.withinSla)}
 							hint={`${d.total.responded} de ${d.total.leads} com contato`}
 						/>
@@ -319,7 +319,7 @@ export function SlaCard({
 					{d.breached.length > 0 && (
 						<div>
 							<Typography variant="caption" color="error" className="font-semibold">
-								Esperando o primeiro contato além do SLA ({d.breached.length})
+								Esperando o primeiro contato além do prazo ({d.breached.length})
 							</Typography>
 							<DealRows
 								deals={d.breached
@@ -359,7 +359,7 @@ export function HygieneCard({
 	const color = (v: number | null) => (v === null ? undefined : v > 0.3 ? tone.bad : v > 0.1 ? tone.warn : tone.good);
 	return (
 		<Panel
-			title="Higiene dos dados"
+			title="Dados incompletos"
 			exportRows={() => ({
 				columns: [...DEAL_COLUMNS, { key: "problem", label: "Problema" }, { key: "link", label: "Link" }],
 				rows: (Object.keys(HYGIENE_LABELS) as HygieneKey[]).flatMap((k) =>
@@ -446,7 +446,7 @@ export function HygieneCard({
 					</div>
 					{d.wonWithoutHandoff.length > 0 && (
 						<Typography variant="body2" color="warning.main">
-							{d.wonWithoutHandoff.length} venda(s) dos últimos 12 meses sem registro de handoff para a operação.
+							{d.wonWithoutHandoff.length} venda(s) dos últimos 12 meses sem registro da passagem para a operação.
 						</Typography>
 					)}
 				</>
@@ -552,7 +552,7 @@ export function LossesCard({ period, label, serviceId }: { period: string; label
 export function ForecastCard({
 	ownerId,
 	serviceId,
-	title = "Forecast ponderado por etapa",
+	title = "Previsão ponderada por etapa",
 }: { ownerId?: string; serviceId?: number; title?: string }) {
 	const tone = useTone();
 	const { data, isLoading } = useGetForecastQuery({ ownerId, serviceId });
@@ -724,7 +724,7 @@ export function RevenueRealizedCard({ ownerId, serviceId }: { ownerId?: string; 
 	const firm = r.recurring + r.delivery;
 	return (
 		<Panel
-			info="Valor dos negócios ganhos no ano separado pelo modelo de cobrança. Success fee depende do resultado do cliente: compare com o realizado no handoff."
+			info="Valor dos negócios ganhos no ano separado pelo modelo de cobrança. Success fee depende do resultado do cliente: compare com o realizado na passagem para a operação."
 			title={`Receita realizada em ${r.year} por tipo`}
 		>
 			<div className="grid gap-4 grid-cols-2 md:grid-cols-4">
@@ -1092,7 +1092,7 @@ export function PortfolioCard({ ownerId, serviceId }: { ownerId?: string; servic
 					{ key: "service", label: "Produto" },
 					{ key: "amount", label: "Receita", type: "currency" },
 					{ key: "growth", label: "Vs. ano anterior", type: "percent" },
-					{ key: "winRate", label: "Win rate", type: "percent" },
+					{ key: "winRate", label: "Taxa de ganho", type: "percent" },
 					{ key: "avgTicket", label: "Ticket médio", type: "currency" },
 					{ key: "avgCycleDays", label: "Ciclo (dias)", type: "number" },
 					{ key: "marginPercent", label: "Margem prevista (%)", type: "number" },
@@ -1116,7 +1116,7 @@ export function PortfolioCard({ ownerId, serviceId }: { ownerId?: string; servic
 									<th className="text-left font-normal py-1">Produto</th>
 									<th className="font-normal">Receita</th>
 									<th className="font-normal">Vs. ano ant.</th>
-									<th className="font-normal">Win rate</th>
+									<th className="font-normal">Taxa de ganho</th>
 									<th className="font-normal">Ticket</th>
 									<th className="font-normal">Ciclo</th>
 									<th className="font-normal">Margem</th>
@@ -1174,12 +1174,12 @@ export function HandoffStatsCard({ ownerId, serviceId }: { ownerId?: string; ser
 	const d = data?.data;
 	return (
 		<Panel
-			info="A operação atualiza a entrega no card do negócio (Handoff para a operação). Margem prevista vem do serviço."
-			title="Handoff: prometido pelo comercial x entregue pela operação"
+			info="A operação atualiza a entrega no card do negócio (Passagem para a operação). Margem prevista vem do serviço."
+			title="Passagem: prometido pelo comercial x entregue pela operação"
 			exportRows={() => ({
 				columns: [
 					{ key: "service", label: "Produto" },
-					{ key: "total", label: "Vendas com handoff", type: "number" },
+					{ key: "total", label: "Vendas com passagem", type: "number" },
 					{ key: "fullRate", label: "Entregue como vendido", type: "percent" },
 					{ key: "onTimeRate", label: "No prazo prometido", type: "percent" },
 					{ key: "accuracy", label: "Success fee realizado ÷ estimado", type: "percent" },
@@ -1202,7 +1202,10 @@ export function HandoffStatsCard({ ownerId, serviceId }: { ownerId?: string; ser
 			{isLoading || !d ? (
 				<LoadingContent />
 			) : !d.total ? (
-				<EmptyState compact title="Nenhuma venda com handoff ainda. Ele é pedido ao marcar um negócio como ganho." />
+				<EmptyState
+					compact
+					title="Nenhuma venda com passagem registrada ainda. Ele é pedido ao marcar um negócio como ganho."
+				/>
 			) : (
 				<>
 					<div className="grid gap-4 grid-cols-2 md:grid-cols-5">

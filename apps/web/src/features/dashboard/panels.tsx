@@ -181,8 +181,8 @@ export function ForecastPanel({ data }: { data: Dashboard }) {
 	return (
 		<Panel
 			title="Previsão e receita recorrente"
-			info="MRR: soma do valor mensal dos clientes ganhos que não cancelaram. ARR = MRR × 12. Pipeline ponderado: valor mensal de cada lead em aberto multiplicado pela probabilidade da etapa, definida pela gestão."
-			subtitle="Carteira atual e o que o pipeline deve virar"
+			info="MRR: soma do valor mensal dos clientes ganhos que não cancelaram. ARR = MRR × 12. Funil ponderado: valor mensal de cada lead em aberto multiplicado pela probabilidade da etapa, definida pela gestão."
+			subtitle="Carteira atual e o que o funil deve virar"
 			action={
 				isManager && (
 					<Button
@@ -206,7 +206,7 @@ export function ForecastPanel({ data }: { data: Dashboard }) {
 				/>
 				<Stat label="ARR" value={formatCurrency(f.arr)} ids={f.customerIds} hint={`${f.customers} clientes ativos`} />
 				<Stat
-					label="Pipeline ponderado"
+					label="Funil ponderado"
 					value={`${formatCurrency(f.weighted)}/mês`}
 					ids={data.kpiIds.open}
 					hint={`≈ ${f.expectedDeals.toFixed(1)} vendas esperadas`}
@@ -242,7 +242,7 @@ export function ForecastPanel({ data }: { data: Dashboard }) {
 							<tr key={s.stage} className="border-b last:border-b-0">
 								<td className="py-2 pr-3">{STAGE_META[s.stage].label}</td>
 								<td className="px-2 text-right">
-									<DrillNumber ids={s.ids} title={`Pipeline · ${STAGE_META[s.stage].label}`}>
+									<DrillNumber ids={s.ids} title={`Funil · ${STAGE_META[s.stage].label}`}>
 										{s.count}
 									</DrillNumber>
 								</td>
@@ -576,7 +576,7 @@ export function PostSalePanel({ data }: { data: Dashboard }) {
 	const label = (health: keyof typeof HEALTH_META | null) => (health ? HEALTH_META[health].label : "Sem avaliação");
 	return (
 		<Panel
-			title="Pós-venda"
+			title="Carteira"
 			subtitle="Clientes por saúde e cancelamentos do período"
 			info="Saúde atual de todos os clientes ganhos. Cancelamentos: clientes marcados como Cancelou no período, com o valor mensal perdido."
 			action={
@@ -587,7 +587,7 @@ export function PostSalePanel({ data }: { data: Dashboard }) {
 					fontWeight={600}
 					sx={{ color: "text.secondary", "&:hover": { color: "text.primary" } }}
 				>
-					Abrir pós-venda
+					Abrir carteira
 				</Typography>
 			}
 		>

@@ -21,11 +21,12 @@ import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useColorScheme } from "@mui/material/styles";
-import { ChevronsLeft, ChevronsRight, Compass, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
+import { ChevronDown, ChevronsLeft, ChevronsRight, Compass, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router";
 import { LocxLogo } from "./Brand";
 import { NAVIGATION } from "./navigation";
+import { useNavSections } from "./useNavSections";
 
 export const SIDEBAR_WIDTH = 240;
 export const SIDEBAR_COLLAPSED_WIDTH = 68;
@@ -62,6 +63,8 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarPro
 	const { data } = useGetSellerDashboardQuery({}, { pollingInterval: 120_000 });
 	const agendaAlerts = (data?.data.tasks.overdue.length ?? 0) + (data?.data.tasks.today.length ?? 0);
 	const badgeFor = (id: string) => (id === "agenda" ? agendaAlerts : 0);
+
+	const { isSectionOpen, toggleSection } = useNavSections();
 
 	const handleLogout = () => {
 		dispatch(logout());
@@ -117,20 +120,28 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarPro
 				</WithTooltip>
 			</div>
 
-			<div className="flex-1 space-y-5 overflow-y-auto scrollbar-none">
+			<div className="flex-1 space-y-4 overflow-y-auto scrollbar-none">
 				{NAVIGATION.filter((section) => !section.managerOnly || isManager).map((section) => (
-					<div key={section.title}>
-						{!collapsed && (
-							<Typography
-								component="div"
-								className="px-2.5 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em]"
-								sx={{ color: "sidebar.muted" }}
+					<div key={section.title || "principal"}>
+						{!collapsed && section.title && (
+							<Box
+								component="button"
+								type="button"
+								onClick={() => toggleSection(section.title)}
+								aria-expanded={isSectionOpen(section)}
+								className="w-full flex items-center justify-between px-2.5 pb-1.5 text-xs font-semibold uppercase tracking-[0.08em] rounded"
+								sx={{ color: "sidebar.muted", "&:hover": { color: "sidebar.text" } }}
 							>
 								{section.title}
-							</Typography>
+								<ChevronDown
+									size={14}
+									strokeWidth={2}
+									className={`transition-transform ${isSectionOpen(section) ? "" : "-rotate-90"}`}
+								/>
+							</Box>
 						)}
-						{collapsed && <Divider className="!mb-2 !mx-2" />}
-						<ul className="space-y-0.5">
+						{collapsed && section.title && <Divider className="!mb-2 !mx-2" />}
+						<ul className="space-y-0.5" hidden={!collapsed && !isSectionOpen(section)}>
 							{section.items.map(({ id, label, to, icon: Icon }) => {
 								const badge = badgeFor(id);
 								return (

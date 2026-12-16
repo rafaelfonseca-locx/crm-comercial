@@ -75,7 +75,11 @@ export function AgendaPage() {
 		<PageSimple
 			header={
 				<PageHeader>
-					<PageTitle title="Agenda" icon={<CalendarClock size={18} />} subInfo="Tarefas, FUPs e reuniões pendentes" />
+					<PageTitle
+						title="Agenda"
+						icon={<CalendarClock size={18} />}
+						subInfo="Tarefas, retornos e reuniões pendentes"
+					/>
 					{isManager && (
 						<ToggleButtonGroup size="small" exclusive value={scope} onChange={(_e, v) => v && setScope(v)}>
 							<ToggleButton value="mine">Minha</ToggleButton>
@@ -88,7 +92,7 @@ export function AgendaPage() {
 				isLoading ? (
 					<LoadingContent />
 				) : items.length === 0 ? (
-					<EmptyState title="Agenda em dia" description="Nenhuma tarefa, FUP ou reunião pendente." />
+					<EmptyState title="Agenda em dia" description="Nenhuma tarefa, retorno ou reunião pendente." />
 				) : (
 					<div className="space-y-4">
 						{groups

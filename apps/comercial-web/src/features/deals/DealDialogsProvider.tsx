@@ -229,10 +229,10 @@ function NewDealDialog({
 						options={(["NEW_LEAD", "PRE_SERVICE"] as const).map((s) => ({ value: s, label: STAGE_META[s].label }))}
 					/>
 					<SimpleSelect
-						label="Farol"
+						label="Temperatura"
 						value={temperature}
 						onChange={setTemperature}
-						emptyLabel="Sem farol"
+						emptyLabel="Sem temperatura"
 						options={Object.entries(TEMPERATURE_META).map(([value, m]) => ({ value, label: m.label }))}
 					/>
 					<SimpleSelect
