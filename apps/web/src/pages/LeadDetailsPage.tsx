@@ -74,7 +74,7 @@ export function LeadDetailsPage() {
 	const navigate = useNavigate();
 	const notify = useNotify();
 	const { isManager, isAdmin } = useAuth();
-	const { ask, askBeforeDelete } = useAskDialog();
+	const { askBeforeDelete } = useAskDialog();
 	const dialogs = useLeadDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -153,20 +153,18 @@ export function LeadDetailsPage() {
 
 	const handleArchive = () => {
 		setMenuAnchor(null);
-		ask({
-			title: "Arquivar lead",
-			subtitle: `O lead #${lead.id} sai das listas, do pipeline e dos painéis, mas o histórico fica guardado e ele pode ser restaurado na aba Arquivados da lista de leads.`,
-			confirmText: "Arquivar",
-			onConfirm: async () => {
-				try {
-					await archiveLead(lead.id).unwrap();
-					notify.success("Lead arquivado");
-					navigate("/pipeline");
-				} catch (error) {
-					notify.apiError(error);
-				}
-			},
-		});
+		// Arquiva na hora e oferece "Desfazer" (o lead também volta pela aba Arquivados).
+		const id = lead.id;
+		archiveLead(id)
+			.unwrap()
+			.then(() => {
+				notify.undoable("Lead arquivado", async () => {
+					await restoreLead(id).unwrap();
+					navigate(`/leads/${id}`);
+				});
+				navigate("/pipeline");
+			})
+			.catch((error) => notify.apiError(error));
 	};
 
 	const handleRestore = async () => {

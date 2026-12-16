@@ -26,7 +26,6 @@ import {
 	TEMPERATURE_META,
 } from "@/features/deals/constants";
 import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
-import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
 import { usePersistentState } from "@/hooks/usePersistentState";
@@ -397,7 +396,6 @@ export function DealPage() {
 	const navigate = useNavigate();
 	const notify = useNotify();
 	const { isManager } = useAuth();
-	const { ask } = useAskDialog();
 	const [restoreDeal] = useRestoreDealMutation();
 	const [winning, setWinning] = useState(false);
 	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -507,19 +505,19 @@ export function DealPage() {
 										{isManager && (
 											<MenuItem
 												sx={{ color: "error.main" }}
-												onClick={() => {
+												onClick={async () => {
 													setMenuAnchor(null);
-													ask({
-														title: "Arquivar negócio?",
-														subtitle:
-															"Ele some do funil, das listas e dos painéis. Dá para restaurar em Negócios › Ver arquivados.",
-														confirmText: "Arquivar",
-														destructive: true,
-														onConfirm: async () => {
-															await remove(deal.id).unwrap();
-															navigate("/funil");
-														},
-													});
+													try {
+														await remove(deal.id).unwrap();
+														const id = deal.id;
+														notify.undoable(`${deal.company.name} arquivado`, async () => {
+															await restoreDeal(id).unwrap();
+															navigate(`/negocios/${id}`);
+														});
+														navigate("/funil");
+													} catch (err) {
+														notify.apiError(err);
+													}
 												}}
 											>
 												<ListItemIcon sx={{ color: "inherit" }}>
