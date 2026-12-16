@@ -36,7 +36,17 @@ export function CompanyPage() {
 	const company = data?.data;
 
 	if (isLoading) return <LoadingContent />;
-	if (isError || !company) return <EmptyState title="Empresa não encontrada" />;
+	if (isError || !company)
+		return (
+			<EmptyState
+				title="Empresa não encontrada"
+				action={
+					<Button variant="outlined" onClick={() => navigate("/empresas")}>
+						Ir para Empresas
+					</Button>
+				}
+			/>
+		);
 
 	const details: [string, string | null][] = [
 		["CNPJ", formatCnpj(company.cnpj)],

@@ -76,7 +76,7 @@ export function CompaniesPage() {
 					isLoading ? (
 						<LoadingContent />
 					) : companies.length === 0 ? (
-						<EmptyState title="Nenhuma empresa encontrada" />
+						<EmptyState title="Nenhuma empresa encontrada" description="Confira a grafia ou busque pelo CNPJ." />
 					) : (
 						<TableContainer component={Paper} variant="outlined">
 							<Table size="small">

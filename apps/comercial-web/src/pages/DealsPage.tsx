@@ -162,7 +162,23 @@ export function DealsPage() {
 				isLoading ? (
 					<LoadingContent />
 				) : deals.length === 0 ? (
-					<EmptyState title="Nenhum negócio com esses filtros" />
+					<EmptyState
+						title="Nenhum negócio com esses filtros"
+						description="Tente outra busca ou limpe os filtros."
+						action={
+							<div className="flex gap-2 justify-center">
+								<Button
+									variant="outlined"
+									onClick={() => setFilters({ ...filters, search: "", line: "", temperature: "", status: "" })}
+								>
+									Limpar filtros
+								</Button>
+								<Button startIcon={<Plus size={16} />} onClick={() => openCreateDeal()}>
+									Novo negócio
+								</Button>
+							</div>
+						}
+					/>
 				) : (
 					<>
 						{!archived && <BulkActionsBar ids={selected} onDone={() => setSelected([])} />}

@@ -408,7 +408,18 @@ export function DealPage() {
 	const deal = data?.data;
 
 	if (isLoading) return <LoadingContent />;
-	if (isError || !deal) return <EmptyState title="Negócio não encontrado" />;
+	if (isError || !deal)
+		return (
+			<EmptyState
+				title="Negócio não encontrado"
+				description="Ele pode ter sido arquivado. Gestores restauram em Negócios › Ver arquivados."
+				action={
+					<Button component={Link} to="/negocios" variant="outlined">
+						Ir para Negócios
+					</Button>
+				}
+			/>
+		);
 
 	const { requirements } = deal;
 	const win = () => setWinning(true);

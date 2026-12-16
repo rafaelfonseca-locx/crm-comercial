@@ -250,7 +250,15 @@ export function PartnersPage() {
 					) : isLoading ? (
 						<LoadingContent />
 					) : partners.length === 0 ? (
-						<EmptyState title="Nenhum parceiro cadastrado" />
+						<EmptyState
+							title="Nenhum parceiro cadastrado"
+							description="Cadastre quem indica clientes para acompanhar indicações e comissões."
+							action={
+								<Button startIcon={<Plus size={16} />} onClick={() => setEditing("new")}>
+									Novo parceiro
+								</Button>
+							}
+						/>
 					) : (
 						<div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
 							{partners.map((p) => (

@@ -371,7 +371,21 @@ export function LeadsListingPage() {
 			</MenuItem>,
 		],
 		renderEmptyRowsFallback: () => (
-			<EmptyState title="Nenhum registro encontrado" description="Ajuste os filtros ou a busca." />
+			<EmptyState
+				title="Nenhum lead encontrado"
+				description="Tente outra busca ou limpe os filtros."
+				action={
+					<Button
+						variant="outlined"
+						onClick={() => {
+							setSearch("");
+							update({ channel: "", campaignId: "", stage: "", ownerId: "" });
+						}}
+					>
+						Limpar filtros
+					</Button>
+				}
+			/>
 		),
 	});
 
