@@ -23,13 +23,18 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import Box from "@mui/material/Box";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import Switch from "@mui/material/Switch";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { FileSignature } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+
+/** Em andamento: a esteira. Pendências: atrasados e assinados que faltam no LocX RE. Assinados: o histórico. */
+type ContractView = "progress" | "pending" | "closed";
 
 function ContractCardView({ contract, overlay, dimmed }: { contract: Contract; overlay?: boolean; dimmed?: boolean }) {
 	const farol = FAROL_META[contract.farol];
@@ -63,7 +68,9 @@ function ContractCardView({ contract, overlay, dimmed }: { contract: Contract; o
 			)}
 			<div className="flex items-center justify-between gap-2">
 				<Typography variant="caption" sx={{ color: farol.color, fontWeight: 600 }}>
-					{contract.farol === "CLOSED" ? farol.label : `${farol.label} · ${contract.daysInStage} dias`}
+					{contract.farol === "CLOSED"
+						? farol.label
+						: `${farol.label}: ${contract.daysInStage} ${contract.daysInStage === 1 ? "dia" : "dias"} na etapa`}
 				</Typography>
 				<Typography variant="caption" color={contract.registeredInLocxRe ? "success.main" : "text.disabled"}>
 					{contract.registeredInLocxRe ? "No LocX RE" : contract.stage === "SIGNED" ? "Falta LocX RE" : ""}
@@ -129,18 +136,25 @@ export function ContractsPage() {
 	const [params, setParams] = useSearchParams();
 	const openId = Number(params.get("id")) || null;
 	const setOpenId = (id: number | null) => setParams(id ? { id: String(id) } : {});
-	const [filters, setFilters] = usePersistentState<ContractFilters & { showClosed?: boolean }>("contractFilters", {});
+	const [filters, setFilters] = usePersistentState<ContractFilters>("contractFilters", {});
+	const [view, setView] = usePersistentState<ContractView>("contractView", "progress");
 	const { data: users } = useGetUsersQuery();
-	const { showClosed, ...query } = filters;
-	const { data, isLoading } = useGetContractsQuery(query);
+	const { search, ownerId, mine } = filters;
+	const { data, isLoading } = useGetContractsQuery({ search, ownerId, mine });
 	const [update] = useUpdateContractMutation();
 	const [active, setActive] = useState<Contract | null>(null);
 	const sensors = useSensors(
 		useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
 		useSensor(KeyboardSensor),
 	);
-	const contracts = data?.data ?? [];
-	const stages = showClosed ? CONTRACT_STAGE_ORDER : CONTRACT_STAGE_ORDER.filter((s) => s !== "DECLINED");
+	const all = data?.data ?? [];
+	const isPending = (c: Contract) => c.farol === "LATE" || (c.stage === "SIGNED" && !c.registeredInLocxRe);
+	const contracts = view === "pending" ? all.filter(isPending) : all;
+	const showClosed = view === "closed";
+	const stages =
+		view === "closed"
+			? (["SIGNED", "DECLINED"] as ContractStage[])
+			: CONTRACT_STAGE_ORDER.filter((s) => s !== "DECLINED" && (view === "pending" || s !== "SIGNED"));
 	const byStage = useMemo(() => {
 		const map = Object.fromEntries(stages.map((s) => [s, [] as Contract[]])) as Record<ContractStage, Contract[]>;
 		for (const c of contracts) map[c.stage]?.push(c);
@@ -152,8 +166,9 @@ export function ContractsPage() {
 			);
 		return map;
 	}, [contracts, stages, showClosed]);
-	const pending = contracts.filter((c) => c.farol !== "CLOSED");
-	const late = pending.filter((c) => c.farol === "LATE").length;
+	const inProgress = all.filter((c) => c.farol !== "CLOSED");
+	const late = inProgress.filter((c) => c.farol === "LATE").length;
+	const pendingCount = all.filter(isPending).length;
 
 	const handleDragEnd = async (event: DragEndEvent) => {
 		setActive(null);
@@ -177,9 +192,14 @@ export function ContractsPage() {
 						<PageTitle
 							title="Contratos"
 							icon={<FileSignature size={18} />}
-							subInfo={`${pending.length} em andamento${late ? ` · ${late} atrasado(s)` : ""}`}
+							subInfo={`${inProgress.length} em andamento${late ? ` · ${late} atrasado(s)` : ""}`}
 						/>
 					</PageHeader>
+					<Tabs value={view} onChange={(_e, v: ContractView) => setView(v)}>
+						<Tab value="progress" label="Em andamento" />
+						<Tab value="pending" label={`Pendências${pendingCount ? ` (${pendingCount})` : ""}`} />
+						<Tab value="closed" label="Assinados e declinados" />
+					</Tabs>
 					<div className="flex flex-wrap items-center gap-2">
 						<TextField
 							size="small"
@@ -197,33 +217,17 @@ export function ContractsPage() {
 							className="w-56"
 							fullWidth={false}
 						/>
-						<FormControlLabel
-							control={
-								<Switch
-									checked={!!filters.mine}
-									onChange={(e) => setFilters({ ...filters, mine: e.target.checked || undefined })}
-								/>
-							}
-							label="Só os meus"
-						/>
-						<FormControlLabel
-							control={
-								<Switch
-									checked={filters.registered === "false"}
-									onChange={(e) => setFilters({ ...filters, registered: e.target.checked ? "false" : undefined })}
-								/>
-							}
-							label="Falta cadastrar no LocX RE"
-						/>
-						<FormControlLabel
-							control={
-								<Switch
-									checked={!!showClosed}
-									onChange={(e) => setFilters({ ...filters, showClosed: e.target.checked || undefined })}
-								/>
-							}
-							label="Mostrar declinados e todos os assinados"
-						/>
+						<ToggleButtonGroup
+							exclusive
+							size="small"
+							value={filters.mine ? "mine" : "all"}
+							onChange={(_e, v) => v && setFilters({ ...filters, mine: v === "mine" || undefined })}
+							aria-label="De quem"
+							sx={{ "& .MuiToggleButton-root": { textTransform: "none", px: 1.5 } }}
+						>
+							<ToggleButton value="mine">Meus</ToggleButton>
+							<ToggleButton value="all">Todos</ToggleButton>
+						</ToggleButtonGroup>
 					</div>
 				</div>
 			}
