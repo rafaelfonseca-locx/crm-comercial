@@ -21,7 +21,18 @@ import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useColorScheme } from "@mui/material/styles";
-import { ChevronDown, ChevronsLeft, ChevronsRight, Compass, LogOut, Moon, Plus, Settings, Sun } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronsLeft,
+	ChevronsRight,
+	Compass,
+	LogOut,
+	Moon,
+	Plus,
+	Search,
+	Settings,
+	Sun,
+} from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router";
 import { LocxLogo } from "./Brand";
@@ -35,6 +46,7 @@ type SidebarProps = {
 	collapsed?: boolean;
 	onToggleCollapsed?: () => void;
 	onNavigate?: () => void;
+	onOpenSearch: () => void;
 };
 
 /** Rótulo que some quando a barra está recolhida; o item ganha tooltip no lugar. */
@@ -52,7 +64,7 @@ function WithTooltip({
 	);
 }
 
-export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarProps) {
+export function Sidebar({ collapsed, onToggleCollapsed, onNavigate, onOpenSearch }: SidebarProps) {
 	const { user, isManager } = useAuth();
 	const dispatch = useAppDispatch();
 	const { setMode } = useColorScheme();
@@ -117,6 +129,29 @@ export function Sidebar({ collapsed, onToggleCollapsed, onNavigate }: SidebarPro
 					>
 						{collapsed ? <Plus size={18} strokeWidth={2.25} /> : "Novo negócio"}
 					</Button>
+				</WithTooltip>
+				<WithTooltip collapsed={collapsed} title="Buscar (Ctrl K)">
+					<Box
+						component="button"
+						type="button"
+						onClick={() => {
+							onNavigate?.();
+							onOpenSearch();
+						}}
+						className={`${itemClass} w-full border`}
+						sx={{ color: "sidebar.muted", borderColor: "sidebar.border", "&:hover": { bgcolor: "sidebar.hover" } }}
+						aria-label="Buscar"
+					>
+						<Search size={16} strokeWidth={1.75} />
+						{!collapsed && (
+							<>
+								<span className="flex-1 text-left font-normal">Buscar</span>
+								<span className="text-[11px] border rounded px-1 py-px font-normal" style={{ borderColor: "inherit" }}>
+									Ctrl K
+								</span>
+							</>
+						)}
+					</Box>
 				</WithTooltip>
 			</div>
 
