@@ -4,13 +4,7 @@ import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/
 import { EmptyState } from "@/components/ui/EmptyState";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { SimpleSelect } from "@/features/deals/components";
-import {
-	CHANNEL_LABELS,
-	OUTCOME_LABELS,
-	PROSPECT_STATUS_META,
-	PROSPECT_STATUS_ORDER,
-	toOptions,
-} from "@/features/growth/constants";
+import { CHANNEL_LABELS, OUTCOME_LABELS, PROSPECT_STATUS_META, toOptions } from "@/features/growth/constants";
 import { WhatsAppOutreachCard } from "@/features/outreach/WhatsAppOutreachCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotify } from "@/hooks/useNotify";
@@ -29,13 +23,17 @@ import { formatShortDate, timeAgo } from "@/utils/formatters";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ClipboardPaste, Plus, Search, Telescope } from "lucide-react";
+import { CalendarDays, ClipboardPaste, EllipsisVertical, Plus, Search, Telescope } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -62,6 +60,8 @@ function ProspectDialog({ id, onClose }: { id: number; onClose: () => void }) {
 	const [executiveId, setExecutiveId] = useState<string | null>(null);
 	const [serviceId, setServiceId] = useState<string | null>(null);
 	const [handoffNote, setHandoffNote] = useState("");
+	const [details, setDetails] = useState(false);
+	const [handingOff, setHandingOff] = useState(false);
 	const prospect = data?.data;
 
 	const register = async () => {
@@ -153,28 +153,11 @@ function ProspectDialog({ id, onClose }: { id: number; onClose: () => void }) {
 							</Typography>
 							<div className="grid grid-cols-2 gap-2">
 								<SimpleSelect
-									label="Canal"
-									value={channel}
-									onChange={(v) => setChannel((v ?? "CALL") as AttemptChannel)}
-									options={toOptions(CHANNEL_LABELS)}
-								/>
-								<SimpleSelect
 									label="Resultado"
 									value={outcome}
 									onChange={(v) => setOutcome((v ?? "NO_ANSWER") as AttemptOutcome)}
 									options={toOptions(OUTCOME_LABELS)}
 								/>
-							</div>
-							<TextField
-								label="Anotação"
-								value={note}
-								onChange={(e) => setNote(e.target.value)}
-								size="small"
-								fullWidth
-								multiline
-								minRows={2}
-							/>
-							<div className="flex gap-2 items-center">
 								<TextField
 									type="date"
 									label="Próxima tentativa"
@@ -183,57 +166,94 @@ function ProspectDialog({ id, onClose }: { id: number; onClose: () => void }) {
 									size="small"
 									slotProps={{ inputLabel: { shrink: true } }}
 								/>
-								<Button variant="contained" onClick={register} disabled={saving}>
-									Registrar
-								</Button>
 							</div>
-							{prospect.status !== "HANDED_OFF" && (
+							{details && (
 								<>
-									<Divider />
-									<Typography variant="subtitle2" className="font-bold">
-										Passar ao executivo
-									</Typography>
-									<Typography variant="caption" color="text.secondary" component="p">
-										Cria o negócio no pré-atendimento com a nota de passagem de bastão e avisa o executivo.
-									</Typography>
-									<div className="grid grid-cols-2 gap-2">
-										<SimpleSelect
-											label="Executivo"
-											value={chosenExecutive}
-											onChange={setExecutiveId}
-											options={activeUsers(users?.data)}
-										/>
-										<SimpleSelect
-											label="Serviço"
-											value={chosenService}
-											onChange={setServiceId}
-											options={(services?.data.services ?? []).map((s) => ({ value: String(s.id), label: s.name }))}
-										/>
-									</div>
+									<SimpleSelect
+										label="Canal"
+										value={channel}
+										onChange={(v) => setChannel((v ?? "CALL") as AttemptChannel)}
+										options={toOptions(CHANNEL_LABELS)}
+									/>
 									<TextField
-										label="Resumo para o executivo"
-										value={handoffNote}
-										onChange={(e) => setHandoffNote(e.target.value)}
+										label="Anotação"
+										value={note}
+										onChange={(e) => setNote(e.target.value)}
 										size="small"
 										fullWidth
 										multiline
 										minRows={2}
 									/>
-									<div className="flex gap-2">
-										<Button
-											variant="contained"
-											color="secondary"
-											onClick={pass}
-											disabled={handing || !chosenExecutive || !chosenService}
-										>
-											Passar o bastão
-										</Button>
-										{prospect.status !== "DISCARDED" && (
-											<Button color="error" onClick={discard}>
-												Descartar
+								</>
+							)}
+							<div className="flex gap-2 items-center">
+								<Button variant="contained" onClick={register} disabled={saving}>
+									Registrar
+								</Button>
+								{!details && (
+									<Button size="small" onClick={() => setDetails(true)}>
+										Canal e anotação
+									</Button>
+								)}
+							</div>
+							{prospect.status !== "HANDED_OFF" && (
+								<>
+									<Divider />
+									{!handingOff ? (
+										<div className="flex gap-2">
+											<Button variant="outlined" color="secondary" onClick={() => setHandingOff(true)}>
+												Passar ao executivo
 											</Button>
-										)}
-									</div>
+											{prospect.status !== "DISCARDED" && (
+												<Button color="error" onClick={discard}>
+													Descartar
+												</Button>
+											)}
+										</div>
+									) : (
+										<>
+											<Typography variant="subtitle2" className="font-bold">
+												Passar ao executivo
+											</Typography>
+											<Typography variant="caption" color="text.secondary" component="p">
+												Cria o negócio no pré-atendimento com a nota de passagem de bastão e avisa o executivo.
+											</Typography>
+											<div className="grid grid-cols-2 gap-2">
+												<SimpleSelect
+													label="Executivo"
+													value={chosenExecutive}
+													onChange={setExecutiveId}
+													options={activeUsers(users?.data)}
+												/>
+												<SimpleSelect
+													label="Serviço"
+													value={chosenService}
+													onChange={setServiceId}
+													options={(services?.data.services ?? []).map((s) => ({ value: String(s.id), label: s.name }))}
+												/>
+											</div>
+											<TextField
+												label="Resumo para o executivo"
+												value={handoffNote}
+												onChange={(e) => setHandoffNote(e.target.value)}
+												size="small"
+												fullWidth
+												multiline
+												minRows={2}
+											/>
+											<div className="flex gap-2">
+												<Button
+													variant="contained"
+													color="secondary"
+													onClick={pass}
+													disabled={handing || !chosenExecutive || !chosenService}
+												>
+													Passar o bastão
+												</Button>
+												<Button onClick={() => setHandingOff(false)}>Cancelar</Button>
+											</div>
+										</>
+									)}
 								</>
 							)}
 						</div>
@@ -377,9 +397,13 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Prospecção do SDR (M5): fila de empresas-alvo, tentativas de contato e passagem ao executivo. */
+const QUEUE = "NEW,CONTACTING,QUALIFIED";
+
 export function ProspectsPage() {
 	const { user, isManager } = useAuth();
-	const [tab, setTab] = useState<string>("NEW,CONTACTING,QUALIFIED");
+	const today = new Date().toISOString().slice(0, 10);
+	const [tab, setTab] = useState<string>(QUEUE);
+	const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 	const [search, setSearch] = useState("");
 	const [category, setCategory] = useState<string | null>(null);
 	const [ownerId, setOwnerId] = useState<string | null>(null);
@@ -394,8 +418,13 @@ export function ProspectsPage() {
 		ownerId: ownerId ?? undefined,
 		mine: !isManager && !ownerId ? true : undefined,
 	});
-	const prospects = data?.data.prospects ?? [];
-	const today = new Date().toISOString().slice(0, 10);
+	// Fila única: quem tem tentativa vencida primeiro, depois quem nunca foi tentado, depois o resto por data.
+	const prospects = [...(data?.data.prospects ?? [])].sort((a, b) => {
+		if (tab !== QUEUE) return 0;
+		const rank = (p: { nextAttemptAt: string | null }) =>
+			!p.nextAttemptAt ? 1 : p.nextAttemptAt.slice(0, 10) <= today ? 0 : 2;
+		return rank(a) - rank(b) || (a.nextAttemptAt ?? "").localeCompare(b.nextAttemptAt ?? "");
+	});
 
 	return (
 		<>
@@ -411,20 +440,38 @@ export function ProspectsPage() {
 								icon={<Telescope size={18} />}
 								subInfo={`${prospects.length} empresa(s) · ${user?.name ?? ""}`}
 							/>
-							<div className="flex gap-2">
-								<Button variant="outlined" startIcon={<ClipboardPaste size={16} />} onClick={() => setPasting(true)}>
-									Colar lista
-								</Button>
+							<div className="flex gap-2 items-center">
 								<Button startIcon={<Plus size={16} />} onClick={() => setCreating(true)}>
 									Novo prospect
 								</Button>
+								<IconButton aria-label="Mais ações" onClick={(e) => setMenuAnchor(e.currentTarget)}>
+									<EllipsisVertical size={20} />
+								</IconButton>
+								<Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+									<MenuItem
+										onClick={() => {
+											setMenuAnchor(null);
+											setPasting(true);
+										}}
+									>
+										<ListItemIcon>
+											<ClipboardPaste size={16} />
+										</ListItemIcon>
+										Colar lista de empresas
+									</MenuItem>
+									<MenuItem component={Link} to="/eventos" onClick={() => setMenuAnchor(null)}>
+										<ListItemIcon>
+											<CalendarDays size={16} />
+										</ListItemIcon>
+										Feiras e eventos
+									</MenuItem>
+								</Menu>
 							</div>
 						</PageHeader>
 						<Tabs value={tab} onChange={(_e, v) => setTab(v)} variant="scrollable">
-							<Tab value="NEW,CONTACTING,QUALIFIED" label="Na fila" />
-							{PROSPECT_STATUS_ORDER.map((s) => (
-								<Tab key={s} value={s} label={PROSPECT_STATUS_META[s].label} />
-							))}
+							<Tab value={QUEUE} label="Fila" />
+							<Tab value="HANDED_OFF" label={PROSPECT_STATUS_META.HANDED_OFF.label} />
+							<Tab value="DISCARDED" label={PROSPECT_STATUS_META.DISCARDED.label} />
 						</Tabs>
 						<div className="flex flex-wrap gap-3">
 							<TextField
