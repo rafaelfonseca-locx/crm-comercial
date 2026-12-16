@@ -30,7 +30,17 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { Download, EllipsisVertical, Eye, Megaphone, Plus, Rows3, Search, SlidersHorizontal } from "lucide-react";
+import {
+	ChevronDown,
+	Download,
+	EllipsisVertical,
+	Eye,
+	Megaphone,
+	Plus,
+	Rows3,
+	Search,
+	SlidersHorizontal,
+} from "lucide-react";
 import {
 	type MRT_ColumnDef,
 	type MRT_PaginationState,
@@ -42,6 +52,12 @@ import {
 import { MRT_Localization_PT_BR } from "material-react-table/locales/pt-BR";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
+
+const MORE_TABS: { value: "NURTURING" | "ALL" | "ARCHIVED"; label: string }[] = [
+	{ value: "NURTURING", label: "Em nutrição" },
+	{ value: "ALL", label: "Todos" },
+	{ value: "ARCHIVED", label: "Arquivados" },
+];
 
 type ListFilters = {
 	/** ARCHIVED: aba dos arquivados (todas as situações) */
@@ -66,6 +82,7 @@ export function LeadsListingPage() {
 	const [isCampaignsOpen, setIsCampaignsOpen] = useState(false);
 	const [actionsAnchor, setActionsAnchor] = useState<HTMLElement | null>(null);
 	const [filtersAnchor, setFiltersAnchor] = useState<HTMLElement | null>(null);
+	const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 	const [filters, setFilters] = usePersistentState<ListFilters>("leadListFilters", {
 		status: "OPEN",
 		stage: "",
@@ -167,18 +184,12 @@ export function LeadsListingPage() {
 	const columns = useMemo<MRT_ColumnDef<Lead>[]>(
 		() => [
 			{
-				accessorKey: "id",
-				header: "Id",
-				size: 80,
-				Cell: ({ row }) => <span className="opacity-60 tabular-nums">#{row.original.id}</span>,
-			},
-			{
 				accessorKey: "companyName",
 				header: "Empresa e contato",
 				size: 280,
 				Cell: ({ row }) => (
 					<div className="min-w-0">
-						<div className="font-semibold truncate">{row.original.companyName ?? "N/A"}</div>
+						<div className="font-semibold truncate">{row.original.companyName ?? row.original.name}</div>
 						<div className="text-sm opacity-60 truncate">
 							{[row.original.name, row.original.email].filter(Boolean).join(" · ")}
 						</div>
@@ -231,7 +242,7 @@ export function LeadsListingPage() {
 							Cell: ({ row }) =>
 								row.original.plan
 									? `${row.original.plan}${row.original.billingCycle === "ANNUAL" ? " anual" : row.original.billingCycle ? " mensal" : ""}`
-									: "N/A",
+									: "Sem plano",
 						} satisfies MRT_ColumnDef<Lead>,
 					]
 				: isLost
@@ -252,7 +263,7 @@ export function LeadsListingPage() {
 											)}
 										</div>
 									) : (
-										"N/A"
+										<span className="opacity-60">Sem motivo</span>
 									),
 							} satisfies MRT_ColumnDef<Lead>,
 							{
@@ -279,7 +290,11 @@ export function LeadsListingPage() {
 									enableSorting: false,
 									size: 170,
 									Cell: ({ row }) =>
-										row.original.status === "OPEN" ? <NextActivityLabel activity={row.original.nextActivity} /> : "N/A",
+										row.original.status === "OPEN" ? (
+											<NextActivityLabel activity={row.original.nextActivity} />
+										) : (
+											<span className="opacity-60">-</span>
+										),
 								} satisfies MRT_ColumnDef<Lead>,
 							]),
 			{
@@ -458,18 +473,40 @@ export function LeadsListingPage() {
 						</Alert>
 					)}
 					<Tabs
-						value={filters.status}
-						onChange={(_, v) => changeStatus(v)}
+						value={MORE_TABS.some((t) => t.value === filters.status) ? "MORE" : filters.status}
+						onChange={(_, v) => v !== "MORE" && changeStatus(v)}
 						aria-label="Status dos leads"
 						sx={drill ? { display: "none" } : undefined}
 					>
 						<Tab value="OPEN" label="Em aberto" data-cy="tab-leads-open" />
 						<Tab value="WON" label="Ganhos" data-cy="tab-leads-won" />
-						<Tab value="NURTURING" label="Em nutrição" data-cy="tab-leads-nurturing" />
 						<Tab value="LOST" label="Perdidos" data-cy="tab-leads-lost" />
-						<Tab value="ALL" label="Todos" data-cy="tab-leads-all" />
-						{isManager && <Tab value="ARCHIVED" label="Arquivados" data-cy="tab-leads-archived" />}
+						<Tab
+							value="MORE"
+							label={
+								<span className="inline-flex items-center gap-1">
+									{MORE_TABS.find((t) => t.value === filters.status)?.label ?? "Mais"}
+									<ChevronDown size={14} />
+								</span>
+							}
+							onClick={(e) => setMoreAnchor(e.currentTarget)}
+							data-cy="tab-leads-more"
+						/>
 					</Tabs>
+					<Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
+						{MORE_TABS.filter((t) => t.value !== "ARCHIVED" || isManager).map((t) => (
+							<MenuItem
+								key={t.value}
+								selected={filters.status === t.value}
+								onClick={() => {
+									setMoreAnchor(null);
+									changeStatus(t.value);
+								}}
+							>
+								{t.label}
+							</MenuItem>
+						))}
+					</Menu>
 					<div className={`${drill ? "hidden" : "flex"} flex-wrap gap-2 items-center`}>
 						<TextField
 							size="small"
