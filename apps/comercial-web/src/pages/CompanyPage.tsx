@@ -8,6 +8,7 @@ import { useDealDialogs } from "@/features/deals/DealDialogsProvider";
 import { StageChip, StatusChip, formatMonth, toNumber } from "@/features/deals/components";
 import { useAskDialog } from "@/hooks/useAskDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { usePersistentState } from "@/hooks/usePersistentState";
 import { useGetCompanyDocumentsQuery, useUploadCompanyDocumentMutation } from "@/store/api/contractsApi";
 import { useDeleteCompanyMutation, useDeleteContactMutation, useGetCompanyQuery } from "@/store/api/endpoints";
 import type { Contact } from "@/store/api/types";
@@ -16,15 +17,20 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import { ArrowLeft, Building2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { formatCnpj } from "./CompaniesPage";
 
+type CompanyTab = "summary" | "contacts" | "documents";
+
 export function CompanyPage() {
 	const { id } = useParams();
 	const navigate = useNavigate();
+	const [sideTab, setSideTab] = usePersistentState<CompanyTab>("comercial.company.side-tab", "summary");
 	const { isManager } = useAuth();
 	const { askBeforeDelete } = useAskDialog();
 	const { openCreateDeal } = useDealDialogs();
@@ -113,122 +119,141 @@ export function CompanyPage() {
 			}
 			content={
 				<div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-					<div className="space-y-4">
+					<div className="lg:col-span-2 space-y-4">
 						<Paper variant="outlined" className="p-4 space-y-2">
 							<Typography variant="subtitle2" className="font-bold">
-								Dados
+								Negócios ({company.deals.length})
 							</Typography>
-							<dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
-								{details.map(([label, value]) => (
-									<div key={label} className="contents">
-										<dt className="opacity-60">{label}</dt>
-										<dd className="break-words">{value ?? "N/A"}</dd>
+							{company.deals.length === 0 ? (
+								<EmptyState
+									compact
+									title="Nenhum negócio ainda"
+									description="Crie um negócio para cada serviço em negociação."
+								/>
+							) : (
+								company.deals.map((deal) => (
+									<button
+										type="button"
+										key={deal.id}
+										onClick={() => navigate(`/negocios/${deal.id}`)}
+										className="w-full text-left flex flex-wrap items-center gap-3 border rounded-lg p-3 hover:opacity-80"
+									>
+										<div className="min-w-0 flex-1">
+											<div className="font-semibold text-sm">{deal.service.name}</div>
+											<div className="text-xs opacity-60">
+												{deal.service.line} · {formatMonth(deal.expectedMonth)}
+											</div>
+										</div>
+										<StageChip stage={deal.stage} />
+										<StatusChip status={deal.status} />
+										<div className="font-bold text-sm w-28 text-right">{formatCurrency(toNumber(deal.amount))}</div>
+										<UserAvatar user={deal.owner} size={24} />
+									</button>
+								))
+							)}
+						</Paper>
+					</div>
+					<div className="space-y-4 min-w-0">
+						<Tabs
+							value={sideTab}
+							onChange={(_e, v: CompanyTab) => setSideTab(v)}
+							sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36, px: 1.5 } }}
+						>
+							<Tab value="summary" label="Resumo" />
+							<Tab value="contacts" label={`Contatos (${company.contacts.length})`} />
+							<Tab value="documents" label="Documentos" />
+						</Tabs>
+						{sideTab === "summary" && (
+							<Paper variant="outlined" className="p-4 space-y-2">
+								<Typography variant="subtitle2" className="font-bold">
+									Dados
+								</Typography>
+								<dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+									{details.map(([label, value]) => (
+										<div key={label} className="contents">
+											<dt className="opacity-60">{label}</dt>
+											<dd className="break-words">{value ?? "Não informado"}</dd>
+										</div>
+									))}
+								</dl>
+								{company.notes && (
+									<Typography variant="body2" color="text.secondary" className="whitespace-pre-wrap pt-2">
+										{company.notes}
+									</Typography>
+								)}
+							</Paper>
+						)}
+						{sideTab === "contacts" && (
+							<Paper variant="outlined" className="p-4 space-y-2">
+								<div className="flex items-center justify-between">
+									<Typography variant="subtitle2" className="font-bold">
+										Contatos
+									</Typography>
+									<Button
+										size="small"
+										variant="text"
+										startIcon={<Plus size={14} />}
+										onClick={() => setContactDialog({ contact: null })}
+									>
+										Adicionar
+									</Button>
+								</div>
+								{company.contacts.length === 0 && (
+									<Typography variant="body2" color="text.secondary">
+										Nenhum contato cadastrado.
+									</Typography>
+								)}
+								{company.contacts.map((c) => (
+									<div key={c.id} className="flex items-start gap-2 border rounded-lg p-2">
+										<div className="min-w-0 flex-1 text-sm">
+											<div className="font-semibold flex items-center gap-1">
+												{c.isPrimary && <Star size={12} fill="currentColor" aria-label="Principal" />}
+												{c.name}
+												{c.jobTitle && <span className="font-normal opacity-60"> · {c.jobTitle}</span>}
+											</div>
+											<div>
+												{c.phone ? (
+													<a href={whatsappLink(c.phone)} target="_blank" rel="noreferrer" className="underline">
+														{c.phone}
+													</a>
+												) : (
+													<span className="opacity-50">Sem telefone</span>
+												)}
+												{c.email ? ` · ${c.email}` : ""}
+											</div>
+											<div className="opacity-60">
+												Aniversário:{" "}
+												{c.birthday ? formatShortDate(`${c.birthday.slice(0, 10)}T12:00:00`) : "não informado"}
+											</div>
+										</div>
+										<IconButton
+											size="small"
+											aria-label="Editar contato"
+											onClick={() => setContactDialog({ contact: c })}
+										>
+											<Pencil size={14} />
+										</IconButton>
+										<IconButton
+											size="small"
+											aria-label="Excluir contato"
+											onClick={() =>
+												askBeforeDelete({
+													title: "Excluir contato?",
+													subtitle: c.name,
+													onRemove: async () => {
+														await removeContact(c.id).unwrap();
+													},
+												})
+											}
+										>
+											<Trash2 size={14} />
+										</IconButton>
 									</div>
 								))}
-							</dl>
-							{company.notes && (
-								<Typography variant="body2" color="text.secondary" className="whitespace-pre-wrap pt-2">
-									{company.notes}
-								</Typography>
-							)}
-						</Paper>
-						<Paper variant="outlined" className="p-4 space-y-2">
-							<div className="flex items-center justify-between">
-								<Typography variant="subtitle2" className="font-bold">
-									Contatos
-								</Typography>
-								<Button
-									size="small"
-									variant="text"
-									startIcon={<Plus size={14} />}
-									onClick={() => setContactDialog({ contact: null })}
-								>
-									Adicionar
-								</Button>
-							</div>
-							{company.contacts.length === 0 && (
-								<Typography variant="body2" color="text.secondary">
-									Nenhum contato cadastrado.
-								</Typography>
-							)}
-							{company.contacts.map((c) => (
-								<div key={c.id} className="flex items-start gap-2 border rounded-lg p-2">
-									<div className="min-w-0 flex-1 text-sm">
-										<div className="font-semibold flex items-center gap-1">
-											{c.isPrimary && <Star size={12} fill="currentColor" aria-label="Principal" />}
-											{c.name}
-											{c.jobTitle && <span className="font-normal opacity-60"> · {c.jobTitle}</span>}
-										</div>
-										<div>
-											{c.phone ? (
-												<a href={whatsappLink(c.phone)} target="_blank" rel="noreferrer" className="underline">
-													{c.phone}
-												</a>
-											) : (
-												<span className="opacity-50">Sem telefone</span>
-											)}
-											{c.email ? ` · ${c.email}` : ""}
-										</div>
-										<div className="opacity-60">
-											Aniversário:{" "}
-											{c.birthday ? formatShortDate(`${c.birthday.slice(0, 10)}T12:00:00`) : "não informado"}
-										</div>
-									</div>
-									<IconButton size="small" aria-label="Editar contato" onClick={() => setContactDialog({ contact: c })}>
-										<Pencil size={14} />
-									</IconButton>
-									<IconButton
-										size="small"
-										aria-label="Excluir contato"
-										onClick={() =>
-											askBeforeDelete({
-												title: "Excluir contato?",
-												subtitle: c.name,
-												onRemove: async () => {
-													await removeContact(c.id).unwrap();
-												},
-											})
-										}
-									>
-										<Trash2 size={14} />
-									</IconButton>
-								</div>
-							))}
-						</Paper>
-						<CompanyDocuments companyId={company.id} />
-					</div>
-					<Paper variant="outlined" className="p-4 space-y-2 lg:col-span-2">
-						<Typography variant="subtitle2" className="font-bold">
-							Negócios ({company.deals.length})
-						</Typography>
-						{company.deals.length === 0 ? (
-							<EmptyState
-								compact
-								title="Nenhum negócio ainda"
-								description="Crie um negócio para cada serviço em negociação."
-							/>
-						) : (
-							company.deals.map((deal) => (
-								<button
-									type="button"
-									key={deal.id}
-									onClick={() => navigate(`/negocios/${deal.id}`)}
-									className="w-full text-left flex flex-wrap items-center gap-3 border rounded-lg p-3 hover:opacity-80"
-								>
-									<div className="min-w-0 flex-1">
-										<div className="font-semibold text-sm">{deal.service.name}</div>
-										<div className="text-xs opacity-60">
-											{deal.service.line} · {formatMonth(deal.expectedMonth)}
-										</div>
-									</div>
-									<StageChip stage={deal.stage} />
-									<StatusChip status={deal.status} />
-									<div className="font-bold text-sm w-28 text-right">{formatCurrency(toNumber(deal.amount))}</div>
-									<UserAvatar user={deal.owner} size={24} />
-								</button>
-							))
+							</Paper>
 						)}
-					</Paper>
+						{sideTab === "documents" && <CompanyDocuments companyId={company.id} />}
+					</div>
 					{editing && <CompanyDialog company={company} onClose={() => setEditing(false)} />}
 					{contactDialog && (
 						<ContactDialog

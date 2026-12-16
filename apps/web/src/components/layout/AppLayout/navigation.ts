@@ -29,7 +29,6 @@ export const NAVIGATION: NavSection[] = [
 			{ id: "pipeline", label: "Funil", to: "/pipeline", icon: KanbanSquare },
 			{ id: "leads", label: "Leads", to: "/leads", icon: Rows3 },
 			{ id: "agenda", label: "Agenda", to: "/agenda", icon: CalendarClock },
-			{ id: "trials", label: "Trials", to: "/trials", icon: FlaskConical },
 			{ id: "postsale", label: "Carteira", to: "/pos-venda", icon: HeartHandshake },
 		],
 	},
@@ -37,6 +36,7 @@ export const NAVIGATION: NavSection[] = [
 		title: "Mais",
 		collapsible: true,
 		items: [
+			{ id: "trials", label: "Trials em andamento", to: "/trials", icon: FlaskConical },
 			{ id: "partners", label: "Parceiros", to: "/parceiros", icon: Handshake },
 			{ id: "views", label: "Visões", to: "/visoes", icon: ChartColumn },
 			{ id: "playbook", label: "Playbook", to: "/playbook", icon: BookOpen },
